@@ -127,6 +127,8 @@ describe('oracle publisher batch: landing narrower than its window', function ()
         for (const r of [0, 1]) h.p._buffer.set(r, bufferedFixture(r));
         h.p.noteBatchLanded(0, 1, { rounds: [0, 1] });
         expect(h.p._assembledWindows.has(0)).to.equal(false);
+        await h.p.assembleWindow(0);
+        expect(h.p._assembledWindows.has(0)).to.equal(false);
         h.p._buffer.set(2, bufferedFixture(2));
         await h.p.assembleWindow(0);
         expect(h.signer.calls).to.have.length(1);
@@ -172,6 +174,20 @@ describe('oracle publisher batch: landing narrower than its window', function ()
         expect(h.p._assembledWindows.has(0)).to.equal(false);
         await h.p.assembleWindow(0);
         expect(h.signer.calls).to.have.length(0);
+        expect(h.p._assembledWindows.has(0)).to.equal(false);
+    });
+});
+
+describe('oracle publisher batch: completely landed empty window', function () {
+    beforeEach(captureLogs);
+    afterEach(function () { cleanupPublisherBatch(); });
+
+    it('memoizes an empty window after every round is known landed', async function () {
+        let h = makePublisher();
+        await h.p.start();
+        for (let r = 0; r < 6; r++) h.p.markRoundLanded(r);
+        await h.p.assembleWindow(0);
+        expect(h.p._assembledWindows.has(0)).to.equal(true);
     });
 });
 

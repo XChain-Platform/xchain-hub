@@ -30,6 +30,7 @@ const {
 } = require('./replay_hold.js');
 const ValidatorIdentity = require('../../validators/identity.js');
 const { XCHK_SIGN, ALLOWED_CHAINS } = require('./constants.js');
+const { divergentFields } = require('./divergence.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -41,16 +42,6 @@ const PRE_AUTH_COSIGN_DECLINES = new Set([
 ]);
 // Fallback pre-auth decline log window when the engine has no stall-log window set.
 const DECLINE_LOG_WINDOW_MS = 60 * 60 * 1000;
-
-const DIVERGENCE_FIELDS = ['network', 'block_index', 'block_hash', 'ledger_hash', 'actions_hash', 'contract_hash',
-    'state_root', 'state_root_version', 'block_merkle_root', 'block_merkle_version'];
-
-// Name the signed fields where the proposal and our own indexer block differ (log detail only).
-function divergentFields(cp, bh){
-    const norm = (v) => (v == null ? '' : String(v).toLowerCase());
-    const diff = DIVERGENCE_FIELDS.filter((f) => norm(cp[f]) !== norm(bh[f]));
-    return diff.length ? 'differs on ' + diff.join(',') : 'canonical differs';
-}
 
 module.exports = {
 
@@ -278,8 +269,11 @@ module.exports = {
     // canonical, the checkpoint carries the roots its flag-day requires, and this hub
     // has not already signed a different payload at the sequence.
     coSignAgainstOwnBlock(cp, canonical, bh, myPubkey){
-        let mine = canonicalForms.canonicalCheckpoint({
-            chain: cp.chain, network: String(bh.network || ''), block_index: Number(bh.block_index),
+        const ownNetwork = String(bh.network || '');
+        if(ownNetwork !== String(cp.network || ''))
+            return this.noteCosignDecline('indexer_divergence', cp, divergentFields(cp, bh));
+        const mine = canonicalForms.canonicalCheckpoint({
+            chain: cp.chain, network: ownNetwork, block_index: Number(bh.block_index),
             block_hash:    String(bh.block_hash    || '').toLowerCase(),
             ledger_hash:   String(bh.ledger_hash   || '').toLowerCase(),
             actions_hash:  String(bh.actions_hash  || '').toLowerCase(),

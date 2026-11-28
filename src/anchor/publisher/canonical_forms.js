@@ -24,7 +24,6 @@
 'use strict';
 
 const crypto = require('crypto');
-const { MATCH_KEYS, CALL_KEYS } = require('./constants.js');
 const checkpointForms = require('../checkpoint_engine/canonical_forms.js');
 const { hasSupersedeFields } = require('../checkpoint_engine/supersede_suffix.js');
 const eq = require('../../consensus/equivocation_header.js');
@@ -36,7 +35,7 @@ const { foldArchiveSuffix } = require('./fold/wrapper_canonical.js');
 const { foldArchiveSplitter, NO_HEAD_ROOM } = require('./fold/archive_head_budget.js');
 const { foldArchiveAnchorRequest, foldArchiveRowMatches } = require('./fold/archive_existence.js');
 const { listIdsOf } = require('./archive/list/list_rows_select.js');
-const rewardMembershipKeys = require('./archive/reward_membership/keys.js');
+const recordShapes = require('./canonical/record_shapes.js');
 const ANCHOR_FOLD_GATE = 'anchor_fold_activation.ANCHOR_FOLD_ACTIVATION';
 // Folds send and reward only v3; a non-v3 row (say a v1 archive head) is undetermined, never adopted
 const FOLD_SECTION_VERSION = 3;
@@ -297,8 +296,9 @@ const foldPublisherMethods = {
 
     async completeFoldArchive(archiveSection, signer, txid){
         if(!archiveSection) return;
-        await this.markArchiveSent(String(archiveSection.cp.network), archiveSection.batchSeq, txid);
+        // Record the possibly spent seq before any database bookkeeping can fail.
         this.noteOwnArchiveSeq(archiveSection.batchSeq);
+        await this.markArchiveSent(String(archiveSection.cp.network), archiveSection.batchSeq, txid);
         let broadcaster = signer && signer.broadcastFn
             ? signer.broadcastFn : ((p) => this.defaultBroadcast(p, signer, { allowUnconfirmed: true }));
         let lostChunks = await this.broadcastArchiveChunks(archiveSection, archiveSection.batchSeq,
@@ -325,6 +325,7 @@ module.exports = {
     hasSupersedeFields,
     foldArchiveCanonical,
     foldPublisherMethods,
+    ...recordShapes,
 
     // Deterministic publisher ordering (AttestationRound's responsible-set
     // idiom): sort the eligible set by SHA256(key ‖ pubkey) ascending. Every
@@ -336,65 +337,4 @@ module.exports = {
         }).sort((a, b) => (a.hash < b.hash) ? -1 : (a.hash > b.hash ? 1 : 0)).map(e => e.pubkey);
     },
 
-    // Fixed-key-order match record (shared with the follower verifier + recovery).
-    serializeMatch(m){
-        let out = {};
-        for(let k of MATCH_KEYS){
-            let v = m[k];
-            if(k === 'id' || k === 'a_action_index' || k === 'b_action_index' || k === 'snapshot_block' || k === 'effective_time')
-                out[k] = Number(v);
-            else if(k === 'finalizing_view')
-                out[k] = Number(v) || 0;   // EQUIV VIEW; archived so recovery rebuilds the exact signed bytes
-            else if(k === 'a_ownership' || k === 'b_ownership')
-                out[k] = Number(v) ? 1 : 0;
-            else if(k === 'a_tick' || k === 'b_tick')
-                out[k] = (v == null) ? null : String(v);
-            else if(k === 'a_payout_legs' || k === 'b_payout_legs'){
-                // Omit-when-null: legs only exist at/above the CROSS_CHAIN_ROYALTY flag-day
-                // (create-side deny below it), so legs-less archives stay byte-identical to
-                // those built by pre-royalty hubs and recovery tolerates both shapes.
-                if(v != null) out[k] = String(v);
-            }
-            else
-                out[k] = String(v == null ? '' : v);
-        }
-        return out;
-    },
-
-    // Fixed-key-order XCALL relay record (shared with the follower verifier +
-    // recovery). result_status / return_payload_b64 are null on dispatch rows.
-    serializeCall(c){
-        let out = {};
-        for(let k of CALL_KEYS){
-            let v = c[k];
-            if(k === 'id' || k === 'snapshot_block' || k === 'source_action_index' || k === 'source_contract_index' ||
-               k === 'target_contract_index' || k === 'gas_limit' || k === 'cross_hops' || k === 'effective_time')
-                out[k] = Number(v);
-            else if(k === 'finalizing_view')
-                out[k] = Number(v) || 0;   // EQUIV VIEW; archived so recovery rebuilds the exact signed bytes
-            else if(k === 'result_status' || k === 'return_payload_b64')
-                out[k] = (v == null) ? null : String(v);
-            else
-                out[k] = String(v == null ? '' : v);
-        }
-        return out;
-    },
-
-    // Fixed-key-order anchor-publish reward record (shared with the follower
-    // verifier + recovery). `source` is the earn-time staking address pinned by
-    // the archive builder. Recovery restores rewards into the BTC indexer DB
-    // BEFORE the reindex, so it cannot resolve sources itself, and a later
-    // re-stake of the pubkey from a different address must not move the credit.
-    serializeReward(r, source){
-        return {
-            validator_pubkey: String(r.validator_pubkey).toLowerCase(),
-            source:           String(source),
-            round_number:     Number(r.round_number),
-            reward_type:      String(r.reward_type),
-            amount:           String(r.amount),
-            block_index:      Number(r.block_index)
-        };
-    },
-    archiveBodyRewardKey: rewardMembershipKeys.archiveBodyRewardKey,
-    finalizedRewardKey: rewardMembershipKeys.finalizedRewardKey
 };

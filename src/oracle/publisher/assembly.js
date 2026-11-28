@@ -57,7 +57,7 @@ module.exports = {
         await this.shedRetractedWindowCarriedByChain(windowIndex, first, last);
         if (this._stopped) return;   // an assembly already past its first await when stop() ran
         let rounds = this.bufferedRange(first, last);
-        if (rounds.length === 0) { this.noteAssembled(windowIndex); this.forgetRetractedWindow(windowIndex); return; }
+        if (rounds.length === 0) { if (this.windowFullyLanded({ first, last }, first, last, new Set())) { this.noteAssembled(windowIndex); this.forgetRetractedWindow(windowIndex); } return; }
 
         // The window's anchor is the LAST included round's own BTC anchor, matching the
         // batch anchor the wire header carries and the anchor every verifier resolves

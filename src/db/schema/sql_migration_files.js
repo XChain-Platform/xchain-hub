@@ -28,7 +28,7 @@ const crypto = require('crypto');
 
 const DATED_PREFIX = /^\d{4}-\d{2}-\d{2}-/;
 
-// Read a migration file's `-- xchain:migration mode=auto|manual` header tag.
+// Read a migration file's `-- xchain:migration mode=auto` or `mode=manual` header tag.
 // Defaults to 'manual' when absent (conservative: unknown DDL never auto-runs).
 function migrationMode(raw){
     // The mode tag is a leading-prologue directive: it may only sit in the run of
@@ -40,7 +40,7 @@ function migrationMode(raw){
     // prologue keeps both properties at any banner length.
     // Keep this parser aligned with xchain-indexer/src/db/database/migration_scan.js,
     // xchain-node/src/services/migration_precondition_service/migration_scan.js,
-    // and xchain-hub/src/db/schema/sql_migration_files.js.
+    // and every service migration runner.
     const lines    = String(raw).split('\n');
     const prologue = [];
     for(const line of lines){
@@ -52,7 +52,7 @@ function migrationMode(raw){
     for(const line of prologue){
         const header = /^\s*--\s*xchain:migration\b(.*)$/i.exec(line);
         if(!header) continue;
-        for(const token of header[1].matchAll(/\bmode\s*=\s*([A-Za-z]+)\b/gi))
+        for(const token of header[1].matchAll(/\bmode\s*=\s*(\S+)/gi))
             modes.push(token[1].toLowerCase());
     }
     return modes.length > 0 && modes.every(mode => mode === 'auto') ? 'auto' : 'manual';

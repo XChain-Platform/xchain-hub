@@ -229,7 +229,7 @@ it('throws before signing when the encoder returns no psbt', async function () {
 
             let threw = false;
             try { await eng.broadcastVerdict('NODEPROOF|0|cid|288|0|0'); }
-            catch (e) { threw = true; expect(e.message).to.include('no PSBT'); }
+            catch (e) { threw = true; expect(e.message).to.include('no PSBT'); expect(e.neverSent).to.equal(true); }
             expect(threw).to.equal(true);
             expect(eng.walletSignFn.called, 'never signs an absent PSBT').to.equal(false);
             expect(encoder.broadcastTx.called).to.equal(false);
@@ -242,9 +242,27 @@ it('throws before createTx when the address has no UTXOs', async function () {
 
             let threw = false;
             try { await eng.broadcastVerdict('NODEPROOF|0|cid|288|0|0'); }
-            catch (e) { threw = true; expect(e.message).to.include('no UTXOs'); }
+            catch (e) { threw = true; expect(e.message).to.include('no UTXOs'); expect(e.neverSent).to.equal(true); }
             expect(threw).to.equal(true);
             expect(encoder.createTxArgs, 'no build attempted').to.equal(null);
+        });
+});
+});
+
+describe('FullNodeChallengeRound', function () {
+    installSuiteHooks1();
+describe('broadcastVerdict pre-send failures', function () {
+it('tags a getUtxos transport failure as never sent', async function () {
+            const eng = new FullNodeChallengeRound(makeHub());
+            const encoder = makeMockEncoder();
+            encoder.getUtxos.rejects(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }));
+            wireEncoder(eng, encoder);
+
+            let err;
+            try { await eng.broadcastVerdict('NODEPROOF|0|cid|288|0|0'); }
+            catch (e) { err = e; }
+            expect(err.neverSent).to.equal(true);
+            expect(encoder.broadcastTx.called).to.equal(false);
         });
 });
 });

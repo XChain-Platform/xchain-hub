@@ -238,6 +238,14 @@ module.exports = {
         if(s > this.ownArchiveSeqFloor()) this._ownArchiveBatchSeq = s;
     },
 
+    // Require a definitive author-history read after a send may have landed without
+    // recording its seq. The refresh cannot detect a head that remains unmined.
+    markOwnArchiveSeqFloorUnknown(seq, reason){
+        this._ownArchiveSeqFloorKnown = false;
+        logger.warn('StateAnchorPublisher: archive batch ' + seq + ' may have reached DOGE but its own-address ' +
+                    'seq floor was not recorded (' + reason + '); requiring an indexer refresh before another draw');
+    },
+
     // Re-read our address's highest archive seq from the DOGE indexer before a leader draw.
     // A failed read keeps a known floor, but leaves a fresh process unknown and unable to draw.
     // True when the floor rose.
