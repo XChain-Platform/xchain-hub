@@ -20,7 +20,7 @@
 
 const { resolveQuorumNetwork } = require('../../../quorum_network.js');
 const checkpointForms = require('../../../checkpoint_engine/canonical_forms.js');
-const { reserializeRefusal, priceKeyFold, samePriceKey } = require('../unheld_row.js');
+const { reserializeRefusal, samePriceKey } = require('../unheld_row.js');
 const { priceRecoveryRefusal } = require('./price_recovery_shape.js');
 const { SOURCE_CHAINS } = require('../../../../oracle/price_aggregator/source_chains.js');
 const swq = require('../../../../consensus/stake_weighted_quorum.js');
@@ -81,6 +81,12 @@ function hasHeldLivePriceRow(held, archived){
     return (held || []).some(candidate =>
         samePriceKey(candidate, archived) &&
         String(candidate.status) !== 'skipped');
+}
+
+function priceGeneralCiKey(row){
+    const pair = String(row.coin_pair).replace(/ +$/, '').normalize('NFD')
+        .replace(/\p{M}/gu, '').toLowerCase();
+    return JSON.stringify([Number(row.round_number), pair]);
 }
 
 function priceGroupKey(row){
@@ -310,8 +316,8 @@ module.exports = {
             return false;
         }
         const archived = archive && archive.price_snapshots || [];
-        const key = priceKeyFold(row);
-        if(archived.some(price => priceKeyFold(price) === key)){
+        const key = priceGeneralCiKey(row);
+        if(archived.some(price => priceGeneralCiKey(price) === key)){
             logger.warn('StateAnchorPublisher: archive price tombstone ' + row.round_number + '/' +
                         row.coin_pair + ' conflicts with a price row in the same archive; NOT signing');
             return false;
