@@ -138,10 +138,10 @@ module.exports = {
     // provider again when the request is pending again (ZC2 on a GitHub runner,
     // 2026-09-29). Waiting ends the moment the leader proposes or every responsible
     // hub has, so a silent leader still falls through to the fallback below, now only
-    // with the whole set in hand. judge_model is excluded: its followers never settle
-    // a winner of their own (awaitsJudgeLeader), and it stamps at establishment.
+    // with the whole set in hand. This includes a judge_model provider_error: every
+    // hub establishes that outcome locally and must use the same leader proposal stamp.
     awaitsLeaderStamp(pending){
-        if(!pending.mirrorEra || pending.pinnedConsensusStrategy === 'judge_model') return false;
+        if(!pending.mirrorEra) return false;
         let leader = pending.leaderPubkey ? String(pending.leaderPubkey).toLowerCase() : null;
         if(!leader || pending.proposals.has(leader)) return false;
         let responsible = pending.responsible || [];
@@ -198,14 +198,12 @@ module.exports = {
     // (see the constants), so a stamp that has aged that close to the fleet's
     // clocks is genuinely unsafe to publish, not merely inconvenient.
     //
-    // PROVIDER_ERROR KEEPS THE PROPOSAL STAMP EVEN UNDER JUDGE_MODEL. That outcome
-    // is derivable with no judge call, so maybeAdvanceFromProposals reaches it
-    // ahead of the leader gate and EVERY responsible hub establishes it locally.
-    // The adoption branch that would carry a leader's fresh stamp to a follower
-    // only runs while that follower has no winner of its own, so a leader stamping
-    // freshly there would sign bytes no peer ever adopts and break the one path
-    // that converges today. It also has nothing to gain: with no judge in it, the
-    // proposal stamp has aged by one gossip hop rather than by a model call.
+    // PROVIDER_ERROR KEEPS THE LEADER PROPOSAL STAMP EVEN UNDER JUDGE_MODEL. That
+    // outcome is derivable with no judge call, so EVERY responsible hub establishes
+    // it locally after awaitsLeaderStamp lets it advance. A fresh stamp would make
+    // those independently established canonicals diverge. It also has nothing to
+    // gain: with no judge in it, the proposal stamp has aged by one gossip hop rather
+    // than by a model call.
     settleWinnerEffectiveTime(pending, status){
         if(!pending.mirrorEra) return null;
         if(pending.pinnedConsensusStrategy === 'judge_model' && status !== 'provider_error'){

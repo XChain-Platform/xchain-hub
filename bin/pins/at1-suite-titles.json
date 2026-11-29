@@ -1752,6 +1752,9 @@
       "b3008f920d8eb75d38a8b05b24eab58853af34b2a68ae22d2bbffc02d83981f0",
       "3de533c9f7ea6ec61ad437245ddc38f648242d8fbe2ac0ccc250fd617c80731d"
     ],
+    "2242633bf297c2a0": [
+      "2242633bf297c2a0ed0bd5097b4e8418f9633e0df46cd4d7d44ed8e1be54a4e0"
+    ],
     "22a05e11666cb09b": [
       "75fc0eacaeb21c2b6f14b1c9f46e1336809d3b809987297e6be462dc2f9210f6",
       "b5e73d286810b5606554a77e19728ff78d69a3a36f6a6b7b631717ab3c5417d2",
@@ -3428,15 +3431,6 @@
       "66bf763da7396f531440d73f7e2939280030bb6661f83dedfd723b29bdc711db",
       "569f2e28f46d50bb8de6c6bd5a0b8eb5128b62d3afb34b2b5340f32ad979dd60"
     ],
-    "3ac027abf4f7009c": [
-      "cf4cc3b5fbd3f7805f9c40911d2c471f7f8cf59e637e8ad9bc76cb1537b25eaa",
-      "a61173799bf9790b1190c171e50313ab53f1dd4883b8828bc4602f4ec7068117",
-      "140c8c1e2001824ab1ee45da51da4132f148b02a88cb529e6a8df96da2507215",
-      "471744fd0079a4bf4c69f145adf192b69b2c9bf1f2e27c9c8220f2eb59694d48",
-      "040a580112f052133b28514e50b2b78b6e79081fb58bb88ed0b2084af7665af5",
-      "f0eae80686c2b57b7a62ddf41cf113801f536a042557c6fb955b72967ad2d77d",
-      "dccc125e2d48b2d3b934fbef4fb00e793aa32bd8474204d139c0dadd2276ee5d"
-    ],
     "3add9c5f3c63ad18": [
       "52935a2824b19126974586928e4e6715157dd57afb81bb07879e98ae2241a936",
       "c3fe4f7c80cb33bcba3c730782958a2a4b8737a12bee0c04db1f4418709d2a8e",
@@ -4897,13 +4891,6 @@
       "8464e59dc3c732dcfef77c2748407ca92652fe3e9a1e033d27efbf8028cad151",
       "83ce1c5f87a170c3853a98dfb7c081c7d2ec7c9dd320d024bd7b6f1b74d38ff6"
     ],
-    "5302281e865f6bde": [
-      "8ab0b4c12291edd457d35955836620aed1dafc971acb3ccee98ea32c3f8600c8",
-      "3dad868570867aeffb939276511d3c293eceddaf7415dff03be0f6937ad896e9",
-      "3cf99eb6606e9184b48af5ce01876ceb4c2cbb245ceeb736082b7e1098e75d7f",
-      "6d4754352208a4706cb94434f6e76925d82becd4f92457c0a2f0448bc3ea67d8",
-      "8b6a31a97efd362031294e91e805e4d7499f3f1b79b9d9fddfabe5ed4d4945dc"
-    ],
     "53148830b5df9cfb": [
       "da38568263c202badebdc36f23ec9f2998ffcbbfea1d0b877b53ff49f53f7489",
       "d0b414ffd598c27f7efab5f301beb4e7cf961ab74519ddaeb669dff4a3381136",
@@ -5243,13 +5230,6 @@
       "9461505739cb93b4ddb57c9b83883d30518da5399116f4ab8299ff47be272797",
       "1c775bb02120ae0058f9c55d3ecdc83337cabda84ab8e01e6fc6c9e1f7d52263"
     ],
-    "58706b2a54fa0008": [
-      "2fd85bf5c11c55b15ece71fbf3ebe331bc9dd22e9ec46f87d3e3f65b4c206869",
-      "aa83866cd03138393c5cb56c1d3763853c5235a22c1a90125b0badd285d1b5c1",
-      "bdb1f95f3f0c11c9026e26675e34f4ef51a80adc5695355d48a14a8a522fb7d3",
-      "2a9054219ace989e76fa8e7850ff1df0e018f8a5fc771c79ed8ac298483fd26e",
-      "d1ba647660141f50423d750d5fa8a022eb20159c0c6536efaf845e6247ed61c1"
-    ],
     "587237eefc273122": [
       "23ca5ec9a224a5a770070e849d859a0567fd2ad2b7c9fbfe3006d59f9f1b56b6",
       "7d0734b552b23acfafbbd4bc97dde54f7e2227ad36de90d1c5479d98f82f26a6",
@@ -5539,15 +5519,6 @@
       "59b4b4df6290f842887e54a74a5569c17eede5485db6567e2f19ac13cc6ce46e",
       "2b0bb3e352824bc887c26e8f934e76d3465a4a742052b5ee640b6c73fc5a024b",
       "7d26b26e760d2fcbbfd54bf3783865bcc3f2f8843dcc19be518bcc86a49c4a73"
-    ],
-    "5e1fdfbb8755b630": [
-      "dfe92172024570100ba626475ee0d2eca97245ca8066a370292ed0ef9c1e82cc",
-      "d720371fcee690a6e48f9f5a4a6a41398319364c97ab74292f628c8467554e8d",
-      "714d1c79bdd98bba670c89dd0993de553d3158ebad4506c708b3478a65195b92",
-      "6c3912cd852d413baf86315cadff60dc4e49272416067063fee753e2feb45d7c",
-      "f316400bc3e09934b036da1b2e8980f6d5802d74bb259ea4daa8f25de8749a3d",
-      "af2f0ce70994d20586bcbfc43b7449ae2871ee645e6e75bdf805f352e42b725e",
-      "5b4e2874d52094e913d1b6f6d7e27bf0df198a171c7e9c595e28ec10a9856fdf"
     ],
     "5e3e851bd3ed228a": [
       "3b8acfa888d7da02ae88cb70ffe0b0988ba672856c9b1963bb62976973e11dec",
@@ -8450,6 +8421,14 @@
       "e27d170a3ce76bebbc98092aa95c689da9c48fb55a1df3cdf3aeb6b469768469",
       "ff9c059c63d1ae9df245e70cd1e259a0836cb03f2e87a6476e3b4f14d8716f2a"
     ],
+    "8f18e3f210b58c14": [
+      "1758d0c502d1df432564abdbeb23fd2b57aa82debcd19489aa8822fe79447082",
+      "33dabd2e2d223f79ddd22d03ca59050f4b1c3dbe65acd92821d5070f2cee2699",
+      "1c47dfae821cb51bd05ee368eaff0f00c3fc37188341c96bf60c31b3231cafde",
+      "511f999ccd5384156f18e95de7be31a417338f8180a8d7ac177edf2739710ef6",
+      "df1c43a4eaf52324ebec7577ce90097212ab62e6553a5c10a6775e51c1a06476",
+      "437220aced3119e1e637844b1a5244464a729b8ab62747788f3ff35957e2e8fd"
+    ],
     "8f2f40418e228d6d": [
       "f5a6a74058766a5103e046669fe97cb11acaf22c9c9a6b7235f0a826bba616cd",
       "3620479d0c979611cde76c762a31b3cfdc66a82f1234bb658bd1b6ef9e7eb661",
@@ -9449,6 +9428,18 @@
       "e80a5b41f618495641480ed6178fe9147f6902001dc0b6e9b9e41c5c5d15c495",
       "bbcc7a5a2fd0590e3ce622a5f79b65a12d469ceca3ea12f38472f38c3762d46d"
     ],
+    "a055fa31220f6211": [
+      "dfe92172024570100ba626475ee0d2eca97245ca8066a370292ed0ef9c1e82cc",
+      "d720371fcee690a6e48f9f5a4a6a41398319364c97ab74292f628c8467554e8d",
+      "02520dab97713a62452c920b75c5710f4c86a664b0c8f08ee2a9bc923f099533",
+      "42e538533b53739bd0c2c98638ef8996a61c23a7503c9f077a40689f8aef02ca",
+      "714d1c79bdd98bba670c89dd0993de553d3158ebad4506c708b3478a65195b92",
+      "6c3912cd852d413baf86315cadff60dc4e49272416067063fee753e2feb45d7c",
+      "f316400bc3e09934b036da1b2e8980f6d5802d74bb259ea4daa8f25de8749a3d",
+      "daf140b96d55f9f3e73c4853134314842549c1ba33cced826e5be298d4e5598b",
+      "af2f0ce70994d20586bcbfc43b7449ae2871ee645e6e75bdf805f352e42b725e",
+      "5b4e2874d52094e913d1b6f6d7e27bf0df198a171c7e9c595e28ec10a9856fdf"
+    ],
     "a05fd7be7eb542d4": [
       "fd04b5dd908128e38f7644e2e7352224f489326e805f482c6d64702225fe1acb",
       "7ff93c116cfd9511403930023dbe1e2fb09cdfca01d8c9d959f39fc2d8521f7b",
@@ -9950,6 +9941,13 @@
       "97281cbe5cbae282fe2f903a00a1f2354ad28310e277d42e07c0f5cd116f9fd7",
       "6c3fd13154883bf32d7cba58542882d6bb45bfc467d65aa552146457f3fcc9e9",
       "116e433475f3ac6ff355cb2e284c68a4b49af666896201e7b649966bb32f2563"
+    ],
+    "a8f923c9eb54128d": [
+      "92599fdfc76a250f9f545f00e5a35b8ddd5ed4704d71bfd8c654d3552a74bdb9",
+      "2fd85bf5c11c55b15ece71fbf3ebe331bc9dd22e9ec46f87d3e3f65b4c206869",
+      "aa83866cd03138393c5cb56c1d3763853c5235a22c1a90125b0badd285d1b5c1",
+      "bdb1f95f3f0c11c9026e26675e34f4ef51a80adc5695355d48a14a8a522fb7d3",
+      "d1ba647660141f50423d750d5fa8a022eb20159c0c6536efaf845e6247ed61c1"
     ],
     "a976638a49718c73": [
       "8a9dd1db08d67b004c3cec026199092b62008989d83fc94419e84a82d5ed04a4",
@@ -10615,6 +10613,9 @@
       "da6f16315f68bc110070489dcb2cb06fc1cc7086e5c5c46921740b53917c1c1d",
       "24e64e61a21d48d785d4de6fc31febf593da707a52e1377f4c939928d7d9d3eb",
       "fe18e78ea8d3059130ca7aff0ca4270133c16325d7a98652d8384d6962dbacf3"
+    ],
+    "b4ec19ab963fb2a3": [
+      "b4ec19ab963fb2a3f4262bb52c75a332c3cef591660b83337434976610a259ba"
     ],
     "b573b7385706cfea": [
       "887cc63d32535c59cf2a41c1712814ea8b10ec66c0bfd0a827d825c4cc092823",
@@ -11426,11 +11427,6 @@
     ],
     "c4f3d0b2658b04ac": [
       "c4f3d0b2658b04ac4510f28cd08c0327b62b6e0c442b32509742048b3605fb55"
-    ],
-    "c5204ad511c43cbd": [
-      "1758d0c502d1df432564abdbeb23fd2b57aa82debcd19489aa8822fe79447082",
-      "df1c43a4eaf52324ebec7577ce90097212ab62e6553a5c10a6775e51c1a06476",
-      "437220aced3119e1e637844b1a5244464a729b8ab62747788f3ff35957e2e8fd"
     ],
     "c58c36dde0061cbd": [
       "26e1bdc978a5665f10876e1f9a8a2b889947ec486f2483d83af47cb3aa537630",
@@ -14535,7 +14531,7 @@
         "ci:regression"
       ],
       "fileCount": 1206,
-      "titleCount": 10644,
+      "titleCount": 10640,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14556,6 +14552,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
@@ -14631,7 +14628,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "4e947d3fe0091ca2",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
-        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "5e1fdfbb8755b630",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "a055fa31220f6211",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
@@ -14690,10 +14687,9 @@
         "test/unit/anchor/publisher/fallback/state_anchor_publisher_oracle_set_fallback.test.js": "21421321dd0d2706",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_failover_wake.test.js": "6db3e2d3196706a9",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
+        "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/anchor_row_family.test.js": "3ac027abf4f7009c",
         "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
-        "test/unit/anchor/publisher/fold/archive_subdeadline.test.js": "5302281e865f6bde",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -14812,7 +14808,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
@@ -14859,7 +14855,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
@@ -15800,7 +15796,7 @@
     },
     "test": {
       "fileCount": 1206,
-      "titleCount": 10644,
+      "titleCount": 10640,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15821,6 +15817,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
@@ -15896,7 +15893,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "4e947d3fe0091ca2",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
-        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "5e1fdfbb8755b630",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "a055fa31220f6211",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
@@ -15955,10 +15952,9 @@
         "test/unit/anchor/publisher/fallback/state_anchor_publisher_oracle_set_fallback.test.js": "21421321dd0d2706",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_failover_wake.test.js": "6db3e2d3196706a9",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
+        "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/anchor_row_family.test.js": "3ac027abf4f7009c",
         "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
-        "test/unit/anchor/publisher/fold/archive_subdeadline.test.js": "5302281e865f6bde",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -16077,7 +16073,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
@@ -16124,7 +16120,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
@@ -17012,7 +17008,7 @@
     },
     "test:all": {
       "fileCount": 1297,
-      "titleCount": 11560,
+      "titleCount": 11556,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17124,6 +17120,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
@@ -17199,7 +17196,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "4e947d3fe0091ca2",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
-        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "5e1fdfbb8755b630",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "a055fa31220f6211",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
@@ -17258,10 +17255,9 @@
         "test/unit/anchor/publisher/fallback/state_anchor_publisher_oracle_set_fallback.test.js": "21421321dd0d2706",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_failover_wake.test.js": "6db3e2d3196706a9",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
+        "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/anchor_row_family.test.js": "3ac027abf4f7009c",
         "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
-        "test/unit/anchor/publisher/fold/archive_subdeadline.test.js": "5302281e865f6bde",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -17380,7 +17376,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
@@ -17427,7 +17423,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
