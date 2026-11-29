@@ -49,6 +49,7 @@ const minStakeMethods    = require('./capability_snapshot/min_stake.js');
 const quorumMethods      = require('./capability_snapshot/quorum.js');
 const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
+const MAX_ADVISORY_SNAPSHOT_INFLIGHT = 1;
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
 // same way in a log no matter which one tripped.
@@ -83,6 +84,8 @@ class CapabilitySnapshot {
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
         // flushCapability deletes by the first two prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
+        this.advisorySnapshotInFlight = 0;
+        this.advisorySnapshotQueue = [];
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
         this.cacheTtlMs = 60 * 1000;
         // Reorg-depth buffer (#S-F7): every snapshot resolves at
@@ -125,11 +128,41 @@ class CapabilitySnapshot {
         return (this.hub && this.hub.network) || '';
     }
 
+    getAdvisorySnapshot(capability, blockIndex, weighted) {
+        return weighted
+            ? this.getWeightSnapshot(capability, blockIndex, true)
+            : this.getSnapshot(capability, blockIndex, true);
+    }
+
+    async postSnapshotRequest(url, body, config, advisory) {
+        if (!advisory) return postWith429Retry(url, body, config);
+        await this.acquireAdvisorySnapshotSlot();
+        try {
+            return await postWith429Retry(url, body, config);
+        } finally {
+            this.releaseAdvisorySnapshotSlot();
+        }
+    }
+
+    acquireAdvisorySnapshotSlot() {
+        if (this.advisorySnapshotInFlight < MAX_ADVISORY_SNAPSHOT_INFLIGHT) {
+            this.advisorySnapshotInFlight++;
+            return Promise.resolve();
+        }
+        return new Promise(resolve => this.advisorySnapshotQueue.push(resolve));
+    }
+
+    releaseAdvisorySnapshotSlot() {
+        const next = this.advisorySnapshotQueue.shift();
+        if (next) next();
+        else this.advisorySnapshotInFlight--;
+    }
+
     // Fetch (or read from cache) the deterministic validator set for the given
     // capability at the given block boundary. Returns:
     //   { validators: [{pubkey, amount}, ...], count, blockIndex, capability, truncated }
     // Returns null when the indexer can't be reached or returns an error.
-    async getSnapshot(capability, blockIndex) {
+    async getSnapshot(capability, blockIndex, advisory) {
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -151,12 +184,12 @@ class CapabilitySnapshot {
             if (minStake !== null) params.min_stake = minStake;
 
             try {
-                let res = await postWith429Retry(url, {
+                let res = await this.postSnapshotRequest(url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getcapabilityvalidators',
                     params:  params
-                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 });
+                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 }, advisory);
                 let result = res && res.data && res.data.result;
                 if (!result || result.error) return this.fail('getcapabilityvalidators', REASONS.RPC_ERROR, rpcErrorDetail(result));
                 let validators = this.coerceValidators(result);
@@ -187,7 +220,7 @@ class CapabilitySnapshot {
     // each row carries { pubkey, source, weight } (the staking address + its
     // aggregate stake), so the quorum tally can dedupe by source. Cache key is
     // disjoint from the count snapshot ('w:' prefix). Returns null on indexer error.
-    async getWeightSnapshot(capability, blockIndex) {
+    async getWeightSnapshot(capability, blockIndex, advisory) {
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -211,12 +244,12 @@ class CapabilitySnapshot {
             if (minStake !== null) params.min_stake = minStake;
 
             try {
-                let res = await postWith429Retry(url, {
+                let res = await this.postSnapshotRequest(url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getstakeweightsbycapability',
                     params:  params
-                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 });
+                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 }, advisory);
                 let result = res && res.data && res.data.result;
                 if (!result || result.error) return this.fail('getstakeweightsbycapability', REASONS.RPC_ERROR, rpcErrorDetail(result));
                 let validators = this.coerceValidators(result, { requireWeight: true });
