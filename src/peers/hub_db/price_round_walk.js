@@ -26,11 +26,15 @@ const MAX_REFUSAL_LINES_PER_WALK = 10;
 const KNOWN_REFUSAL = Object.freeze({ ok: false, reason: 'refused on an earlier walk' });
 
 function verifierAccepted(verdict) {
-    return !(verdict === false || verdict === null || (verdict && typeof verdict === 'object' && verdict.ok === false));
+    return verdict === true || Boolean(verdict && typeof verdict === 'object' && verdict.ok === true);
 }
 
 function refusalReason(verdict) {
-    return verdict && typeof verdict === 'object' && verdict.reason ? String(verdict.reason) : 'verifier refused row';
+    if (verdict === false || verdict === null ||
+        (verdict && typeof verdict === 'object' && verdict.ok === false)) {
+        return verdict && verdict.reason ? String(verdict.reason) : 'verifier refused row';
+    }
+    return 'malformed verifier verdict';
 }
 
 // Raw 32-byte digests held as one-byte strings: full sha256 strength at about half the heap of hex.
@@ -189,7 +193,7 @@ function entryLimitReason(catchup, entry) {
 function settleRound(catchup, walk, entry) {
     const unheld = Array.from(entry.unheld.values());
     if (unheld.length === 0) return;
-    const logged = entry.capacityReason ? { reason: refusalReason(entry.verdict) +
+    const logged = entry.capacityReason ? { ok: false, reason: refusalReason(entry.verdict) +
         ' (not joined: ' + entry.capacityReason + ')' } : entry.verdict;
     logRefusal(catchup, walk, unheld[0], logged);
     if (entry.verdict !== KNOWN_REFUSAL && !entry.skipMemo) {
