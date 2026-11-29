@@ -161,7 +161,7 @@ function registerFallbackTests() {
     });
 }
 
-function registerJudgeProviderErrorTests() {
+function registerJudgeProviderErrorLeaderLastTest() {
     it('judge_model waits for an all-error leader proposing last and finalizes on its stamp', async function () {
         let hubs   = makeFederation([NOW - 1, NOW, NOW, NOW + 2]);
         let leader = hubs[3];
@@ -193,7 +193,9 @@ function registerJudgeProviderErrorTests() {
             }
         } finally { cleanup(hubs); }
     });
+}
 
+function registerJudgeProviderErrorFallbackTests() {
     it('judge_model holds an all-error widened set while its leader is silent', async function () {
         let hubs   = makeFederation([NOW, NOW, NOW, NOW]);
         let leader = hubs[3];
@@ -235,5 +237,7 @@ describe('mirror-era stamp on a widened responsible set', function () {
 
     registerFallbackTests();
 
-    registerJudgeProviderErrorTests();
+    registerJudgeProviderErrorLeaderLastTest();
+
+    registerJudgeProviderErrorFallbackTests();
 });
