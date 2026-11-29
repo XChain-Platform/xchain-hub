@@ -32,6 +32,25 @@ function pageInMixedOrder(rows, limit) {
 
 module.exports = {
 
+    async findPriceSnapshotsMixedOrderPage(boundary, finalizedOnly, limit) {
+        let rows;
+        if (boundary === null) {
+            const status = finalizedOnly ? " WHERE status = 'finalized'" : '';
+            rows = await this.doQuery(
+                'SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair)' + status +
+                ' ORDER BY round_number DESC, coin_pair DESC LIMIT ?', [limit]);
+        } else {
+            const status = finalizedOnly ? "status = 'finalized' AND " : '';
+            rows = await this.doQuery(
+                'SELECT * FROM ((SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE ' + status +
+                'round_number >= ? ORDER BY round_number DESC, coin_pair DESC LIMIT ?) UNION ALL ' +
+                '(SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE ' + status +
+                'round_number = ? ORDER BY coin_pair ASC LIMIT ?)) AS page_rows',
+                [boundary, limit, boundary, limit]);
+        }
+        return pageInMixedOrder(rows, limit);
+    },
+
     // The range and equality branches each use idx_round_pair in one direction.
     // Their boundary-round overlap is removed while applying mixed order in memory.
     async findPriceSnapshotsAnyStatus(limit) {
@@ -39,20 +58,15 @@ module.exports = {
         const boundaryRows = await this.doQuery(
             "SELECT round_number FROM price_snapshots ORDER BY round_number DESC, coin_pair DESC LIMIT 1 OFFSET ?",
             [limit - 1]);
-        if (!boundaryRows.length) {
-            const rows = await this.doQuery(
-                'SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) ' +
-                'ORDER BY round_number DESC, coin_pair DESC LIMIT ?', [limit]);
-            return pageInMixedOrder(rows, limit);
-        }
+        if (typeof this.findPriceSnapshotsMixedOrderPage === 'function')
+            return this.findPriceSnapshotsMixedOrderPage(
+                boundaryRows.length ? boundaryRows[0].round_number : null, false, limit);
+        if (!boundaryRows.length)
+            return this.doQuery("SELECT * FROM price_snapshots ORDER BY round_number DESC, coin_pair ASC LIMIT ?", [limit]);
         const boundary = boundaryRows[0].round_number;
-        const rows = await this.doQuery(
-            'SELECT * FROM ((SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE round_number >= ? ' +
-            'ORDER BY round_number DESC, coin_pair DESC LIMIT ?) UNION ALL ' +
-            '(SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE round_number = ? ' +
-            'ORDER BY coin_pair ASC LIMIT ?)) AS page_rows',
-            [boundary, limit, boundary, limit]);
-        return pageInMixedOrder(rows, limit);
+        return this.doQuery(
+            "SELECT * FROM price_snapshots WHERE round_number >= ? ORDER BY round_number DESC, coin_pair ASC LIMIT ?",
+            [boundary, limit]);
     },
 
     async findPriceSnapshotsFinalized(limit) {
@@ -60,19 +74,14 @@ module.exports = {
         const boundaryRows = await this.doQuery(
             "SELECT round_number FROM price_snapshots WHERE status = 'finalized' ORDER BY round_number DESC, coin_pair DESC LIMIT 1 OFFSET ?",
             [limit - 1]);
-        if (!boundaryRows.length) {
-            const rows = await this.doQuery(
-                "SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE status = 'finalized' " +
-                'ORDER BY round_number DESC, coin_pair DESC LIMIT ?', [limit]);
-            return pageInMixedOrder(rows, limit);
-        }
+        if (typeof this.findPriceSnapshotsMixedOrderPage === 'function')
+            return this.findPriceSnapshotsMixedOrderPage(
+                boundaryRows.length ? boundaryRows[0].round_number : null, true, limit);
+        if (!boundaryRows.length)
+            return this.doQuery("SELECT * FROM price_snapshots WHERE status = 'finalized' ORDER BY round_number DESC, coin_pair ASC LIMIT ?", [limit]);
         const boundary = boundaryRows[0].round_number;
-        const rows = await this.doQuery(
-            "SELECT * FROM ((SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE status = 'finalized' AND round_number >= ? " +
-            'ORDER BY round_number DESC, coin_pair DESC LIMIT ?) UNION ALL ' +
-            "(SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE status = 'finalized' AND round_number = ? " +
-            'ORDER BY coin_pair ASC LIMIT ?)) AS page_rows',
-            [boundary, limit, boundary, limit]);
-        return pageInMixedOrder(rows, limit);
+        return this.doQuery(
+            "SELECT * FROM price_snapshots WHERE status = 'finalized' AND round_number >= ? ORDER BY round_number DESC, coin_pair ASC LIMIT ?",
+            [boundary, limit]);
     }
 };
