@@ -5246,13 +5246,6 @@
       "9461505739cb93b4ddb57c9b83883d30518da5399116f4ab8299ff47be272797",
       "1c775bb02120ae0058f9c55d3ecdc83337cabda84ab8e01e6fc6c9e1f7d52263"
     ],
-    "58706b2a54fa0008": [
-      "2fd85bf5c11c55b15ece71fbf3ebe331bc9dd22e9ec46f87d3e3f65b4c206869",
-      "aa83866cd03138393c5cb56c1d3763853c5235a22c1a90125b0badd285d1b5c1",
-      "bdb1f95f3f0c11c9026e26675e34f4ef51a80adc5695355d48a14a8a522fb7d3",
-      "2a9054219ace989e76fa8e7850ff1df0e018f8a5fc771c79ed8ac298483fd26e",
-      "d1ba647660141f50423d750d5fa8a022eb20159c0c6536efaf845e6247ed61c1"
-    ],
     "587237eefc273122": [
       "23ca5ec9a224a5a770070e849d859a0567fd2ad2b7c9fbfe3006d59f9f1b56b6",
       "7d0734b552b23acfafbbd4bc97dde54f7e2227ad36de90d1c5479d98f82f26a6",
@@ -9961,6 +9954,13 @@
       "97281cbe5cbae282fe2f903a00a1f2354ad28310e277d42e07c0f5cd116f9fd7",
       "6c3fd13154883bf32d7cba58542882d6bb45bfc467d65aa552146457f3fcc9e9",
       "116e433475f3ac6ff355cb2e284c68a4b49af666896201e7b649966bb32f2563"
+    ],
+    "a8f923c9eb54128d": [
+      "92599fdfc76a250f9f545f00e5a35b8ddd5ed4704d71bfd8c654d3552a74bdb9",
+      "2fd85bf5c11c55b15ece71fbf3ebe331bc9dd22e9ec46f87d3e3f65b4c206869",
+      "aa83866cd03138393c5cb56c1d3763853c5235a22c1a90125b0badd285d1b5c1",
+      "bdb1f95f3f0c11c9026e26675e34f4ef51a80adc5695355d48a14a8a522fb7d3",
+      "d1ba647660141f50423d750d5fa8a022eb20159c0c6536efaf845e6247ed61c1"
     ],
     "a976638a49718c73": [
       "8a9dd1db08d67b004c3cec026199092b62008989d83fc94419e84a82d5ed04a4",
@@ -14819,7 +14819,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
@@ -16085,7 +16085,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
@@ -17389,7 +17389,7 @@
         "test/unit/api/input_validation/jsonrpc_invalid_id.test.js": "ef548b3d1baba5fd",
         "test/unit/api/input_validation/strict_integer_and_network.test.js": "6e10300e496f6f7f",
         "test/unit/api/input_validation/swaps_attestations_digit_string_limit.test.js": "1cb37811d4028f56",
-        "test/unit/api/jsonrpc_body_guard.test.js": "58706b2a54fa0008",
+        "test/unit/api/jsonrpc_body_guard.test.js": "a8f923c9eb54128d",
         "test/unit/api/jsonrpc_error_envelope.test.js": "d8977b85d978b2b5",
         "test/unit/api/metrics/hub_metrics.test.js": "35277dab576efcd6",
         "test/unit/api/metrics/hub_metrics_attestation.test.js": "d5d68fe99c81e399",
