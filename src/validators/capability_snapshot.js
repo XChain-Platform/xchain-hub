@@ -49,7 +49,6 @@ const minStakeMethods    = require('./capability_snapshot/min_stake.js');
 const quorumMethods      = require('./capability_snapshot/quorum.js');
 const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
-const MAX_ADVISORY_SNAPSHOT_INFLIGHT = 1;
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
 // same way in a log no matter which one tripped.
@@ -84,28 +83,10 @@ class CapabilitySnapshot {
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
         // flushCapability deletes by the first two prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
-        this.advisorySnapshotInFlight = 0;
-        this.advisorySnapshotQueue = [];
+        this.advisorySnapshotTail = Promise.resolve();
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
         this.cacheTtlMs = 60 * 1000;
-        // Reorg-depth buffer (#S-F7): every snapshot resolves at
-        // (requested block - buffer), clamped at 0, instead of at the requested
-        // height itself. Callers pass a tip-derived height, and stake state at
-        // the tip is not reorg-safe: a shallow BTC reorg can rewrite the stake
-        // set of the last few blocks, so a snapshot locked AT tip can serve a
-        // pre-reorg validator set for up to the cache TTL. Resolving a few
-        // blocks below the tip pins the set to a buried, reorg-stable height.
-        // CONSENSUS-CRITICAL: the buffer is part of what every hub folds into
-        // the same round height, so it must be identical federation-wide (same
-        // tier as ORACLE_EPOCH_START). HUB_SNAPSHOT_REORG_BUFFER is limited to
-        // isolated standalone tests; every declared network refuses a divergent
-        // value because external verifiers use the shared protocol constant.
-        // Default 6 = the BTC confirmation depth the platform already treats as buried (XCHAIN_CONFIRMATIONS_BTC).
         this.reorgBufferBlocks = this.resolveReorgBuffer();
-        // Last time we alarmed on a truncated validator-set snapshot (#4479).
-        // Truncation is alarm-and-PROCEED (the snapshot is still usable and
-        // cross-hub deterministic), so it is not a monitor failure and keeps
-        // its own throttle stamp: one warning per cacheTtlMs, not one per call.
         this._truncWarnAt = 0;
         // Every path that returns a null snapshot reports here. The
         // monitor owns counting, per-reason log throttling and the alert flag
@@ -129,33 +110,17 @@ class CapabilitySnapshot {
     }
 
     getAdvisorySnapshot(capability, blockIndex, weighted) {
-        return weighted
-            ? this.getWeightSnapshot(capability, blockIndex, true)
-            : this.getSnapshot(capability, blockIndex, true);
+        return (weighted ? this.getWeightSnapshot : this.getSnapshot).call(this, capability, blockIndex, true);
     }
 
     async postSnapshotRequest(url, body, config, advisory) {
         if (!advisory) return postWith429Retry(url, body, config);
-        await this.acquireAdvisorySnapshotSlot();
-        try {
-            return await postWith429Retry(url, body, config);
-        } finally {
-            this.releaseAdvisorySnapshotSlot();
-        }
-    }
-
-    acquireAdvisorySnapshotSlot() {
-        if (this.advisorySnapshotInFlight < MAX_ADVISORY_SNAPSHOT_INFLIGHT) {
-            this.advisorySnapshotInFlight++;
-            return Promise.resolve();
-        }
-        return new Promise(resolve => this.advisorySnapshotQueue.push(resolve));
-    }
-
-    releaseAdvisorySnapshotSlot() {
-        const next = this.advisorySnapshotQueue.shift();
-        if (next) next();
-        else this.advisorySnapshotInFlight--;
+        const previous = this.advisorySnapshotTail;
+        let release;
+        this.advisorySnapshotTail = new Promise(resolve => { release = resolve; });
+        await previous;
+        try { return await postWith429Retry(url, body, config); }
+        finally { release(); }
     }
 
     // Fetch (or read from cache) the deterministic validator set for the given
