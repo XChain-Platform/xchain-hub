@@ -29,6 +29,7 @@ const sinon      = require('sinon');
 const express    = require('express');
 const rateLimit  = require('express-rate-limit');
 const http       = require('http');
+const fs         = require('fs');
 const proxyquire = require('proxyquire').noPreserveCache();
 const { waitUntil } = require('../../../helpers/waitUntil');
 const policy = require('../../../../src/api/rate_limit_policy.js');
@@ -386,6 +387,25 @@ const { buildRateLimitOptions, isLocalCaller, normalizeIp, parseExemptLocal,
             describe('api.js wiring', apiJsWiringSuite34);
         };
     }
+    let registercommentblocks39;
+    {
+        function keepsCommentBlocksAtMostThreeLinesTest41() {
+            const source = fs.readFileSync(require.resolve('../../../../src/api/rate_limit_policy.js'), 'utf8');
+            const comments = source.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/[^\n]*(?:\n|$))+/gm) || [];
+            const oversized = comments
+                .filter((comment) => !comment.includes('SPDX-License-Identifier'))
+                .map((comment) => comment.replace(/\n$/, ''))
+                .filter((comment) => comment.split('\n').length > 3)
+                .map((comment) => comment.split('\n')[0].trim());
+            expect(oversized, 'oversized comment blocks').to.deep.equal([]);
+        }
+        function commentblocksSuite40() {
+            it('keeps every non-license comment block to at most three lines', keepsCommentBlocksAtMostThreeLinesTest41);
+        }
+        registercommentblocks39 = function registerSuite() {
+            describe('source comments', commentblocksSuite40);
+        };
+    }
     function hubPerIpRateLimitPolicySuite1() {
         afterEach(function () { sinon.restore(); });
         registernormalizeip2();
@@ -394,6 +414,7 @@ const { buildRateLimitOptions, isLocalCaller, normalizeIp, parseExemptLocal,
         registerbuildratelimitoptions19();
         registerliveExpressServer28();
         registerapiJsWiring33();
+        registercommentblocks39();
     }
     describe('hub per-IP rate-limit policy', hubPerIpRateLimitPolicySuite1);
 }
