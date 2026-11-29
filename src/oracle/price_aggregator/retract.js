@@ -345,6 +345,7 @@ module.exports = {
         // its DELETE without yielding first, in the same tick the unsplit method did.
         let fenceError = bounds.fenced ? await persistIngestFence.call(this, sourceChain, bounds) : null;
         if (fenceError) return fenceError;
+        await this.waitForCoveredPriceWrites(sourceChain, bounds);
 
         try {
             await resetOrphanedLandingBlockTimes.call(this, sourceChain, bounds);

@@ -80,6 +80,16 @@ describe('FINALIZED archive head rejected on-chain', function () {
         expect(pub.record.backfilled).to.equal(1);
         expect(pub.record.deferred).to.equal(1);
     });
+
+    it('stages partial rows and defers when archive chunks are incomplete', async function () {
+        const pub = publisher('incomplete:chunks');
+
+        await stage(pub);
+
+        expect(pub.record.applied).to.equal(0);
+        expect(pub.record.backfilled).to.equal(1);
+        expect(pub.record.deferred).to.equal(1);
+    });
 });
 
 const CP = { chain: 'BTC', network: 'regtest', block_index: 100, checkpoint_seq: 4 };
@@ -112,7 +122,7 @@ function head(extra){
         exists: true, status: 'valid', version: 3, txid: TXID,
         match_batch_seq: 7, match_count: 2, batch_crc32: '1234abcd',
         total_chunks: 3, checkpoint_chain: 'BTC', checkpoint_network: 'regtest',
-        block_index: 100, checkpoint_seq: 4, confirmations: 6
+        block_index: 100, checkpoint_seq: 4, confirmations: 6, chunks_complete: true
     }, extra || {});
 }
 
@@ -186,6 +196,16 @@ function registerFoldedBatchIdentityTests(){
     });
 }
 
+function registerFoldedChunkCoverageTest(){
+    it('defers a folded archive head whose chunks are not all indexed', async function () {
+        for(const complete of [false, undefined, 'true', 1]){
+            const pub = folded(head({ chunks_complete: complete }));
+            expect(await pub.verifyFinalizedArchiveOnChain(
+                { batch_seq: 7, txid: TXID }, 'aa')).to.equal('incomplete:chunks');
+        }
+    });
+}
+
 function registerDeferredFoldTest(){
     it('uses the same sender-bound check when draining a deferred announcement', async function () {
         const d = { batch_seq: 7, txid: TXID, matches: [] };
@@ -208,10 +228,26 @@ function registerDeferredFoldTest(){
         expect(pub.applied).to.equal(1);
         expect(pub._deferredFinalized.size).to.equal(0);
     });
+
+    it('retains an incomplete archive for another drain pass', async function () {
+        const pub = Object.assign({}, finalizedApply, {
+            _deferredFinalized: new Map(), announceRetryTtlMs: 10000
+        });
+        pub._deferredFinalized.set('fold', {
+            d: { batch_seq: 7, txid: TXID }, sender: 'aa', calls: [], rewards: [],
+            quorumRows: quorumRows(), at: Date.now()
+        });
+        pub.verifyFinalizedArchiveOnChain = async () => 'incomplete:chunks';
+
+        await pub.runFinalizedDrain();
+
+        expect(pub._deferredFinalized.size).to.equal(1);
+    });
 }
 
 describe('FINALIZED folded archive content binding', function () {
     registerFoldedArchiveHeadTests();
     registerFoldedBatchIdentityTests();
+    registerFoldedChunkCoverageTest();
     registerDeferredFoldTest();
 });

@@ -35,7 +35,7 @@ module.exports = {
 
     // One queue entry. Returns having either published it, dropped it, or left it on
     // `pass.remaining` for a later pass; nothing here throws on an ordinary failure.
-    async publishQueueEntry(entry, pass) {
+    async publishQueueEntry(entry, pass, options) {
         // Entries that have exhausted their broadcast attempts are moved to the
         // append-only dead-letter file rather than silently erased on the next
         // queue rewrite. The finalized round stays recoverable for manual replay,
@@ -77,7 +77,7 @@ module.exports = {
             return;
         }
 
-        await this.reserveAndBroadcast(entry, entryRounds, payload, this.broadcastFn, pass);
+        await this.reserveAndBroadcast(entry, entryRounds, payload, this.broadcastFn, pass, options);
     },
 
     // The two in-memory suppressors, both of which mean this entry must be dropped
@@ -162,7 +162,7 @@ module.exports = {
     // this synchronous turn and is handed back by release() only when the send
     // never went out; the reservation IS the recorded spend, so record() must
     // never be called on this path.
-    async reserveAndBroadcast(entry, entryRounds, payload, broadcaster, pass) {
+    async reserveAndBroadcast(entry, entryRounds, payload, broadcaster, pass, options) {
         let spendToken = this.spendGuard.reserve();
         if (!spendToken) {
             logger.warn(this.spendGuard.noteBlocked() + ' (round ' + entry.round + ')');
@@ -193,7 +193,7 @@ module.exports = {
             await this.notePublishedEntry(entry, entryRounds, result, spendToken, pass);
             // Successfully published. Drop from queue (do not add to remaining).
         } catch (err) {
-            await this.handlePublishFailure(entry, err, spendToken, pass, entryRounds);
+            await this.handlePublishFailure(entry, err, spendToken, pass, entryRounds, options);
         }
     },
 
@@ -275,7 +275,7 @@ module.exports = {
     // a get_utxos timeout, permanently removing a never-broadcast round from
     // automatic retry. A custom broadcastFn sets no tag, so an unknown
     // broadcaster keeps the conservative default it has today.
-    async handlePublishFailure(entry, err, spendToken, pass, entryRounds) {
+    async handlePublishFailure(entry, err, spendToken, pass, entryRounds, options) {
         if (!(err && err.oraclePreSend)
             && (this.isAmbiguousSendError(err) || (err && err.oracleAmbiguousSend))) {
             // COMMIT, not release: this branch has already decided the tx may be
@@ -304,7 +304,7 @@ module.exports = {
         // the old post-send record() gave for free).
         this.spendGuard.release(spendToken);
         await this.withdrawNeverSentIntent(entry, err, entryRounds);
-        entry.attempts++;
+        if (!(options && options.preserveAttemptBudget)) entry.attempts++;
         logger.error(nodeUtil.format('OraclePublisher: publish failed for round ' + entry.round + ' (attempt ' + entry.attempts + '/' + this.maxAttempts + '): ', err));
         if (pass.balance !== null && pass.balance < 0.01) {
             logger.error('OraclePublisher: insufficient DOGE balance for round ' + entry.round);

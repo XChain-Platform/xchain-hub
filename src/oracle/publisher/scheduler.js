@@ -143,8 +143,9 @@ module.exports = {
     // exists to collect.
     //
     // _assembledWindows is what keeps this cheap on the second and later sweeps: a
-    // window this hub followed, published, or found empty is memoized there, so what
-    // survives the filter is exactly the windows that ATTEMPTED and produced no wire.
+    // window this hub followed, published, or found empty with every round landed is
+    // memoized there, so what survives the filter is exactly the windows that ATTEMPTED
+    // and produced no wire.
     // A retired window is left out too; it has its own slower lane (dueRetiredWindows).
     pendingCatchupWindows() {
         if (this._buffer.size === 0) return [];

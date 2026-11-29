@@ -28,6 +28,7 @@
 const { forwardableUtxos }       = require('../../lib/encoder/encoder_utxo_forward.js');
 const { assertSingleTxEncoding } = require('../../lib/guards/two_phase_guard.js');
 const { abandonBuild }           = require('../../lib/encoder/encoder_reservation.js');
+const { markNeverSent }          = require('../../lib/guards/idempotent_broadcast.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -77,16 +78,17 @@ module.exports = {
         // Reached only if the capability check above was bypassed. Build far
         // enough to hit the two-phase guard, which refuses BEFORE the wallet hook
         // runs, so nothing is signed and no fee is spent.
-        if(!signer.encoder)      throw new Error('no encoder configured (set DOGE_ENCODER_URL)');
-        if(!signer.walletSignFn) throw new Error('no wallet sign hook configured');
-        if(!this.dogeAddress)    throw new Error('no DOGE_ADDRESS configured');
-        let utxos = await signer.encoder.getUtxos(this.dogeAddress);
+        if(!signer.encoder)      throw markNeverSent(new Error('no encoder configured (set DOGE_ENCODER_URL)'));
+        if(!signer.walletSignFn) throw markNeverSent(new Error('no wallet sign hook configured'));
+        if(!this.dogeAddress)    throw markNeverSent(new Error('no DOGE_ADDRESS configured'));
+        let utxos = await Promise.resolve().then(() => signer.encoder.getUtxos(this.dogeAddress))
+            .catch(e => { throw markNeverSent(e); });
         if(!utxos || (Array.isArray(utxos) && utxos.length === 0))
-            throw new Error('no UTXOs available for ' + this.dogeAddress);
-        let built = await signer.encoder.createTx({
+            throw markNeverSent(new Error('no UTXOs available for ' + this.dogeAddress));
+        let built = await Promise.resolve().then(() => signer.encoder.createTx({
             utxos: forwardableUtxos(utxos, 'RollcallRound'), pubkey: this.dogeAddress,
             data: payload, change: this.dogeAddress, encoding: 'P2SH'
-        });
+        })).catch(e => { throw markNeverSent(e); });
         // Every abandon below hands the reserved inputs back; the send stays outside
         // (lib/encoder/encoder_reservation.js).
         let txHex;
@@ -97,7 +99,7 @@ module.exports = {
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch(e){
             await abandonBuild(signer.encoder, built, 'RollcallRound');
-            throw e;
+            throw markNeverSent(e);
         }
         return await signer.encoder.broadcastTx(txHex);
     }

@@ -163,6 +163,7 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
         expect(err).to.exist;
         expect(err.message).to.match(/no UTXOs/);
+        expect(err.neverSent).to.equal(true);
     }); });
 
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when encoder returns null UTXOs', async function () {
@@ -191,6 +192,28 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
         expect(err).to.exist;
         expect(err.message).to.match(/no PSBT/);
+        expect(err.neverSent).to.equal(true);
+    }); });
+
+describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('tags createTx transport errors but not broadcastTx errors', async function () {
+        const pub = makePublisher();
+        const encoder = {
+            getUtxos: sinon.stub().resolves([{ txid: 'tx', vout: 0, value: 1000 }]),
+            createTx: sinon.stub().rejects(Object.assign(new Error('reset'), { code: 'ECONNRESET' })),
+            broadcastTx: sinon.stub()
+        };
+        pub.setEncoder(encoder);
+        pub.setWalletSignHook(sinon.stub().resolves('signed'));
+        pub.btcAddress = '1Test';
+        pub.btcPubkeyHex = 'ab'.repeat(33);
+        let err;
+        try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
+        expect(err.neverSent).to.equal(true);
+
+        encoder.createTx.resolves({ psbt: 'psbt-hex' });
+        encoder.broadcastTx.rejects(Object.assign(new Error('reset'), { code: 'ECONNRESET' }));
+        try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
+        expect(err.neverSent).to.equal(undefined);
     }); });
 
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when walletSignFn returns invalid tx hex', async function () {

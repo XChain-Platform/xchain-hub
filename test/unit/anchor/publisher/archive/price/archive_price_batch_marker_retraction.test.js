@@ -33,7 +33,8 @@ function finalizedBatchFixture(){
         }
     };
     const aggregator = {
-        db, hub: { oraclePublisher: publisher }, emit(){}, fenceNetwork(){ return 'regtest'; }
+        db, hub: { oraclePublisher: publisher }, emit(){}, fenceNetwork(){ return 'regtest'; },
+        waitForCoveredPriceWrites: async () => {}
     };
     return { markers, cleared, aggregator };
 }

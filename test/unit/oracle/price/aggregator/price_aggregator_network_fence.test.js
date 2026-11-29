@@ -75,6 +75,37 @@ function registerPriceaggregatorPriceIngestFenceIs1Hooks() {
 
 function registerPriceaggregatorPriceIngestFenceIs1Tests1() {
 
+    it('folds the persisted fence into the oracle insert and reports a covered zero-row write', async function () {
+        let { hub } = aggOn('testnet');
+        hub.db.doQuery.resolves({ affectedRows: 0 });
+        hub.db.getPriceIngestWatermark.resolves({ retraction_generation: 4, from_action_index: 100 });
+        const row = { ...STALE, source_chain: 'BTC', action_index: 120, push_generation: 4,
+            effective_at: 1700086400, admit_block: 500 };
+
+        const result = await hub.db.setOraclePriceByGeneration(row, ' TestNet ');
+
+        const [sql, args] = hub.db.doQuery.firstCall.args;
+        expect(sql).to.include('WHERE NOT EXISTS');
+        expect(sql).to.include("network IN (?, '')");
+        expect(args.slice(-4)).to.deep.equal(['BTC', 'testnet', 4, 120]);
+        expect(result).to.include({ notStored: true, fenced: true });
+    });
+
+    it('does not announce a zero-row fenced insert as accepted', async function () {
+        let { hub, agg } = aggOn('testnet');
+        sinon.stub(console, 'warn');
+        hub.db.doQuery.resolves({ affectedRows: 0 });
+        hub.db.getPriceIngestWatermark.onFirstCall().resolves(null);
+        hub.db.getPriceIngestWatermark.resolves({ retraction_generation: 0, from_action_index: 100 });
+        const inserted = sinon.stub();
+        agg.on('row:inserted', inserted);
+
+        const result = await agg.receiveOraclePrice('BTC', STALE);
+
+        expect(result).to.deep.equal({ accepted: false, reason: 'stale (retracted generation)' });
+        expect(inserted.called).to.equal(false);
+    });
+
     it('reads the fence with the hub\'s own network, so another network\'s row is unreachable', async function () {
         let { hub, agg } = aggOn('regtest');
         sinon.stub(console, 'warn');
@@ -90,7 +121,9 @@ function registerPriceaggregatorPriceIngestFenceIs1Tests1() {
         expect(hub.db.bumpPriceIngestWatermark.called, 'fence bumped').to.equal(true);
         expect(hub.db.bumpPriceIngestWatermark.firstCall.args).to.deep.equal(['DOGE', 9, 500, 'testnet']);
     });
+}
 
+function registerPriceaggregatorPriceIngestFenceIs1Tests2() {
     // The behavioural claim in the ledger's verify line, driven rather than read: two hubs
     // on the same DB, same chain, different networks. A regtest retraction must fence
     // regtest and leave testnet's key alone, so a testnet clear and a regtest clear are
@@ -132,4 +165,5 @@ function registerPriceaggregatorPriceIngestFenceIs1Tests1() {
 describe('PriceAggregator price ingest fence is scoped per network', function () {
     registerPriceaggregatorPriceIngestFenceIs1Hooks();
     registerPriceaggregatorPriceIngestFenceIs1Tests1();
+    registerPriceaggregatorPriceIngestFenceIs1Tests2();
 });

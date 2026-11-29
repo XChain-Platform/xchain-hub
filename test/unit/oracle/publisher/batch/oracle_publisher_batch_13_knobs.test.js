@@ -54,12 +54,19 @@ const testCase1 = function () {
             expect(a.p.batchWindowRoundsCeiling).to.equal(2);
             expect(a.p.batchGraceMs).to.equal(300000);
             expect(a.p.batchBufferMaxRounds).to.equal(4032);
+            expect(a.p.queueRetryIntervalMs).to.equal(300000);
 
             let b = makePublisher({ fleetCadence: true,
                                     cfg: { ORACLE_BATCH_GRACE_MS: 1000,
                                            ORACLE_BATCH_BUFFER_MAX_ROUNDS: 50 } });
             expect(b.p.batchGraceMs).to.equal(1000);
             expect(b.p.batchBufferMaxRounds).to.equal(50);
+        };
+
+const testCase8 = function () {
+            let h = makePublisher({ cfg: { ORACLE_PUBLISH_QUEUE_RETRY_INTERVAL_MS: 1250 } });
+            expect(h.p.queueRetryIntervalMs).to.equal(1250);
+            expect(h.p.getStats().queueRetryIntervalMs).to.equal(1250);
         };
 
 const testCase2 = function () {
@@ -124,6 +131,7 @@ function registerSuite1() {
     it('publishes one round per batch, loudly, when no window fits the bound', testCase5);
     it('reports the cadence against the bound in getStats', testCase6);
     it('puts the buffer file beside the queue and the dead-letter file', testCase7);
+    it('reports the independent durable-queue retry interval', testCase8);
 }
 
 function registerOuterSuite13() {

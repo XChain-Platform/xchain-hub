@@ -338,5 +338,18 @@ it('reports capability off the resolved signer, hooks or borrowed', function () 
             eng.setBroadcastHook(() => {});
             assert.strictEqual(eng.broadcastCapable(), true);
         });
+it('tags a built-in getUtxos failure as never sent', async function () {
+            const reset = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+            const encoder = { getUtxos: sinon.stub().rejects(reset), createTx: sinon.stub(),
+                              broadcastTx: sinon.stub() };
+            const eng = makeEngine({ oraclePublisher: {
+                broadcastFn: null, walletSignFn: sinon.stub(), getBalanceFn: null, encoder
+            } });
+            eng.dogeAddress = 'DTest';
+            let err;
+            try { await eng.broadcast('ROLLCALL|1|payload'); } catch (e) { err = e; }
+            assert.strictEqual(err.neverSent, true);
+            assert.strictEqual(encoder.broadcastTx.callCount, 0);
+        });
 });
 });

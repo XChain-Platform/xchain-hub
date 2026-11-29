@@ -43,7 +43,7 @@ module.exports = {
     // skip the release. Skipping is safe: the skipped round stays on the durable queue
     // (the rewrite below preserves mid-pass arrivals) and publishes on the next round
     // this hub leads.
-    async processQueue() {
+    async processQueue(options) {
         if (this._sweeping) {
             logger.warn('OraclePublisher: publish pass still in flight; skipping this pass ' +
                 '(entries stay on the durable queue and publish on the next pass)');
@@ -51,17 +51,18 @@ module.exports = {
         }
         this._sweeping = true;
         try {
-            return await this.processQueueInner();
+            return await this.processQueueInner(options);
         } finally {
             this._sweeping = false;
         }
     },
 
     // Process pending rounds in the queue: build payload, check balance, broadcast
-    async processQueueInner() {
+    async processQueueInner(options) {
         // item 2677 kill switch: suppress the replay/sweep too, not just the live
         // path, so a disabled publisher spends nothing. Entries stay on the durable
         // queue untouched and resume only when re-enabled and re-swept.
+        if (this._stopped) return;
         if (!this.enabled) {
             logger.info('OraclePublisher: disabled (ORACLE_PUBLISH_ENABLED=false); skipping queue processing');
             return;
@@ -78,6 +79,7 @@ module.exports = {
         // too; entries stay queued and retry once the wallet is topped up. This bounds
         // total drain to the floor no matter which failure mode is driving the spend.
         let balance = await this.checkBalance();
+        if (this._stopped) return;
         if (!this.balanceAllowsPass(balance, entries)) return;
 
         // Confirmed-UTXO reserve. A balance above the floor says nothing about whether
@@ -88,7 +90,7 @@ module.exports = {
         // Defer the pass instead: entries stay on the durable queue, nothing is
         // dead-lettered, and no attempt counter is burned, because this is not a
         // broadcast failure. Fail soft, see confirmedUtxoAvailable.
-        if (await this.deferForNoConfirmedUtxo(entries)) return;
+        if (await this.deferForNoConfirmedUtxo(entries) || this._stopped) return;
 
         // A new pass: no wire of ours is in flight from it yet, so no unconfirmed
         // output is eligible until this pass sends one. Cleared here rather than at
@@ -100,7 +102,10 @@ module.exports = {
         // failure reports against, and whether anything published (which is what the
         // retention sweep below gates on).
         let pass = { balance: balance, remaining: [], publishedThisPass: false };
-        for (let entry of entries) await this.publishQueueEntry(entry, pass);
+        for (let i = 0; i < entries.length; i++) {
+            if (this._stopped) { pass.remaining.push(...entries.slice(i)); break; }
+            await this.publishQueueEntry(entries[i], pass, options);
+        }
 
         this.rebuildQueueAfterPass(entries, pass.remaining);
         this.sweepRetentionAfterPass(pass.publishedThisPass);

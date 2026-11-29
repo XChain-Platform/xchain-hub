@@ -34,6 +34,10 @@ const axios = require('axios');
 // encoder's worst case is 150000 and this budget leaves one hop of margin for the
 // hub -> encoder network leg and the encoder's own work.
 //
+// create_tx has its own aggregate build deadline in the encoder, default 150000.
+// Keep that deadline below this timeout so a deadline failure reaches the hub and
+// the encoder releases claimed inputs. Changing either budget requires checking the other.
+//
 // Equality is what made this load-bearing rather than cosmetic: an axios abort carries no
 // HTTP response and none of the never-sent error codes, so isAmbiguousSendError
 // (lib/guards/idempotent_broadcast.js) correctly reads it as a POSSIBLY-LANDED broadcast, and the
