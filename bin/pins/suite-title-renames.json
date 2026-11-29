@@ -29,6 +29,9 @@
     "test/unit/api/feed_rpc_allowlist.test.js": {
       "hub public-port rpc allowlist (P2P feed) admits every indexer push method on the public port": "hub public-port rpc allowlist (P2P feed) admits every indexer feed method on the public port"
     },
+    "test/unit/api/jsonrpc_body_guard.test.js": {
+      "JSON-RPC body guard (Express 5 / body-parser 2.x regression) src/api.js wires the guard before the jsonRouter mount": "JSON-RPC body guard (Express 5 / body-parser 2.x regression) createApp (src/api/server.js) wires the guard before the jsonRouter mount"
+    },
     "test/unit/attestation/publisher/batch/attestation_batch_publisher_002_publishing_a_window.test.js": {
       "AttestationBatchPublisher publishing a window publishes an EMPTY window as a row_count 0 coverage head": "AttestationBatchPublisher publishing a window skips an empty window without publishing a coverage head"
     },
