@@ -33,42 +33,9 @@ const hubConfig = require('../../config');
 module.exports = {
 
     initPublishCadence(cfg){
-        // Derivation of the ANCHOR sizing/timing magnitudes.
-        // Read this before retuning any of them. What is load-bearing is the
-        // RELATIONSHIP each number encodes, not the round figure; none of these is
-        // consensus data. Most are per-hub operator knobs, but the election tolerance
-        // is fleet-uniform off regtest because peers use it in shared verdicts. Two have a
-        // hard on-chain ceiling behind them. The arithmetic below is pinned by
-        // test/unit/anchor/publisher/state_anchor_publisher_constant_derivations.test.js, so a retune
-        // that breaks a bound fails there instead of on-chain.
-        //
-        // ANCHOR_CHUNK_MAX_BYTES = 6000 (base64url chars per archive chunk).
-        //   Hard ceiling: MAX_ACTION_DATA_LENGTH = 8192 compiled bytes
-        //   (xchain-documentation/protocol/constants.js). The DECODER is the
-        //   arbiter and silently DROPS a larger action, so an oversize anchor is
-        //   lost fleet-wide, not rejected loudly. Chunk 0 does not travel alone: it
-        //   rides inside the v1 HEAD next to the checkpoint prefix (four 64-hex
-        //   hashes plus the chain/network/seq/index fields, ~322 B at mainnet
-        //   heights) and the signature lists, at 194 B per (PUBKEY,SIG) pair; the
-        //   publisher tail adds ~67 B for PUBLISHER + ATTEST_SIG_COUNT plus another
-        //   194 B per attesting signer. The v3 fold path sizes chunk 0 down from this
-        //   ceiling to the room left beside its actual section group and worst-case
-        //   signature tails. Continuation chunks and the legacy v1 path still use the
-        //   configured ceiling unchanged.
-        //   Tuner rule: this is the knob to LOWER when the federation grows. A v1
-        //   with a 5+5 quorum needs chunkMaxBytes <= ~5860, a 7+7 quorum <= ~5080.
-        //   Raising it costs fewer v2 txs but overflows the head first.
-        //
-        // ANCHOR_MATCH_BATCH_SIZE = 200 is a LATENCY trigger, not a size cap: 200
-        //   pending rows flush an archive early rather than waiting out
-        //   ANCHOR_INTERVAL_MS (24h), bounding how much settled cross-chain state
-        //   exists only in hub DBs. ANCHOR_MAX_BATCH = 1000 is the per-cycle SQL
-        //   LIMIT and therefore the DOGE SPEND bound: archived rows are dominated
-        //   by validator signatures and do not compress (~0.55 KB of gzip+base64
-        //   per settled match), so 1000 rows is ~550 KB, ~93 chunks, ~93 DOGE
-        //   transactions in one cycle; 200 rows is ~19. Both trade cost against
-        //   archive latency and neither affects what the archive MEANS: too large
-        //   spends more DOGE per cycle, too small drains the backlog more slowly.
+        // Election tolerance is fleet-uniform off regtest; the other cadence values are operator knobs.
+        // chunkMaxBytes must stay below the 8192-byte action ceiling and fall as quorum tails grow: 5+5 needs <= ~5860, 7+7 <= ~5080.
+        // batchSize is only a latency trigger; maxBatch is the per-cycle SQL and DOGE-spend bound.
         this.enabled       = String(hubConfig.ANCHOR_ENABLED || cfg.ANCHOR_ENABLED || 'true') !== 'false';
         this.intervalMs    = parseInt(hubConfig.ANCHOR_INTERVAL_MS      || cfg.ANCHOR_INTERVAL_MS      || '86400000'); // daily
         this.batchSize     = parseInt(hubConfig.ANCHOR_MATCH_BATCH_SIZE || cfg.ANCHOR_MATCH_BATCH_SIZE || '200');
@@ -82,15 +49,8 @@ module.exports = {
     },
 
     initRetryWindows(cfg){
-        // Encoder rate-limit (429) waits, which are NOT the transient-failure retry
-        // above. The encoder sheds two different ways and both answer 429 + a
-        // Retry-After the caller should obey rather than guess: the per-IP limiter
-        // (xchain-encoder api.js, 60s window) sends a window-length Retry-After, and
-        // the concurrency gate sends Retry-After: 1. A flat chunkRetryDelayMs spends
-        // the whole 5-attempt budget in ~10s inside a 60s window while adding load to
-        // an already-shedding replica. rateLimitMaxWaitMs caps one honoured wait;
-        // rateLimitMaxWaits caps how many a single broadcast may take before the
-        // anchor defers to a later flush instead of stalling this one.
+        // Obey encoder 429 Retry-After values instead of using the transient retry delay.
+        // Cap both each wait and the waits per broadcast, then defer the anchor to a later flush.
         this.rateLimitMaxWaitMs = parseInt(hubConfig.ANCHOR_RATELIMIT_MAX_WAIT_MS || cfg.ANCHOR_RATELIMIT_MAX_WAIT_MS || '60000');
         this.rateLimitMaxWaits  = parseInt(hubConfig.ANCHOR_RATELIMIT_MAX_WAITS   || cfg.ANCHOR_RATELIMIT_MAX_WAITS   || '3');
         // Ambiguous-send existence poll: how long to wait for a maybe-
@@ -105,98 +65,34 @@ module.exports = {
     },
 
     initFailoverLadder(cfg){
-        // Failover-ladder step (the ladder itself is in rankUnlocked). Archive age starts
-        // at its oldest cargo block, in BTC blocks rather than wall-clock time, so
-        // every hub computes the same rank unlock without clock sync; 36 blocks is
-        // ~6h at the 10-minute target. The ORDERING is the load-bearing part:
-        //   round timeout (120s) + DOGE burial (60 confs, ~1h)
-        //     <<  36 blocks (~6h)  <<  ANCHOR_INTERVAL_MS (24h)
-        // Left inequality: a healthy but slow leader is never overtaken, so the
-        // federation does not pay DOGE twice for the same checkpoint (it also keeps
-        // the on-chain verification wait in handleBundleDone well inside one rank).
-        // Right inequality: ranks 1-3 unlock at ~6/12/18h, so up to three backups
-        // still get a slot inside one publishing cycle and a dead rank 0 cannot
-        // cost the federation a whole day of anchoring. Anything in ~6..144 blocks
-        // (1h..24h) preserves both bounds; below the DOGE burial window it burns
-        // DOGE on duplicate anchors, above ~144 a dead leader stalls a cycle.
-        // Concurrent unlocked publishers build identical archive bodies, and the
-        // per-publisher XANCPUB tail is signed once per slot (claimAttestSlot). The
-        // tolerance itself must be fleet-uniform because followers recompute the unlock.
-        //
-        // SCOPE: both legs age from content that stays pending until it anchors. The
-        // archive election anchors to its oldest cargo row; the v0 CHECKPOINT BUNDLE leg
-        // anchors to the first eligible checkpoint of its chains since their last anchor
-        // (bundleContentBlock), not to the newest section, which a new checkpoint replaces
-        // every CHECKPOINT_INTERVAL_BLOCKS * ANCHOR_CHECKPOINT_EVERY_N blocks (6 at the
-        // defaults) and so never reached rank 1's 36. Lowering the tolerance is still not
-        // the fix: below the DOGE burial window it buys duplicate spends.
-        // The same value also bounds how far a peer's claimed election_block may
-        // sit from our own BTC tip in handleSignReq (anti-spam only; the security
-        // property there is the DB byte-match).
-        // Require a strictly positive tolerance: it divides in rankUnlocked (0 unlocks every rank
-        // at once) and bounds the follower anti-spam check (NaN would make that check never fire).
+        // Fleet-uniform positive tolerance ages the oldest pending cargo or first eligible checkpoint in BTC blocks.
+        // Preserve round timeout + DOGE burial << tolerance << publish interval: below ~6 blocks risks duplicate spends; above ~144 blocks stalls a cycle.
+        // Its peer-claim bound is anti-spam only; DB byte-match secures signing, and followers recompute unlocks from shared archive bodies.
         this.electionToleranceBlocks = resolveAnchorElectionToleranceBlocks(cfg, this.network);
-        // Failover wake. The ladder above only unlocks a rank when
-        // something RE-EVALUATES it, and rank is evaluated only inside flush(); with
-        // flush on the 24h interval plus size triggers, the "ranks 1-3 get a slot
-        // inside one publishing cycle" bound was unreachable except by phase luck, so
-        // a dead rank 0 stranded v0/archive work for a whole cycle exactly as the
-        // right inequality above says it must not. This is the cadence at which a
-        // BACKUP re-checks whether its rank has come up. It sits inside the ordering
-        // rather than beside it:
-        //   round timeout (120s)  <<  15 min  <<  36 blocks (~6h)
-        // Left: a wake never fires inside a leader's own publish attempt. Right: the
-        // wake is a fraction of a ladder step, so it costs at most that much latency
-        // on top of the unlock it is watching for. It does NOT change how often a
-        // healthy leader anchors: a wake flush runs in failover-only mode, which
-        // skips every election this hub leads (see flush / publishPendingCheckpoints
-        // / startArchiveRound), so rank-0 publishing keeps its interval and size
-        // triggers and the federation still pays for one anchor per checkpoint.
+        // Backups need a wake because ranks are reevaluated only in flush().
+        // Preserve round timeout << rank wake << ladder step so wakes neither interrupt leaders nor delay an unlocked backup by a full step.
+        // Wake flushes must remain failover-only and skip led elections, preserving rank-0 interval and size cadence.
         this.rankWakeMs = parseInt(hubConfig.ANCHOR_RANK_WAKE_MS || cfg.ANCHOR_RANK_WAKE_MS || '900000');  // 15 min
     },
 
     initStartupFlush(cfg){
-        // Startup catch-up flush. The interval timer fires first after a FULL
-        // ANCHOR_INTERVAL_MS, and the rank wake runs failover-only, so a hub that was
-        // recreated more often than once per interval never ran a leader flush at
-        // all: the five testnet validators cut checkpoints every 6 BTC blocks for
-        // weeks and anchored none of them, with no log line saying so.
-        // One normal flush shortly after start closes that hole. It is idempotent
-        // by construction (a row already anchored carries anchor_txid, and a peer's
-        // anchor is stamped by the BUNDLE_DONE drain that runs first inside flush), so
-        // a rolling restart of the whole federation still pays for one anchor per
-        // checkpoint. The delay lets the signer hooks, the BTC tip and the DOGE
-        // balance source settle first; flush is fail-closed on all three anyway.
-        // 0 disables (tests, and operators who want the interval to be the only
-        // leader cadence); garbage or a negative value falls back to the default.
+        // Run one delayed normal flush after startup so frequent restarts cannot suppress leader work.
+        // Anchored rows and the leading BUNDLE_DONE drain keep restarts idempotent; delay lets fail-closed signer, BTC tip, and DOGE balance settle.
+        // Zero disables startup flush; invalid or negative values use the default.
         this.startupFlushMs = parseInt(hubConfig.ANCHOR_STARTUP_FLUSH_MS || cfg.ANCHOR_STARTUP_FLUSH_MS, 10);
         if(!Number.isFinite(this.startupFlushMs) || this.startupFlushMs < 0) this.startupFlushMs = 60000;
         this._startupTimer = null;
     },
 
     initConfirmedInputPolicy(cfg){
-        // CONFIRMED INPUTS ONLY, the same rule the PRICE rail adopted.
-        // Spending our own unconfirmed change chains every anchor onto the one
-        // before it. Dogecoin Core 1.14 miners score each transaction on its OWN
-        // fee rate, not the ancestor package, so a well-paid child never lifts a
-        // cheap or stuck parent: one anchor that does not mine then strands every
-        // anchor built on its change until an operator clears the mempool. Each
-        // anchor must stand alone and be judged on its own rate; the encoder's
-        // package uplift stays as the safety net on chains that do score by package.
-        // The escape hatch is for venues that mine on demand (regtest), where
-        // chaining costs nothing and waiting for a confirmation would stall a harness.
-        // Archive CHUNKS are the one designed exception: they descend from the head
-        // on purpose and are always allowed to spend it (see publishArchive).
+        // Anchors require confirmed inputs so a stuck parent cannot strand every later anchor through unconfirmed change.
+        // The operator escape hatch supports mine-on-demand networks; package uplift remains a fallback where ancestor scoring exists.
+        // Archive chunks are the sole designed exception because they intentionally descend from their head.
         this.allowUnconfirmedInputs =
             String(hubConfig.ANCHOR_PUBLISH_ALLOW_UNCONFIRMED_INPUTS ||
                    cfg.ANCHOR_PUBLISH_ALLOW_UNCONFIRMED_INPUTS || 'false') === 'true';
-        // Set by a flush that had to stand down for want of a confirmed input while
-        // it (probably) led a pending row. The next rank wake then runs a NORMAL
-        // flush instead of failover-only, so the deferral costs one wake period
-        // (15 min) rather than one ANCHOR_INTERVAL_MS (24 h). Cleared at the start
-        // of every normal flush; re-set only by another deferral, so a wallet that
-        // has confirmed outputs again returns the wake to failover-only the first
-        // time it runs. This is the one case where the wake may publish a led row.
+        // A confirmed-input deferral makes the next rank wake run one normal flush, allowing led work to retry within one wake period.
+        // Normal flushes clear the flag; only another deferral resets it, returning later wakes to failover-only mode.
         this._leaderRetryDue = false;
         this.noConfirmedUtxoDeferrals = 0;
         this.lastNoConfirmedUtxoAt    = null;
@@ -209,12 +105,8 @@ module.exports = {
     },
 
     initSpendGuards(cfg){
-        // Confirmation watchdog over this hub's OWN anchor broadcasts (checkpoint
-        // anchors, archive heads and chunks). Without it an anchor that never mines
-        // leaves getanchorstatus reporting a healthy last publish while the wallet's
-        // whole balance sits as change behind the stuck transaction. Same design as
-        // the PRICE rail's watchdog: in-memory, fail-soft, never re-broadcasts or
-        // fee-bumps.
+        // Watch only this hub's checkpoint, archive-head, and chunk broadcasts so stuck change cannot masquerade as healthy publishing.
+        // The watchdog is in-memory and fail-soft; it must never rebroadcast or fee-bump.
         this._pendingConfirmations   = new Map();   // txid -> { txid, kind, ref, sentAt }
         this.pendingConfirmationsMax = 200;
         this.confirmCheckIntervalMs  = parseInt(hubConfig.ANCHOR_CONFIRM_CHECK_MS || cfg.ANCHOR_CONFIRM_CHECK_MS, 10);
@@ -227,41 +119,16 @@ module.exports = {
         this.confirmationCheckFailures = 0;
         this.lastConfirmationCheckAt  = null;
         this.lowBalanceThreshold = parseFloat(hubConfig.DOGE_LOW_BALANCE_THRESHOLD || cfg.DOGE_LOW_BALANCE_THRESHOLD || '10');
-        // Shared SpendGuard for the on-chain anchor spend path. Adds the
-        // per-window spend ceiling (count + $2000-clamped USD budget, default-ON) and
-        // a per-capability runtime pause on top of the existing balance floor, so an
-        // operator can halt anchor DOGE spend at runtime and a fee-runaway is bounded.
-        // Its balance floor mirrors lowBalanceThreshold (the flush already gates on it).
+        // The default-on shared SpendGuard enforces count and $2000-capped USD window limits plus a runtime capability pause.
+        // Its balance floor must mirror lowBalanceThreshold.
         this.spendGuard = new SpendGuard('ANCHOR', cfg, 'StateAnchorPublisher');
         this.spendGuard.minBalance = this.lowBalanceThreshold;
     },
 
     initCheckpointCadence(cfg){
-        // Decouple on-chain anchoring from checkpoint production: checkpoints are
-        // free (off-chain hub-DB mirror, good for light-client verify) but each
-        // on-chain anchor spends real DOGE. Only anchor every Nth
-        // checkpoint (recovery needs just the LATEST anchored checkpoint per chain, so
-        // the skipped rounds stay off-chain). N=1 keeps the original
-        // anchor-every-checkpoint behaviour.
-        //
-        // Eligibility is a CHECKPOINT ORDINAL, not the raw seq. checkpoint_seq is the
-        // round's BTC snapshot_block (deriveCheckpointSeq), and an on-time round lands
-        // exactly CHECKPOINT_INTERVAL_BLOCKS after the last one
-        // (StateCheckpointEngine.tick), so `seq % N` is NOT a 1-in-N sample: it is a
-        // residue class pinned by the first checkpoint after the latch is seeded.
-        // Whenever N shares a factor with the interval (N=2 or 3 against the default 6)
-        // every round lands in the same residue, so the federation either anchors every
-        // cadence or anchors NOTHING, permanently and with no eligible row to log about.
-        // Dividing by the interval first gives an ordinal that advances by 1 per on-time
-        // round, so the residues cycle: N-1 rounds of delay while rounds stay on time.
-        // That bound is not hard. tick latches the tip it actually fired at, so a round
-        // that lands late (slot holder offline, a tick spanning blocks) can move the
-        // ordinal by 2 and step over the eligible residue; for N>1 a run of late rounds
-        // can stretch the delay past N-1 rounds, and no fixed bound holds.
-        // Both knobs are fleet-uniform by enforcement: the shared resolver pins them to
-        // 6 / 1 on every network except regtest. checkpoint_seq is consensus data, so the
-        // predicate stays deterministic fleet-wide. At the
-        // default N=1 (MOD(anything,1)=0) it is a no-op, exactly as before.
+        // Anchor every Nth checkpoint by ordinal, not raw snapshot seq, or shared factors with the interval can make eligibility constant.
+        // Cadence inputs are fleet-uniform outside regtest because checkpoint_seq eligibility is consensus data; N=1 remains a no-op.
+        // Late rounds can skip ordinal residues, so N>1 has no fixed maximum delay.
         const checkpointCadence = resolveCheckpointCadence(cfg, this.network);
         this.anchorEveryNCheckpoints = checkpointCadence.anchorEveryNCheckpoints;
         // The engine's own cadence step (StateCheckpointEngine.js), resolved through the
