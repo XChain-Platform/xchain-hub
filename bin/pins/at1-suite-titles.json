@@ -8450,6 +8450,14 @@
       "e27d170a3ce76bebbc98092aa95c689da9c48fb55a1df3cdf3aeb6b469768469",
       "ff9c059c63d1ae9df245e70cd1e259a0836cb03f2e87a6476e3b4f14d8716f2a"
     ],
+    "8f18e3f210b58c14": [
+      "1758d0c502d1df432564abdbeb23fd2b57aa82debcd19489aa8822fe79447082",
+      "33dabd2e2d223f79ddd22d03ca59050f4b1c3dbe65acd92821d5070f2cee2699",
+      "1c47dfae821cb51bd05ee368eaff0f00c3fc37188341c96bf60c31b3231cafde",
+      "511f999ccd5384156f18e95de7be31a417338f8180a8d7ac177edf2739710ef6",
+      "df1c43a4eaf52324ebec7577ce90097212ab62e6553a5c10a6775e51c1a06476",
+      "437220aced3119e1e637844b1a5244464a729b8ab62747788f3ff35957e2e8fd"
+    ],
     "8f2f40418e228d6d": [
       "f5a6a74058766a5103e046669fe97cb11acaf22c9c9a6b7235f0a826bba616cd",
       "3620479d0c979611cde76c762a31b3cfdc66a82f1234bb658bd1b6ef9e7eb661",
@@ -11426,11 +11434,6 @@
     ],
     "c4f3d0b2658b04ac": [
       "c4f3d0b2658b04ac4510f28cd08c0327b62b6e0c442b32509742048b3605fb55"
-    ],
-    "c5204ad511c43cbd": [
-      "1758d0c502d1df432564abdbeb23fd2b57aa82debcd19489aa8822fe79447082",
-      "df1c43a4eaf52324ebec7577ce90097212ab62e6553a5c10a6775e51c1a06476",
-      "437220aced3119e1e637844b1a5244464a729b8ab62747788f3ff35957e2e8fd"
     ],
     "c58c36dde0061cbd": [
       "26e1bdc978a5665f10876e1f9a8a2b889947ec486f2483d83af47cb3aa537630",
@@ -14535,7 +14538,7 @@
         "ci:regression"
       ],
       "fileCount": 1206,
-      "titleCount": 10644,
+      "titleCount": 10647,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14859,7 +14862,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
@@ -15800,7 +15803,7 @@
     },
     "test": {
       "fileCount": 1206,
-      "titleCount": 10644,
+      "titleCount": 10647,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16124,7 +16127,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
@@ -17012,7 +17015,7 @@
     },
     "test:all": {
       "fileCount": 1297,
-      "titleCount": 11560,
+      "titleCount": 11563,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17427,7 +17430,7 @@
         "test/unit/attestation/consensus/attest_response_canonical_era.test.js": "c770dcc33e39a3d2",
         "test/unit/attestation/consensus/attest_response_follower_bounds.test.js": "08b639be41c7dcd4",
         "test/unit/attestation/consensus/attest_response_timing.test.js": "6ec4f402fd887eff",
-        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "c5204ad511c43cbd",
+        "test/unit/attestation/consensus/attest_response_widened_leader_stamp.test.js": "8f18e3f210b58c14",
         "test/unit/attestation/consensus/attestation_harvest_verify.test.js": "79a2fc1b16f94804",
         "test/unit/attestation/consensus/engine/attestation_consensus.test.js": "5d9ff1327c160f30",
         "test/unit/attestation/consensus/engine/attestation_consensus_002_lifecycle.test.js": "ea46a4498dfe1899",
