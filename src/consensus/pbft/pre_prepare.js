@@ -192,6 +192,10 @@ function followerRoundQuorum(self, ctx) {
 // Create a follower proposal (no resolve/reject; we didn't initiate it), with the
 // expiry that clears a round this hub never sees finalized.
 function openFollowerRound(self, ctx) {
+    if (self.pendingProposals.has(ctx.seq)) {
+        logger.warn('PBFT: refusing to replace an open follower round for seq ' + ctx.seq);
+        return false;
+    }
     let { seq, view, config, configDigest, snapshot, weighted, quorum, btcBlockHeight } = ctx;
     let proposal = {
         config:   config,
@@ -216,13 +220,19 @@ function openFollowerRound(self, ctx) {
 
     // Set cleanup timeout (follower proposals expire too)
     proposal.timer = setTimeout(() => {
-        if (!proposal.resolved) {
+        if (!proposal.resolved && self.pendingProposals.get(seq) === proposal) {
             proposal.resolved = true;
             self.pendingProposals.delete(seq);
         }
     }, self.timeout * 2); // Followers wait longer; they don't report to a client
 
     self.pendingProposals.set(seq, proposal);
+    return true;
+}
+
+function repeatLeaderOk(self, seq, view, envelope) {
+    let proposal = self.pendingProposals.get(seq);
+    return !!proposal && self.leaderIdentityOk(seq, view, envelope, proposal.memberPubkeys);
 }
 
 // Vote on the open round: refuse a digest that conflicts with the one this hub is
@@ -281,12 +291,18 @@ module.exports = {
             // envelope). Follower quorum-checks use proposal.quorum, so we
             // stay in lockstep with the leader for the whole round.
             let { snapshot, weighted } = await this.lockSnapshot(btcBlockHeight);
-            let round = followerRoundQuorum(this, { seq, view, envelope, snapshot, weighted, btcBlockHeight });
-            if (!round) return;
-            openFollowerRound(this, { seq, view, config, configDigest, snapshot,
-                weighted: round.weighted, quorum: round.quorum, btcBlockHeight });
-        } else if (!this.leaderIdentityOk(seq, view, envelope,
-                this.pendingProposals.get(seq).memberPubkeys)) {
+            // Recheck after the external reads so an applied or already-open round
+            // cannot be replaced by a handler that started from stale state.
+            if (seq <= this.lastAppliedSeq) return;
+            if (this.pendingProposals.has(seq)) {
+                if (!repeatLeaderOk(this, seq, view, envelope)) return;
+            } else {
+                let round = followerRoundQuorum(this, { seq, view, envelope, snapshot, weighted, btcBlockHeight });
+                if (!round) return;
+                if (!openFollowerRound(this, { seq, view, config, configDigest, snapshot,
+                    weighted: round.weighted, quorum: round.quorum, btcBlockHeight })) return;
+            }
+        } else if (!repeatLeaderOk(this, seq, view, envelope)) {
             // Repeat PRE_PREPARE for a seq this hub already opened: re-run the
             // same guard against the population that round was opened over, so
             // the check is never skipped and never costs a second indexer trip.

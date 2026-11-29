@@ -26,6 +26,7 @@ const { resolveRpcSnapshotCap } = require('../snapshot_read_caps');
 
 // Preserve consensus-input capacity by enriching at most 16 historical anchors per public request.
 const MAX_QUORUM_MARGIN_ANCHORS = 16;
+const QUORUM_MARGIN_BATCHES = new WeakMap();
 
 // Bound on getpricesnapshots and getoracleroundpresence calls in flight together, whoever
 // sends them. The pool holds ten connections; the REST /hub-db/snapshot gate takes up to
@@ -73,11 +74,16 @@ async function quorumSnapshotFor(hub, inputs) {
     if (!inputs || !hub.capabilitySnapshot) return null;
     const weighted = swq.isStakeWeightedQuorumActive(inputs.anchor, hub.network);
     const snapshots = hub.capabilitySnapshot;
-    const snapshot = weighted
-        ? (typeof snapshots.getWeightSnapshot === 'function'
-            ? await snapshots.getWeightSnapshot('price', inputs.anchor) : null)
-        : (typeof snapshots.getSnapshot === 'function'
-            ? await snapshots.getSnapshot('price', inputs.anchor) : null);
+    let snapshot;
+    if (typeof snapshots.getAdvisorySnapshot === 'function') {
+        snapshot = await snapshots.getAdvisorySnapshot('price', inputs.anchor, weighted);
+    } else {
+        snapshot = weighted
+            ? (typeof snapshots.getWeightSnapshot === 'function'
+                ? await snapshots.getWeightSnapshot('price', inputs.anchor) : null)
+            : (typeof snapshots.getSnapshot === 'function'
+                ? await snapshots.getSnapshot('price', inputs.anchor) : null);
+    }
     if (!snapshot || !Array.isArray(snapshot.validators)) return null;
     let validators = snapshot.validators;
     if (weighted && snapshot.truncated === true) {
@@ -98,21 +104,35 @@ async function quorumMarginFor(snapshotPromise, inputs) {
 }
 
 async function addQuorumMargins(hub, rows) {
+    let batch = QUORUM_MARGIN_BATCHES.get(hub);
+    if (!batch) {
+        batch = { callers: 0, snapshots: new Map() };
+        QUORUM_MARGIN_BATCHES.set(hub, batch);
+    }
+    batch.callers++;
     const snapshots = new Map();
     const margins = new Map();
-    return Promise.all(rows.map(async row => {
-        const inputs = quorumInputs(row);
-        const key = inputs && JSON.stringify([inputs.anchor, inputs.signers]);
-        if (inputs && !snapshots.has(inputs.anchor) && snapshots.size < MAX_QUORUM_MARGIN_ANCHORS) {
-            snapshots.set(inputs.anchor, quorumSnapshotFor(hub, inputs));
-        }
-        const snapshot = inputs && snapshots.get(inputs.anchor);
-        if (key && snapshot && !margins.has(key)) {
-            margins.set(key, quorumMarginFor(snapshot, inputs).catch(() => null));
-        }
-        const quorumMargin = key && margins.has(key) ? await margins.get(key) : null;
-        return Object.assign({}, row, { quorum_margin: quorumMargin });
-    }));
+    try {
+        return await Promise.all(rows.map(async row => {
+            const inputs = quorumInputs(row);
+            const key = inputs && JSON.stringify([inputs.anchor, inputs.signers]);
+            if (inputs && !snapshots.has(inputs.anchor) && snapshots.size < MAX_QUORUM_MARGIN_ANCHORS) {
+                if (!batch.snapshots.has(inputs.anchor)) {
+                    batch.snapshots.set(inputs.anchor, quorumSnapshotFor(hub, inputs));
+                }
+                snapshots.set(inputs.anchor, batch.snapshots.get(inputs.anchor));
+            }
+            const snapshot = inputs && snapshots.get(inputs.anchor);
+            if (key && snapshot && !margins.has(key)) {
+                margins.set(key, quorumMarginFor(snapshot, inputs).catch(() => null));
+            }
+            const quorumMargin = key && margins.has(key) ? await margins.get(key) : null;
+            return Object.assign({}, row, { quorum_margin: quorumMargin });
+        }));
+    } finally {
+        batch.callers--;
+        if (batch.callers === 0) QUORUM_MARGIN_BATCHES.delete(hub);
+    }
 }
 
 function buildOracleRpc(ctx) {

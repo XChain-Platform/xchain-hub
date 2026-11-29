@@ -262,6 +262,30 @@ function noteLandedBatchToPublisher(sourceChain, batchData, head) {
     }
 }
 
+async function storeVerifiedBatch(sourceChain, batchData, options, head, parsed, structural, fence, refuse) {
+    if (Number.isFinite(fence.batchActionIndex)) {
+        let wm = await this.db.getPriceIngestWatermark(sourceChain || '', this.fenceNetwork());
+        if (wm && fence.pushGeneration <= wm.retraction_generation &&
+            fence.batchActionIndex >= wm.from_action_index) {
+            this.warnIngestFenceRejection(
+                sourceChain, 'PRICE batch', fence.pushGeneration, fence.batchActionIndex, wm);
+            return refuse('stale (retracted generation)');
+        }
+    }
+
+    let verified = await verifyBatchQuorum.call(this, structural.sigs, head, parsed.rounds);
+    if (verified.reason) return refuse(verified.reason);
+
+    let result = await storeBatchRounds.call(this, sourceChain, head, parsed.rounds, verified, fence, options);
+    if (result.reason) return result;
+
+    logger.info('PriceAggregator: accepted batch [' + head.firstRound + '..' + head.lastRound + '] from '
+        + (sourceChain || 'unknown') + ' (' + result.stored + ' stored, ' + result.duplicates + ' duplicate round(s), '
+        + verified.validatorCount + ' sigs)');
+    noteLandedBatchToPublisher.call(this, sourceChain, batchData, head);
+    return { accepted: true, stored: result.stored, duplicates: result.duplicates, rejected: 0 };
+}
+
 module.exports = {
 
     // Stamp the LANDING clock of the batch that carried `round` onto rows of that
@@ -337,28 +361,9 @@ module.exports = {
 
         let fence = batchFenceInputs(batchData);
         if (fence.reason) return refuse(fence.reason);
-        if (Number.isFinite(fence.batchActionIndex)) {
-            let wm = await this.db.getPriceIngestWatermark(sourceChain || '', this.fenceNetwork());
-            if (wm && fence.pushGeneration <= wm.retraction_generation && fence.batchActionIndex >= wm.from_action_index) {
-                // Never silent: a rebuilt indexer trips this fence on every push.
-                this.warnIngestFenceRejection(sourceChain, 'PRICE batch', fence.pushGeneration, fence.batchActionIndex, wm);
-                return refuse('stale (retracted generation)');
-            }
-        }
-
-        let verified = await verifyBatchQuorum.call(this, structural.sigs, head, parsed.rounds);
-        if (verified.reason) return refuse(verified.reason);
-
-        let result = await storeBatchRounds.call(this, sourceChain, head, parsed.rounds, verified, fence, options);
-        if (result.reason) return result;
-
-        logger.info('PriceAggregator: accepted batch [' + head.firstRound + '..' + head.lastRound + '] from '
-            + (sourceChain || 'unknown') + ' (' + result.stored + ' stored, ' + result.duplicates + ' duplicate round(s), '
-            + verified.validatorCount + ' sigs)');
-
-        noteLandedBatchToPublisher.call(this, sourceChain, batchData, head);
-
-        return { accepted: true, stored: result.stored, duplicates: result.duplicates, rejected: 0 };
+        return this.trackPriceWrite(sourceChain, fence.batchActionIndex, fence.pushGeneration, () =>
+            storeVerifiedBatch.call(
+                this, sourceChain, batchData, options, head, parsed, structural, fence, refuse));
     }
 
 };

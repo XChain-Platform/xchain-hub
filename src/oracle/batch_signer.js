@@ -75,6 +75,16 @@ const MESSAGE_HANDLERS = { [XPRICEB_SIGN_REQ]: 'handleSignReq', [XPRICEB_SIGN]: 
 // failover windows can no longer change that answer.
 const CO_SIGNED_WINDOW_MEMO_MAX = 256;
 
+function initialBatchSignerStats() {
+    return {
+        batchSignRounds:         0,   // rounds this hub has led
+        batchSignQuorums:        0,   // of those, ones that reached quorum
+        batchSignTimeouts:       0,   // of those, ones that expired short (spec section 7)
+        batchSignaturesProvided: 0,   // co-signatures this hub has GIVEN as a peer
+        batchSignRefusals:       0    // proposals this hub refused to co-sign
+    };
+}
+
 class OracleBatchSigner {
 
     constructor(hub){
@@ -118,6 +128,7 @@ class OracleBatchSigner {
         // case to support.
         this._signRound      = null;
         this._messageHandler = null;
+        this._stopped        = false;
 
         // 'first:last' -> ms timestamp of the co-signature this hub GAVE for that
         // proposed batch. A co-signature is the last thing a leader is waiting on
@@ -129,16 +140,11 @@ class OracleBatchSigner {
         // and bounded; oldest evicted first.
         this._coSigned = new Map();
 
-        this.stats = {
-            batchSignRounds:         0,   // rounds this hub has led
-            batchSignQuorums:        0,   // of those, ones that reached quorum
-            batchSignTimeouts:       0,   // of those, ones that expired short (spec section 7)
-            batchSignaturesProvided: 0,   // co-signatures this hub has GIVEN as a peer
-            batchSignRefusals:       0    // proposals this hub refused to co-sign
-        };
+        this.stats = initialBatchSignerStats();
     }
 
     start(){
+        this._stopped = false;
         if(this.peerManager && !this._messageHandler){
             this._messageHandler = (env) => this.handleMessage(env);
             this.peerManager.on('message', this._messageHandler);
@@ -146,6 +152,7 @@ class OracleBatchSigner {
     }
 
     stop(){
+        this._stopped = true;
         if(this._messageHandler && this.peerManager){
             this.peerManager.removeListener('message', this._messageHandler);
             this._messageHandler = null;

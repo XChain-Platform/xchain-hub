@@ -59,6 +59,7 @@ async function resetsBeforeDelete() {
     const self = {
         hub: { oraclePublisher: publisher },
         fenceNetwork: () => 'mainnet',
+        waitForCoveredPriceWrites: async () => {},
         emit: (name, event) => events.push([name, event]),
         db: {
             bumpPriceIngestWatermark: async () => {},
@@ -111,6 +112,7 @@ async function leavesLandingQueuedOnFailure() {
     const self = {
         hub: { oraclePublisher: { clearPublishedMarkers: sinon.stub().resolves() } },
         fenceNetwork: () => 'mainnet',
+        waitForCoveredPriceWrites: async () => {},
         emit: sinon.stub(),
         db: {
             findBatchPriceSnapshotRoundsForRetraction: sinon.stub().resolves([{ round_number: 101 }]),
@@ -139,6 +141,7 @@ async function resetsWithoutMarkerSeam() {
     const self = {
         hub: { oraclePublisher: {} },
         fenceNetwork: () => 'mainnet',
+        waitForCoveredPriceWrites: async () => {},
         emit: sinon.stub(),
         db: {
             findBatchPriceSnapshotRoundsForRetraction: sinon.stub().resolves([{ round_number: 101 }]),

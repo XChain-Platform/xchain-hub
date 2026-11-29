@@ -58,7 +58,7 @@ async function rowAlreadyHeld(db, table, row) {
 
 const ROW_WRITERS = Object.freeze({
     price_snapshots: storePriceSnapshot,
-    oracle_prices: (db, row) => db.setOraclePriceByGeneration(row),
+    oracle_prices: (db, row, network) => db.setOraclePriceByGeneration(row, network),
     cross_chain_matches: (db, row) => db.createCrossChainMatch(row, row.btc_chain_id),
     capability_snapshots: (db, row) => db.createCapabilitySnapshots([row], row.btc_chain_id),
     cross_chain_calls: (db, row) => db.setCrossChainCallFinalized(row, row.btc_chain_id),
@@ -80,10 +80,10 @@ const ROW_WRITERS = Object.freeze({
     remote_token_snapshots: (db, row) => db.insertRemoteTokenSnapshot(row, row.btc_chain_id)
 });
 
-function storeVerifiedRow(db, table, row) {
+function storeVerifiedRow(db, table, row, network) {
     const writer = ROW_WRITERS[table];
     if (!writer) throw new Error('No hub DB catch-up writer for table: ' + table);
-    return writer(db, withoutWireId(row));
+    return writer(db, withoutWireId(row), network);
 }
 
 function storeVerifiedRound(db, table, rows) {

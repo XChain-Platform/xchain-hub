@@ -131,6 +131,15 @@ const CASES = [
     },
     {
         reason: 'checkpoint_disagreement',
+        label: 'checkpoint_disagreement for an uppercase replay digest',
+        cp: checkpoint(),
+        own: block({
+            ledger_hash: '99'.repeat(32),
+            rules: Object.assign(replay(), { digest: DIGEST.toUpperCase() }),
+        }),
+    },
+    {
+        reason: 'checkpoint_disagreement',
         label: 'checkpoint_disagreement for block_merkle_root',
         cp: checkpoint(),
         own: block({ block_merkle_root: '99'.repeat(32) }),
@@ -226,5 +235,25 @@ describe('checkpoint disagreement holds @regression', function () {
 
         expect(broadcasts.map((entry) => entry.type)).to.deep.equal(['XCHK_SIGN']);
         expect(engine._lastCosignDeclineReason).to.equal(null);
+    });
+});
+
+describe('checkpoint network disagreements @regression', function () {
+    it('meters a supersede proposal when the own indexer reports another network', async function () {
+        const cp = checkpoint({ supersedes_from: 90, rules_digest: DIGEST });
+        const expected = { supersedes_from: 90, rules_digest: DIGEST };
+        for(const network of ['', 'nosuchnet']){
+            const { engine, broadcasts } = buildEngine(cp, block({ network, rules: replay() }), expected);
+            const warnings = await captureWarnings(async () => {
+                await engine.handleSignReq(signRequest(cp));
+                await engine.handleSignReq(signRequest(cp));
+            });
+            expect(broadcasts, network).to.deep.equal([]);
+            expect(engine._cosignDeclines.indexer_divergence, network).to.equal(2);
+            expect(engine._cosignDeclinesTotal, network).to.equal(2);
+            expect(engine._lastCosignDeclineReason, network).to.equal('indexer_divergence');
+            expect(warnings.filter((line) => line.includes('indexer_divergence') && line.includes('network')),
+                network).to.have.lengthOf(1);
+        }
     });
 });
