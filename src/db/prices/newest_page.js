@@ -20,14 +20,7 @@ function pageInMixedOrder(rows, limit) {
         if (left.round_number > right.round_number) return -1;
         return left.coin_pair.localeCompare(right.coin_pair);
     });
-    const page = [];
-    for (const row of rows) {
-        const previous = page[page.length - 1];
-        if (previous && previous.round_number === row.round_number && previous.coin_pair === row.coin_pair) continue;
-        page.push(row);
-        if (page.length === limit) break;
-    }
-    return page;
+    return rows.slice(0, limit);
 }
 
 module.exports = {
@@ -43,7 +36,7 @@ module.exports = {
             const status = finalizedOnly ? "status = 'finalized' AND " : '';
             rows = await this.doQuery(
                 'SELECT * FROM ((SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE ' + status +
-                'round_number >= ? ORDER BY round_number DESC, coin_pair DESC LIMIT ?) UNION ALL ' +
+                'round_number > ? ORDER BY round_number DESC, coin_pair DESC LIMIT ?) UNION ALL ' +
                 '(SELECT * FROM price_snapshots FORCE INDEX (idx_round_pair) WHERE ' + status +
                 'round_number = ? ORDER BY coin_pair ASC LIMIT ?)) AS page_rows',
                 [boundary, limit, boundary, limit]);
@@ -51,8 +44,8 @@ module.exports = {
         return pageInMixedOrder(rows, limit);
     },
 
-    // The range and equality branches each use idx_round_pair in one direction.
-    // Their boundary-round overlap is removed while applying mixed order in memory.
+    // The disjoint range and equality branches each use idx_round_pair in one direction.
+    // Their rows are put in mixed order in memory.
     async findPriceSnapshotsAnyStatus(limit) {
         limit = Number(limit);
         const boundaryRows = await this.doQuery(
