@@ -50,6 +50,56 @@ const BATCH_SEQ = 7;
 const ENV_KEYS = ['ANCHOR_RANK_WAKE_MS', 'ANCHOR_ELECTION_TOLERANCE_BLOCKS', 'ANCHOR_INTERVAL_MS',
     'ANCHOR_ROUND_TIMEOUT_MS'];
 
+const BINDING_CONSTRAINTS = [
+    'Election tolerance is fleet-uniform off regtest; the other cadence values are operator knobs.\n' +
+        'chunkMaxBytes must stay below the 8192-byte action ceiling and fall as quorum tails grow: 5+5 needs <= ~5860, 7+7 <= ~5080.\n' +
+        'batchSize is only a latency trigger; maxBatch is the per-cycle SQL and DOGE-spend bound.',
+    'Obey encoder 429 Retry-After values instead of using the transient retry delay.\n' +
+        'Cap both each wait and the waits per broadcast, then defer the anchor to a later flush.',
+    'Fleet-uniform positive tolerance ages the oldest pending cargo or first eligible checkpoint in BTC blocks.\n' +
+        'Preserve round timeout + DOGE burial << tolerance << publish interval: below ~6 blocks risks duplicate spends; above ~144 blocks stalls a cycle.\n' +
+        'Its peer-claim bound is anti-spam only; DB byte-match secures signing, and followers recompute unlocks from shared archive bodies.',
+    'Backups need a wake because ranks are reevaluated only in flush().\n' +
+        'Preserve round timeout << rank wake << ladder step so wakes neither interrupt leaders nor delay an unlocked backup by a full step.\n' +
+        'Wake flushes must remain failover-only and skip led elections, preserving rank-0 interval and size cadence.',
+    'Run one delayed normal flush after startup so frequent restarts cannot suppress leader work.\n' +
+        'Anchored rows and the leading BUNDLE_DONE drain keep restarts idempotent; delay lets fail-closed signer, BTC tip, and DOGE balance settle.\n' +
+        'Zero disables startup flush; invalid or negative values use the default.',
+    'Anchors require confirmed inputs so a stuck parent cannot strand every later anchor through unconfirmed change.\n' +
+        'The operator escape hatch supports mine-on-demand networks; package uplift remains a fallback where ancestor scoring exists.\n' +
+        'Archive chunks are the sole designed exception because they intentionally descend from their head.',
+    'A confirmed-input deferral makes the next rank wake run one normal flush, allowing led work to retry within one wake period.\n' +
+        'Normal flushes clear the flag; only another deferral resets it, returning later wakes to failover-only mode.',
+    "Watch only this hub's checkpoint, archive-head, and chunk broadcasts so stuck change cannot masquerade as healthy publishing.\n" +
+        'The watchdog is in-memory and fail-soft; it must never rebroadcast or fee-bump.',
+    'The default-on shared SpendGuard enforces count and $2000-capped USD window limits plus a runtime capability pause.\n' +
+        'Its balance floor must mirror lowBalanceThreshold.',
+    'Anchor every Nth checkpoint by ordinal, not raw snapshot seq, or shared factors with the interval can make eligibility constant.\n' +
+        'Cadence inputs are fleet-uniform outside regtest because checkpoint_seq eligibility is consensus data; N=1 remains a no-op.\n' +
+        'Late rounds can skip ordinal residues, so N>1 has no fixed maximum delay.'
+];
+
+function implementationCommentBlocks(source) {
+    const body = source.slice(source.indexOf('module.exports = {'));
+    const blocks = body.match(/(?:^[ \t]*\/\/[^\n]*(?:\n|$))+/gm) || [];
+    return blocks.map(block => block.trim().split('\n')
+        .map(line => line.replace(/^\s*\/\/\s?/, '')).join('\n'));
+}
+
+function codeTokenFingerprint(source) {
+    const hash = crypto.createHash('sha256');
+    const tokenizer = acorn.tokenizer(source, { ecmaVersion: 'latest' });
+    for (;;) {
+        const token = tokenizer.getToken();
+        if(token.type.label === 'eof') break;
+        hash.update(token.type.label);
+        hash.update('\0');
+        hash.update(token.value === undefined ? '' : String(token.value));
+        hash.update('\0');
+    }
+    return hash.digest('hex');
+}
+
 function buildPub() {
     let identity = new ValidatorIdentity('11'.repeat(32));
     let hub = {
@@ -126,57 +176,6 @@ describe('StateAnchorPublisher: failover wake', function () {
 function registerCommentCompressionTests() {
 
     describe('publisher option comments', function () {
-
-        const bindingConstraints = [
-            'Election tolerance is fleet-uniform off regtest; the other cadence values are operator knobs.\n' +
-                'chunkMaxBytes must stay below the 8192-byte action ceiling and fall as quorum tails grow: 5+5 needs <= ~5860, 7+7 <= ~5080.\n' +
-                'batchSize is only a latency trigger; maxBatch is the per-cycle SQL and DOGE-spend bound.',
-            'Obey encoder 429 Retry-After values instead of using the transient retry delay.\n' +
-                'Cap both each wait and the waits per broadcast, then defer the anchor to a later flush.',
-            'Fleet-uniform positive tolerance ages the oldest pending cargo or first eligible checkpoint in BTC blocks.\n' +
-                'Preserve round timeout + DOGE burial << tolerance << publish interval: below ~6 blocks risks duplicate spends; above ~144 blocks stalls a cycle.\n' +
-                'Its peer-claim bound is anti-spam only; DB byte-match secures signing, and followers recompute unlocks from shared archive bodies.',
-            'Backups need a wake because ranks are reevaluated only in flush().\n' +
-                'Preserve round timeout << rank wake << ladder step so wakes neither interrupt leaders nor delay an unlocked backup by a full step.\n' +
-                'Wake flushes must remain failover-only and skip led elections, preserving rank-0 interval and size cadence.',
-            'Run one delayed normal flush after startup so frequent restarts cannot suppress leader work.\n' +
-                'Anchored rows and the leading BUNDLE_DONE drain keep restarts idempotent; delay lets fail-closed signer, BTC tip, and DOGE balance settle.\n' +
-                'Zero disables startup flush; invalid or negative values use the default.',
-            'Anchors require confirmed inputs so a stuck parent cannot strand every later anchor through unconfirmed change.\n' +
-                'The operator escape hatch supports mine-on-demand networks; package uplift remains a fallback where ancestor scoring exists.\n' +
-                'Archive chunks are the sole designed exception because they intentionally descend from their head.',
-            'A confirmed-input deferral makes the next rank wake run one normal flush, allowing led work to retry within one wake period.\n' +
-                'Normal flushes clear the flag; only another deferral resets it, returning later wakes to failover-only mode.',
-            "Watch only this hub's checkpoint, archive-head, and chunk broadcasts so stuck change cannot masquerade as healthy publishing.\n" +
-                'The watchdog is in-memory and fail-soft; it must never rebroadcast or fee-bump.',
-            'The default-on shared SpendGuard enforces count and $2000-capped USD window limits plus a runtime capability pause.\n' +
-                'Its balance floor must mirror lowBalanceThreshold.',
-            'Anchor every Nth checkpoint by ordinal, not raw snapshot seq, or shared factors with the interval can make eligibility constant.\n' +
-                'Cadence inputs are fleet-uniform outside regtest because checkpoint_seq eligibility is consensus data; N=1 remains a no-op.\n' +
-                'Late rounds can skip ordinal residues, so N>1 has no fixed maximum delay.'
-        ];
-
-        function implementationCommentBlocks(source) {
-            const body = source.slice(source.indexOf('module.exports = {'));
-            const blocks = body.match(/(?:^[ \t]*\/\/[^\n]*(?:\n|$))+/gm) || [];
-            return blocks.map(block => block.trim().split('\n')
-                .map(line => line.replace(/^\s*\/\/\s?/, '')).join('\n'));
-        }
-
-        function codeTokenFingerprint(source) {
-            const hash = crypto.createHash('sha256');
-            const tokenizer = acorn.tokenizer(source, { ecmaVersion: 'latest' });
-            for (;;) {
-                const token = tokenizer.getToken();
-                if(token.type.label === 'eof') break;
-                hash.update(token.type.label);
-                hash.update('\0');
-                hash.update(token.value === undefined ? '' : String(token.value));
-                hash.update('\0');
-            }
-            return hash.digest('hex');
-        }
-
         it('keeps implementation comment blocks to three lines or fewer', function () {
             const optionsPath = require.resolve('../../../../../src/anchor/publisher/options.js');
             const source = fs.readFileSync(optionsPath, 'utf8');
@@ -188,7 +187,7 @@ function registerCommentCompressionTests() {
         it('retains every binding constraint and changes no JavaScript token', function () {
             const optionsPath = require.resolve('../../../../../src/anchor/publisher/options.js');
             const source = fs.readFileSync(optionsPath, 'utf8');
-            expect(implementationCommentBlocks(source)).to.include.members(bindingConstraints);
+            expect(implementationCommentBlocks(source)).to.include.members(BINDING_CONSTRAINTS);
             expect(codeTokenFingerprint(source)).to.equal(
                 '99619decb223bf7fac3900c68252de073c0037372a7e44992a8337fad167096c'
             );
