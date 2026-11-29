@@ -78,6 +78,7 @@ module.exports = {
         let anchor = parseInt(btcBlockHeight);
         let empty  = { met: false, sigs: [], firstRound: first, lastRound: last, btcBlockHeight: anchor };
 
+        if(this._stopped) return empty;
         if(!Number.isFinite(first) || !Number.isFinite(last) || !Number.isFinite(anchor) ||
            first < 0 || last < first) return empty;
         if(!Array.isArray(rounds) || rounds.length === 0 || rounds.length > PRICE_BATCH_MAX_ROUND_COUNT) return empty;
@@ -95,7 +96,7 @@ module.exports = {
         this.stats.batchSignRounds++;
 
         const signingSet = await resolveBatchSigningSet.call(this, anchor, first, last);
-        if(signingSet === null) return empty;
+        if(this._stopped || signingSet === null) return empty;
 
         const me = this.leaderInSigningSet(signingSet, anchor, first, last);
         if(me === null || this.peerlessMultiMemberSet(signingSet, anchor, first, last)) return empty;
@@ -103,7 +104,7 @@ module.exports = {
 
         const canonical = await prepareBatchCanonical.call(
             this, first, last, anchor, rounds, signingSet, me, exempt);
-        if(canonical === null) return empty;
+        if(this._stopped || canonical === null) return empty;
 
         const mySig      = this.identity.sign(canonical);
         const signatures = new Map();
@@ -147,7 +148,7 @@ module.exports = {
         let first  = parseInt(firstRound);
         let last   = parseInt(lastRound);
         let anchor = parseInt(btcBlockHeight);
-        if(!Number.isFinite(first) || !Number.isFinite(last) || !Number.isFinite(anchor) ||
+        if(this._stopped || !Number.isFinite(first) || !Number.isFinite(last) || !Number.isFinite(anchor) ||
            first < 0 || last < first) return false;
         if(!Array.isArray(rounds) || rounds.length === 0) return false;
         // Peers drop a fill request wider than one batch can carry, so asking would only
@@ -164,6 +165,7 @@ module.exports = {
                          ' (' + (e && e.message) + '); cannot fill window [' + first + ',' + last + ']');
             return false;
         }
+        if(this._stopped) return false;
         let me = this.leaderInSigningSet(signingSet, anchor, first, last);
         if(me === null || this.peerlessMultiMemberSet(signingSet, anchor, first, last)) return false;
         return (await this.fillWindowGaps(first, last, rounds, signingSet, me, exempt)) !== null;
@@ -229,6 +231,7 @@ module.exports = {
         return new Promise((resolve) => {
             let found = new Map();
             let claims = new Map();
+            if(this._stopped){ resolve({ found, claims, responders: new Set() }); return; }
             let versions = new Map();
             let needed = Math.max(0, quorum - 1);
             let round = { first, last, gaps, peers: new Set(peers), responders: new Set(),
@@ -331,6 +334,11 @@ module.exports = {
     // count it against.
     openSignRound({ first, last, anchor, canonical, signingSet, snapCount, signatures, rounds }){
         return new Promise((resolve) => {
+            if(this._stopped){
+                resolve({ met: false, sigs: [], firstRound: first, lastRound: last,
+                          btcBlockHeight: anchor });
+                return;
+            }
             let weighted = swq.isStakeWeightedQuorumActive(anchor, this.network);
             let quorum   = bftQuorumOrSingle(snapCount, 1);
             let roundValidators = signingSet.map(v => ({

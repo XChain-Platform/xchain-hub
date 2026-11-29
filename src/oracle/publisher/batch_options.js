@@ -45,6 +45,7 @@ const DEFAULT_BATCH_CATCHUP_INTERVAL_MS = 3600000;
 // runCatchupSweepTick's in-flight await). At a minute a 697-window backlog is walked
 // in about three hours instead.
 const DEFAULT_BATCH_CATCHUP_BACKLOG_INTERVAL_MS = 60000;
+const DEFAULT_QUEUE_RETRY_INTERVAL_MS = 300000;
 // Failed catch-up attempts after which a window is retired from the sweep, and the
 // minimum age of its FIRST failed attempt before that retirement may happen.
 //
@@ -59,6 +60,19 @@ const DEFAULT_BATCH_CATCHUP_BACKLOG_INTERVAL_MS = 60000;
 // windows behind them reach a slot.
 const DEFAULT_CATCHUP_MAX_ATTEMPTS   = 6;
 const DEFAULT_CATCHUP_RETIRE_AFTER_MS = 6 * 3600000;
+
+function initBatchReconcileState(publisher) {
+    // Rounds shed from the buffer because a batch carrying them was seen to land:
+    // via the indexer's push into PriceAggregator (landedBatchPrunedRounds) or via
+    // the pre-sweep read of the landing chain's indexer (chainReconcilePrunedRounds).
+    // A backlog that climbs while both stay flat is a hub that hears no pushes and
+    // cannot reach its indexer, which is the condition that re-publishes duplicates.
+    publisher.landedBatchPrunedRounds   = 0;
+    publisher.chainReconcileRuns        = 0;
+    publisher.chainReconcilePrunedRounds = 0;
+    publisher.chainReconcileFailures    = 0;
+    publisher._chainReconcileWarned     = null;   // last failure reason logged, to log each once
+}
 
 module.exports = {
 
@@ -93,6 +107,9 @@ module.exports = {
         this.catchupRetireAfterMs = nonNegativeIntConfig(
             hubConfig.ORACLE_BATCH_CATCHUP_RETIRE_AFTER_MS || cfg.ORACLE_BATCH_CATCHUP_RETIRE_AFTER_MS,
             DEFAULT_CATCHUP_RETIRE_AFTER_MS, 'ORACLE_BATCH_CATCHUP_RETIRE_AFTER_MS');
+        this.queueRetryIntervalMs = nonNegativeIntConfig(
+            hubConfig.ORACLE_PUBLISH_QUEUE_RETRY_INTERVAL_MS || cfg.ORACLE_PUBLISH_QUEUE_RETRY_INTERVAL_MS,
+            DEFAULT_QUEUE_RETRY_INTERVAL_MS, 'ORACLE_PUBLISH_QUEUE_RETRY_INTERVAL_MS');
 
     },
 
@@ -187,6 +204,8 @@ module.exports = {
         // The recurring re-proposal sweep, armed in start() and released in
         // stop(). Separate from _catchupTimer, which is the one-shot restart pass.
         this._catchupSweepTimer = null;
+        // Retry signed queue entries independently of later window assembly.
+        this._queueRetryTimer = null;
         // A signer this instance created because the hub wired none. Owned means
         // started and stopped here; a hub-wired signer is neither.
         this._ownedBatchSigner = null;
@@ -215,16 +234,7 @@ module.exports = {
         // Set by stop(), so a sweep tick that is mid-await when the publisher stops does
         // not re-arm the timer stop() just cleared.
         this._stopped                = false;
-        // Rounds shed from the buffer because a batch carrying them was seen to land:
-        // via the indexer's push into PriceAggregator (landedBatchPrunedRounds) or via
-        // the pre-sweep read of the landing chain's indexer (chainReconcilePrunedRounds).
-        // A backlog that climbs while both stay flat is a hub that hears no pushes and
-        // cannot reach its indexer, which is the condition that re-publishes duplicates.
-        this.landedBatchPrunedRounds   = 0;
-        this.chainReconcileRuns        = 0;
-        this.chainReconcilePrunedRounds = 0;
-        this.chainReconcileFailures    = 0;
-        this._chainReconcileWarned     = null;   // last failure reason logged, to log each once
+        initBatchReconcileState(this);
     },
 
     // windowIndex -> { backoffMs, nextRetryAt } for retired windows still waiting on the

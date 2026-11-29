@@ -452,6 +452,14 @@ function main() {
 
     const identity = codeIdentity();
 
+    // Check before compare so a pin carrying the same absent row cannot pass.
+    if (opts.assertNoAbsent && identity.absent_gates.length) {
+        console.error(`ABSENT GATES (${identity.absent_gates.length}): the digest is over a rules set this build `
+            + 'has lost:');
+        for (const key of identity.absent_gates) console.error(`  ${key}`);
+        process.exitCode = 1;
+    }
+
     if (opts.compare) {
         const pin = JSON.parse(fs.readFileSync(opts.compare, 'utf8'));
         checkPin(pin, opts.compare, identity.env);
@@ -492,15 +500,6 @@ function main() {
         const armed = Object.keys(identity.env).filter((name) => identity.env[name] !== null);
         console.log(`regtest arming env:       ${armed.map((n) => `${n}=${identity.env[n]}`).join(', ') || 'none'}`);
         if (opts.out) console.log(`\nwritten to ${opts.out}`);
-    }
-
-    if (opts.assertNoAbsent && identity.absent_gates.length) {
-        // Loud and by name. An absent gate is the failure this whole script is
-        // built around, and a silent exit code would be read as a passing run.
-        console.error(`ABSENT GATES (${identity.absent_gates.length}): the digest is over a rules set this build `
-            + 'has lost:');
-        for (const key of identity.absent_gates) console.error(`  ${key}`);
-        process.exitCode = 1;
     }
 }
 

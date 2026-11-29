@@ -104,6 +104,16 @@ function isObjectLike(value){
     return value !== null && (typeof value === 'object' || typeof value === 'function');
 }
 
+function markNeverSent(e){
+    if(isObjectLike(e)) {
+        try { e.neverSent = true; if(safeGet(e, 'neverSent') === true) return e; } catch(_e){}
+    }
+    const wrapped = new Error(String(safeGet(e, 'message') || e));
+    wrapped.cause = e;
+    wrapped.neverSent = true;
+    return wrapped;
+}
+
 // xchain-sdk keeps JSON-RPC fields under details.rpcError and represents HTTP
 // status in its code. Lift both into the hub-client view used by the rules below.
 function classifierView(e){
@@ -170,6 +180,7 @@ function isAmbiguousSendError(e){
     // A pipeline tags neverSent only on a failure before its send step, so a retry cannot double-spend.
     if (safeGet(view, 'neverSent') === true) return false;
     if (isSdkNeverSent(e)) return false;
+    if (SDK_PRE_SEND_METHODS.has(String(safeGet(view, 'rpcMethod') || ''))) return false;
     // The node's own refusal is definitive whatever the sanitized message reads.
     if (isNodeRejectedTx(view)) return false;
     const message = String(safeGet(view, 'message') || '');
@@ -179,7 +190,6 @@ function isAmbiguousSendError(e){
     // takes the fail-safe possibly-landed path.
     if (Number(safeGet(view, 'rpcCode')) === -32603) {
         if (response && Number(safeGet(response, 'status')) < 500) return false;
-        if (SDK_PRE_SEND_METHODS.has(String(safeGet(view, 'rpcMethod') || ''))) return false;
         return true;
     }
     // A definitive rejection and an ambiguous transport failure share the SAME
@@ -318,5 +328,5 @@ function revealFields(e){
     return out;
 }
 
-module.exports = { isAmbiguousSendError, isNeverSentError, isAlreadyKnownTx, AtMostOnce, broadcastOnce,
+module.exports = { isAmbiguousSendError, isNeverSentError, isAlreadyKnownTx, markNeverSent, AtMostOnce, broadcastOnce,
                    requireBroadcastTxid, revealFields, REVEAL_FIELDS };

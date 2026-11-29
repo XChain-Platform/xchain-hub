@@ -50,8 +50,11 @@ function assertCommittedMigrationModes(){
         const raw = fs.readFileSync(path.join(migrations, file), 'utf8');
         if(isRunbook(raw)) continue;
         const modes = [...raw.matchAll(/^\s*--\s*xchain:migration\b([^\n]*)$/gim)]
-            .flatMap((header) => [...header[1].matchAll(/\bmode\s*=\s*([A-Za-z]+)\b/gi)]);
+            .flatMap((header) => [...header[1].matchAll(/\bmode\s*=\s*(\S+)/gi)]);
         expect(modes.length, file + ' must not carry conflicting mode tokens').to.be.at.most(1);
+        if(modes.length)
+            expect(['auto', 'manual'], file + ' mode must be exact')
+                .to.include(modes[0][1].toLowerCase());
         expect(migrationMode(raw)).to.equal(modes.length ? modes[0][1].toLowerCase() : 'manual');
     }
 }
@@ -62,6 +65,10 @@ function assertAmbiguousModesFailSafe(){
     expect(migrationMode('-- xchain:migration mode=manual (COPY rebuild, not mode=auto)\nSELECT 1;')).to.equal('manual');
     expect(migrationMode('-- xchain:migration mode=auto mode=manual\nSELECT 1;')).to.equal('manual');
     expect(migrationMode('-- xchain:migration mode=auto\n-- xchain:migration mode=manual\nSELECT 1;')).to.equal('manual');
+    for(const value of ['auto|manual', 'auto-after-review', 'auto,manual', 'auto/manual', 'auto?'])
+        expect(migrationMode('-- xchain:migration mode=' + value + '\nSELECT 1;')).to.equal('manual');
+    expect(migrationMode(
+        '-- xchain:migration mode=auto deploy-precondition=required\nSELECT 1;')).to.equal('auto');
 }
 
 describe('sql_migration_files', function(){

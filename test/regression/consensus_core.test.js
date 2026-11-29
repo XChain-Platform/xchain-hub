@@ -349,6 +349,7 @@ function registerNestedSuite1Part1() {
     beforeEach(function () {
             consensus.setValidatorSet(VALIDATORS_4);
             pm.validatorAddr = VALIDATORS_4[0].addr;
+            hub._identity.getPubkeyHex.returns(VALIDATORS_4[0].pubkey);
         });
 }
 

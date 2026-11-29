@@ -37,10 +37,17 @@ async function seed(db, rows) {
     }
 }
 
-describe('Integration: oracle_prices latest mode (per-operator feed identity)', function () {
+function fencedRow(actionIndex, pushGeneration) {
+    return {
+        source_address: 'fenced-writer', source_chain: 'BTC', coin: 'BTC', tick: 'GOLD', fiat: 'USD',
+        value: '1.25', fee: null, memo: null, block_time: NOW, effective_at: NOW,
+        action_index: actionIndex, push_generation: pushGeneration, admit_block: 700
+    };
+}
 
-    let db;
+let db;
 
+function registerLatestModeHooks() {
     before(async function () {
         try {
             await testDb.setup();
@@ -58,7 +65,9 @@ describe('Integration: oracle_prices latest mode (per-operator feed identity)', 
     after(async function () {
         await testDb.teardown();
     });
+}
 
+function registerLatestModeTests() {
     it('returns each operator\'s latest row for a shared (coin,tick,fiat), so a stale operator stays visible', async function () {
         this.timeout(20000);
         await seed(db, [
@@ -94,4 +103,30 @@ describe('Integration: oracle_prices latest mode (per-operator feed identity)', 
         expect(rows).to.have.length(1);
         expect(rows[0].value).to.equal('5.0');
     });
+
+    it('refuses a covered absent row while accepting rows outside the persisted fence', async function () {
+        await db.bumpPriceIngestWatermark('BTC', 4, 100, 'regtest');
+
+        const covered = await db.setOraclePriceByGeneration(fencedRow(120, 4), 'regtest');
+        expect(covered).to.include({ notStored: true, fenced: true });
+        let rows = await db.doQuery(
+            'SELECT action_index, push_generation FROM oracle_prices WHERE source_address = ?',
+            ['fenced-writer']);
+        expect(rows).to.deep.equal([]);
+
+        const beforeRange = await db.setOraclePriceByGeneration(fencedRow(99, 4), 'regtest');
+        expect(Number(beforeRange.affectedRows)).to.be.greaterThan(0);
+        const newerGeneration = await db.setOraclePriceByGeneration(fencedRow(120, 5), 'regtest');
+        expect(Number(newerGeneration.affectedRows)).to.be.greaterThan(0);
+        rows = await db.doQuery(
+            'SELECT action_index, push_generation FROM oracle_prices WHERE source_address = ? ORDER BY action_index',
+            ['fenced-writer']);
+        expect(rows.map(row => [Number(row.action_index), Number(row.push_generation)]))
+            .to.deep.equal([[99, 4], [120, 5]]);
+    });
+}
+
+describe('Integration: oracle_prices latest mode (per-operator feed identity)', function () {
+    registerLatestModeHooks();
+    registerLatestModeTests();
 });

@@ -44,6 +44,13 @@ const CHECKPOINT_ROUND_RETRIES = 3;
 const CHECKPOINT_SELF_ACCEPT_RETRIES = 30;
 const CHECKPOINT_SELF_ACCEPT_MEMORY  = 64;
 
+function checkpointQuorumContext(validators, snapshotBlock, network) {
+    let snapCount = validators.length;
+    let weighted = swq.isStakeWeightedQuorumActive(snapshotBlock, network);
+    let declineTruncated = validators.truncated === true && (weighted || snapCount <= 1);
+    return { snapCount, weighted, declineTruncated };
+}
+
 module.exports = {
 
     // `retry` ({ attempt, blockIndex }) marks a re-lead of a round that timed out unfinalized.
@@ -87,15 +94,14 @@ module.exports = {
         // The interval rule, re-read here because a peer's FINALIZED or this hub's own
         // co-signature on another round of the interval may have landed during the reads above.
         if(this.declinesOwnRound(cp)) return this.noteLeaderDecline('off_cadence', cp);
+        let { snapCount, weighted, declineTruncated } = checkpointQuorumContext(validators, cp.snapshot_block, this.network);
+        if(declineTruncated) return this.noteLeaderDecline('truncated_snapshot', cp);
         // One payload per sequence (first of the two call sites, with co-sign), ahead of
         // the signature so a refused proposal never produces one.
         if(!this.claimSeqSignature(cp, canonical))
             return this.noteLeaderDecline('seq_second_payload', cp);
         this.noteRoundSignature(snapshotBlock);
         let mySig    = this.identity.sign(canonical);
-        let snapCount = validators.length;   // raw row count (matches handleFinalized + the indexer's quorum.js oracleN)
-        // STAKE_WEIGHTED_QUORUM: weighted (source-deduped) at/above activation, else count.
-        let weighted  = swq.isStakeWeightedQuorumActive(cp.snapshot_block, this.network);
         let quorum    = bftQuorumOrSingle(snapCount, 1);   // majority-floored BFT quorum
 
         // Single-node self-sign fast path. Below SWQ this is snapCount<=1 (one row).
@@ -185,9 +191,11 @@ module.exports = {
     // sole-self case - every snapshot row is our own pubkey - and self-finalize,
     // mirroring the CrossChainDexConsensus soleSelf guard. The tick cadence check
     // already proved we are a member, so a distinct-pubkey count of 1 means that one
-    // pubkey is ours. Inert below SWQ, where distinct pubkeys == snapCount (no dupes),
-    // so the weighted term never fires and the condition is byte-for-byte snapCount<=1.
+    // pubkey is ours. A truncated set cannot prove that no other validator exists.
+    // Inert below SWQ, where distinct pubkeys == snapCount (no dupes), so the weighted
+    // term never fires and the condition is byte-for-byte snapCount<=1.
     isSoleSelfFederation(validators, myPubkey){
+        if(validators.truncated === true) return false;
         let oneDistinctPubkey = (new Set(validators.map(v => String(v.pubkey).toLowerCase()))).size === 1;
         let soleSelf = oneDistinctPubkey && String(validators[0].pubkey).toLowerCase() === myPubkey;
         return soleSelf;

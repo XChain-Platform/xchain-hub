@@ -49,6 +49,7 @@ function foldArchiveHeadVerdict(pub, row, observed, announced){
        !sameNumber(row.block_index, observed.cp.block_index) ||
        !sameNumber(row.checkpoint_seq, observed.cp.checkpoint_seq)) return 'rejected:checkpoint';
     if(!(Number(row.confirmations) >= pub.dogeConfirmations)) return 'shallow';
+    if(row.chunks_complete !== true) return 'incomplete:chunks';
     return 'verified';
 }
 

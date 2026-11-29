@@ -182,6 +182,7 @@ module.exports = {
                     '] threw; window stays unpublished: ', e));
                 return null;
             }
+            if (this._stopped) return null;
             // met:false means quorum was not reached. Those signatures are observability
             // only; publishing them would put a wire on chain that no indexer accepts and
             // spend a DOGE fee for it.

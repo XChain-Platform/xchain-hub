@@ -62,7 +62,7 @@ class HubDbPeerCatchup {
             requestJson(peerFeedUrl(peer, table, cursor, limit), this.feedKey, this.requestTimeoutMs));
         this.getVerifier = opts.getVerifier || registry.getCatchupVerifier;
         this.hasRow = opts.hasRow || ((table, row) => rowAlreadyHeld(this.db, table, row));
-        this.storeRow = opts.storeRow || ((table, row) => storeVerifiedRow(this.db, table, row));
+        this.storeRow = opts.storeRow || ((table, row) => storeVerifiedRow(this.db, table, row, this.network));
         this.storeRound = opts.storeRound || ((table, rows) => storeVerifiedRound(this.db, table, rows));
         this.localRoundRows = opts.localRoundRows || ((table, row) => localRoundRows(this.db, table, row));
         this.tables = opts.tables || registry.MIRRORED_TABLES;

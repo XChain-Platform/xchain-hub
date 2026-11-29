@@ -230,6 +230,7 @@ module.exports = {
             batchCatchupRetiredPending:   this._retiredWindows.size,
             batchCatchupRetiredRecovered: this.batchCatchupRetiredRecovered,
             batchCatchupBacklogIntervalMs: this.batchCatchupBacklogIntervalMs,
+            queueRetryIntervalMs:          this.queueRetryIntervalMs,
             // Landed-batch pruning. bufferedWindowsPending climbing while
             // both pruned counters stay flat is a hub that hears no batch pushes AND
             // cannot reach its landing-chain indexer; chainReconcileFailures says which.

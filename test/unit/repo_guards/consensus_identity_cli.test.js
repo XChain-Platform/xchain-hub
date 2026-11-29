@@ -38,6 +38,7 @@ const ATTEST_RELAY_RESPONSE_DEADLINE_KEY =
 const BRIDGE_ROW_FIELDS_TERMINAL_KEY =
     'bridge_row_fields_terminal_activation.BRIDGE_ROW_FIELDS_TERMINAL_ACTIVATION';
 const REGISTRY = path.join(REPO, 'src/consensus/gate_registry.js');
+const RULES = path.join(REPO, 'src/consensus_rules_digest.js');
 // A value row whose carrier exists and exports a non-function, so a registry miss
 // takes loadGateValue's rethrow branch rather than the no-carrier branch.
 const MISSING_ROW_KEY = 'price_pair_activation.PRICE_PAIR_WIDEN_ACTIVATION';
@@ -74,6 +75,17 @@ function missingRowPreload() {
         + '    if (k === ' + JSON.stringify(MISSING_ROW_KEY) + ') throw new reg.RegistryMissError(k);\n'
         + '    return realGet(k);\n'
         + '};\n');
+    return file;
+}
+
+function absentRowPreload() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'identity-absent-row-'));
+    const file = path.join(dir, 'absent_row.js');
+    fs.writeFileSync(file,
+        'const reg = require(' + JSON.stringify(REGISTRY) + ');\n'
+        + 'const absent = require(' + JSON.stringify(RULES) + ').ABSENT;\n'
+        + 'const realGet = reg.get;\n'
+        + 'reg.get = (k) => k === ' + JSON.stringify(MISSING_ROW_KEY) + ' ? absent : realGet(k);\n');
     return file;
 }
 
@@ -211,6 +223,31 @@ describe('bin/consensus-identity.js: child environment and registry-row refusal'
             expect(res.stderr.trim().split('\n'), `${label}: one clean line, not a stack`).to.have.lengthOf(1);
             expect(res.stderr, label).to.not.match(/^\s+at /m);
         }
+    });
+});
+
+describe('bin/consensus-identity.js: absent gate assertion', function () {
+    this.timeout(60000);
+
+    it('exits 1 with and without compare when the measured identity has an absent gate', function () {
+        const preload = absentRowPreload();
+        const direct = run(['--assert-no-absent', '--json'], preload);
+        expect(direct.status, direct.stdout + direct.stderr).to.equal(1);
+        expect(JSON.parse(direct.stdout).absent_gates).to.deep.equal([MISSING_ROW_KEY]);
+        expect(direct.stderr).to.match(/^ABSENT GATES \(1\):/m).and.include(MISSING_ROW_KEY);
+
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'identity-absent-pin-'));
+        const pin = path.join(dir, 'identity.json');
+        const written = run(['--out', pin, '--json'], preload);
+        expect(written.status, written.stdout + written.stderr).to.equal(0);
+        expect(JSON.parse(fs.readFileSync(pin, 'utf8')).absent_gates).to.deep.equal([MISSING_ROW_KEY]);
+
+        const compared = run(['--compare', pin, '--assert-no-absent'], preload);
+        expect(compared.status, compared.stdout + compared.stderr).to.equal(1);
+        expect(compared.stderr).to.match(/^ABSENT GATES \(1\):/m).and.include(MISSING_ROW_KEY);
+        const control = run(['--compare', pin], preload);
+        expect(control.status, control.stdout + control.stderr).to.equal(0);
+        expect(control.stderr).to.not.include('ABSENT GATES');
     });
 });
 

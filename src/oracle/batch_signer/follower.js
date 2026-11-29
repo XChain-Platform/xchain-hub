@@ -33,7 +33,7 @@ module.exports = {
     // cannot reproduce that" is to withhold a signature.
     async handleSignReq(envelope){
         let d = envelope.data;
-        if(!this.identity || !this.peerManager || !this.db) return;
+        if(this._stopped || !this.identity || !this.peerManager || !this.db) return;
 
         let sender = String(envelope.sig_pubkey || '').toLowerCase();
         if(sender && sender === this.identity.getPubkeyHex().toLowerCase()) return;   // own broadcast echo
@@ -53,6 +53,7 @@ module.exports = {
             this.refuse(first, last, 'local price_snapshots unreadable (' + (e && e.message) + ')');
             return;
         }
+        if(this._stopped) return;
         // No finalized round of our own in the window: we have nothing to attest with.
         // This is the honest "the whole window is skipped here" case as well.
         if(mine.length === 0){ this.refuse(first, last, 'no finalized rounds in the window locally'); return; }
@@ -69,6 +70,7 @@ module.exports = {
             this.refuse(first, last, 'price capability set unresolvable at anchor ' + myAnchor);
             return;
         }
+        if(this._stopped) return;
         let me = this.identity.getPubkeyHex().toLowerCase();
         if(!signingSet.some(v => v.pubkey === me)){
             this.refuse(first, last, 'this hub does not hold `price` at anchor ' + myAnchor);
@@ -85,7 +87,7 @@ module.exports = {
     // listing one would read to the leader as a round this hub holds back.
     async handleFillReq(envelope){
         let d = envelope.data;
-        if(!this.identity || !this.peerManager || !this.db) return;
+        if(this._stopped || !this.identity || !this.peerManager || !this.db) return;
         let sender = String(envelope.sig_pubkey || '').toLowerCase();
         if(sender && sender === this.identity.getPubkeyHex().toLowerCase()) return;
 
@@ -100,6 +102,7 @@ module.exports = {
         } catch(e){
             return;
         }
+        if(this._stopped) return;
         let sendable = mine.filter(r => !r.batchSourced).map(r => {
             let { batchSourced, ...rest } = r;
             return rest;
