@@ -10627,6 +10627,9 @@
       "24e64e61a21d48d785d4de6fc31febf593da707a52e1377f4c939928d7d9d3eb",
       "fe18e78ea8d3059130ca7aff0ca4270133c16325d7a98652d8384d6962dbacf3"
     ],
+    "b4ec19ab963fb2a3": [
+      "b4ec19ab963fb2a3f4262bb52c75a332c3cef591660b83337434976610a259ba"
+    ],
     "b573b7385706cfea": [
       "887cc63d32535c59cf2a41c1712814ea8b10ec66c0bfd0a827d825c4cc092823",
       "06099a87aeb3307d2d3d618f2a6953af1fa0cadb64eadbb1d568bb0645a33c28",
@@ -14540,8 +14543,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1207,
-      "titleCount": 10648,
+      "fileCount": 1208,
+      "titleCount": 10649,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14562,6 +14565,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
@@ -15806,8 +15810,8 @@
       }
     },
     "test": {
-      "fileCount": 1207,
-      "titleCount": 10648,
+      "fileCount": 1208,
+      "titleCount": 10649,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15828,6 +15832,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
@@ -17019,8 +17024,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1298,
-      "titleCount": 11564,
+      "fileCount": 1299,
+      "titleCount": 11565,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17132,6 +17137,7 @@
         "test/unit/anchor/checkpoint_cadence_canonical.test.js": "36eda373e198bd6f",
         "test/unit/anchor/checkpoint_canonical_vectors_vendor.test.js": "c13223e0d5bd4ac6",
         "test/unit/anchor/checkpoint_engine/archive_publish_writer.test.js": "e106f55cd3316675",
+        "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
