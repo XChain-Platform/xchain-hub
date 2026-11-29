@@ -132,6 +132,17 @@ function registerKindCases() {
         expect(got.eligible).to.deep.equal({ BTC: 100, LTC: 106 });
         expect(got.loose).to.deep.equal({ BTC: 100, LTC: 106 });
     });
+
+    it('excludes a row when supersedes_from equals its block_index', async function () {
+        const rows = [cp('BTC', 'regtest', 10, 110, { block_index: 1500 }),
+                      cp('BTC', 'regtest', 11, 120, { block_index: 1490 }),
+                      cp('BTC', 'regtest', 12, 130, { block_index: 1495, supersedes_from: 1500 })];
+        await insert(rows);
+        const got = await ages('regtest', 1, 1);
+        expect(got.loose).to.deep.equal({ BTC: 110 });
+        expect(got.eligible).to.deep.equal({ BTC: 120 });
+        expect(got.eligible).to.deep.equal(reference(rows, 'regtest', 1, 1));
+    });
 }
 
 // Deterministic generator so a failure replays.
