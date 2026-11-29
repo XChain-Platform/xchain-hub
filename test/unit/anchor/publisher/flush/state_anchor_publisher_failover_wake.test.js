@@ -24,6 +24,7 @@
 // it real DOGE. These tests pin both halves - the backup wakes, the leader does not.
 
 const { expect }           = require('chai');
+const fs                   = require('fs');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
 const ValidatorIdentity    = require('../../../../../src/validators/identity');
 const { DB_METHODS } = require('../../../../helpers/mockHub.js');
@@ -112,12 +113,27 @@ describe('StateAnchorPublisher: failover wake', function () {
         }
     });
 
+    registerCommentCompressionTests();
     registerWakeCadenceTests();
     registerLeaderWakeTests();
     registerBackupWakeTests();
     registerRankZeroTests();
     registerWakeTimerTests();
 });
+
+function registerCommentCompressionTests() {
+
+    describe('publisher option comments', function () {
+
+        it('keeps implementation comment blocks to three lines or fewer', function () {
+            const optionsPath = require.resolve('../../../../../src/anchor/publisher/options.js');
+            const source = fs.readFileSync(optionsPath, 'utf8');
+            const body = source.slice(source.indexOf('module.exports = {'));
+            const overlongBlocks = body.match(/(?:^[ \t]*\/\/[^\n]*(?:\n|$)){4,}/gm) || [];
+            expect(overlongBlocks.map(block => block.trim())).to.deep.equal([]);
+        });
+    });
+}
 
 function registerWakeCadenceTests() {
 
