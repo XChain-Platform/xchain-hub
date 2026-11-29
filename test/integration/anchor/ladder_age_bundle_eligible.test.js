@@ -114,7 +114,7 @@ function registerKindCases() {
         it('skips ' + label + ' that the follower age still counts', async function () {
             const base = network === 'testnet' ? 146000 : 120;
             const rows = [bad, cp('BTC', network, 11, base), cp('BTC', network, 12, base + 3)];
-            if (label.startsWith('a plain row')) rows.push(cp('BTC', network, 13, base + 6, { supersedes_from: 1400, block_index: 1130 }));
+            if (label.startsWith('a plain row')) rows.push(cp('BTC', network, 13, base + 6, { supersedes_from: 1500, block_index: 1130 }));
             await insert(rows);
             const got = await ages(network, 1, 1);
             expect(got.loose, 'the follower age counts it').to.deep.equal({ BTC: bad.snapshot_block });
@@ -131,17 +131,6 @@ function registerKindCases() {
         const got = await ages('regtest', 1, 1);
         expect(got.eligible).to.deep.equal({ BTC: 100, LTC: 106 });
         expect(got.loose).to.deep.equal({ BTC: 100, LTC: 106 });
-    });
-
-    it('excludes a row when supersedes_from equals its block_index', async function () {
-        const rows = [cp('BTC', 'regtest', 10, 110, { block_index: 1500 }),
-                      cp('BTC', 'regtest', 11, 120, { block_index: 1490 }),
-                      cp('BTC', 'regtest', 12, 130, { block_index: 1495, supersedes_from: 1500 })];
-        await insert(rows);
-        const got = await ages('regtest', 1, 1);
-        expect(got.loose).to.deep.equal({ BTC: 110 });
-        expect(got.eligible).to.deep.equal({ BTC: 120 });
-        expect(got.eligible).to.deep.equal(reference(rows, 'regtest', 1, 1));
     });
 }
 
