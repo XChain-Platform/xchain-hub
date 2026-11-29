@@ -21,6 +21,7 @@
 
 'use strict';
 
+const canonicalForms = require('./canonical_forms.js');
 const { leaderReplayHoldReason } = require('./replay_gate.js');
 const { noteCheckpointStalled } = require('../../consensus/diagnostics');
 const { getLogger } = require('../../observability');
@@ -349,7 +350,7 @@ module.exports = {
         // leader, silently dropping that cadence round. MUST stay in lockstep with the
         // follower site in followsCadenceLeader (deduping only one turns a dropped round
         // into split-brain). Inert below SWQ, where there are no duplicate pubkeys.
-        let pubkeys    = [...new Set(validators.map(v => String(v.pubkey).toLowerCase()))].sort();
+        const { pubkeys, slot } = canonicalForms.cadenceSlot(validators, btcBlock);
         // No oracle_publish set at all -> nothing to sign authoritatively. A
         // checkpoint signed by a non-validator identity could never verify
         // against any capability snapshot. (Single-operator regtest seeds a
@@ -379,10 +380,10 @@ module.exports = {
         // lone-validator case. It CAN hide a frozen BTC tip (slot pinned to a
         // constant that is not our rank, forever), so K consecutive not-my-slot
         // ticks at the same btcBlock are metered as a stall.
-        if(myRank !== (btcBlock % pubkeys.length)){
+        if(myRank !== slot){
             if(this.noteNotMySlot(btcBlock)){
                 this.noteCadenceStall(btcBlock, 'BTC snapshot block frozen at ' + btcBlock + ' for ' +
-                    this._notMySlotTicks + ' consecutive ticks while cadence slot ' + (btcBlock % pubkeys.length) +
+                    this._notMySlotTicks + ' consecutive ticks while cadence slot ' + slot +
                     ' is not this hub\'s rank ' + myRank + ' of ' + pubkeys.length +
                     ' (leader election cannot rotate until the BTC tip advances)');
             } else {

@@ -135,6 +135,11 @@ const forms = {
         return Number(snapshotBlock);
     },
 
+    cadenceSlot(validators, snapshotBlock){
+        const pubkeys = [...new Set(validators.map(v => String(v.pubkey).toLowerCase()))].sort();
+        return { pubkeys, slot: snapshotBlock % pubkeys.length };
+    },
+
     // True when checkpoint-commitment is active for this checkpoint's
     // snapshot_block/network but the light-client roots are missing.
     //

@@ -248,7 +248,7 @@ module.exports = {
         // Dedupe to DISTINCT pubkeys before ranking, in lockstep with the leader
         // site in leadsCadenceSlot (see the rationale there). Both MUST rank the same list or leader
         // and follower disagree on the cadence slot (split-brain). Inert below SWQ.
-        let pubkeys    = [...new Set(validators.map(v => String(v.pubkey).toLowerCase()))].sort();
+        const { pubkeys, slot } = canonicalForms.cadenceSlot(validators, cp.snapshot_block);
         if(!pubkeys.includes(myPubkey)){
             // Observer hubs receive requests but cannot publish their reply, so do not meter them each round.
             if(!this.observerHold()) this.noteCosignDecline('not_member', cp,
@@ -256,7 +256,6 @@ module.exports = {
                 (validators && validators.snapshotUnavailable ? ', capability snapshot unavailable' : ''));
             return false;
         }
-        const slot = cp.snapshot_block % pubkeys.length;
         if(sender !== pubkeys[slot]){
             this.noteCosignDecline('not_cadence_leader', cp,
                 'sender ' + sender.slice(0, 12) + '... is not slot ' + slot + ' of ' + pubkeys.length);
