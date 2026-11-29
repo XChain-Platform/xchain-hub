@@ -138,11 +138,88 @@ const testCase7 = async function () {
     expect(h.p._takeoverTimers.has(1), 'the guards key on _stopped, not a sticky flag').to.equal(true);
 };
 
+function heldStage(result) {
+    let enter, release;
+    let entered = new Promise(resolve => { enter = resolve; });
+    let held = new Promise(resolve => { release = resolve; });
+    return {
+        entered: entered,
+        release: release,
+        run: async () => { enter(); await held; return result; }
+    };
+}
+
+async function leaderHub() {
+    let h = makePublisher();
+    await h.p.start();
+    for (let r = 0; r < 6; r++) h.p._buffer.set(r, bufferedFixture(r));
+    return h;
+}
+
+const testCase18 = async function () {
+    let h = await leaderHub();
+    let fill = heldStage(true);
+    sinon.stub(h.p, 'fillWindowToBounds').callsFake(fill.run);
+    let sign = sinon.spy(h.p, 'signWindowWires');
+    let assembly = h.p.assembleWindow(0);
+    await fill.entered;
+    h.p.stop();
+    fill.release();
+    await assembly;
+    expect(sign.called, 'signing does not start after a held bounds fill returns').to.equal(false);
+};
+
+const testCase19 = async function () {
+    let h = await leaderHub();
+    let coverage = heldStage(true);
+    sinon.stub(h.p, 'windowCoverageComplete').callsFake(coverage.run);
+    let sign = sinon.spy(h.p, 'signWindowWires');
+    let assembly = h.p.assembleWindow(0);
+    await coverage.entered;
+    h.p.stop();
+    coverage.release();
+    await assembly;
+    expect(sign.called, 'signing does not start after a held coverage read returns').to.equal(false);
+};
+
+const testCase20 = async function () {
+    let h = await leaderHub();
+    let signing = heldStage(signedWires());
+    sinon.stub(h.p, 'signWindowWires').callsFake(signing.run);
+    let enqueue = sinon.spy(h.p, 'enqueueWindowWires');
+    let assembly = h.p.assembleWindow(0);
+    await signing.entered;
+    h.p.stop();
+    signing.release();
+    await assembly;
+    expect(enqueue.called, 'a held signing round cannot enqueue after stop').to.equal(false);
+    expect(readJsonl(h.queuePath)).to.deep.equal([]);
+};
+
+const testCase21 = async function () {
+    let h = await leaderHub();
+    let signing = heldStage({ met: true, sigs: [{ pubkey: ME, sig: 'aa'.repeat(64) }] });
+    h.signer.collectBatchSignatures.callsFake(signing.run);
+    sinon.stub(h.p, 'wireFits').returns(false);
+    let attempt = h.p.signAndSizeRange(h.signer,
+        [bufferedFixture(0), bufferedFixture(1)], new Set());
+    await signing.entered;
+    h.p.stop();
+    signing.release();
+    expect(await attempt).to.equal(null);
+    expect(h.signer.collectBatchSignatures.callCount,
+        'an oversized range does not start a second signing round after stop').to.equal(1);
+};
+
 function registerSuite2() {
     it('does not arm a takeover timer from an assembly that was mid-await when stop() ran', testCase4);
     it('does not re-arm or run a takeover after stop()', testCase5);
     it('queues no catch-up assembly and runs no window after stop()', testCase6);
     it('arms takeover normally again after a stop and start cycle', testCase7);
+    it('does not start signing after stop interrupts bounds fill', testCase18);
+    it('does not start signing after stop interrupts the coverage read', testCase19);
+    it('does not enqueue signed wires after stop interrupts signing', testCase20);
+    it('does not re-sign an oversized range after stop interrupts signing', testCase21);
 }
 
 function signedWires() {

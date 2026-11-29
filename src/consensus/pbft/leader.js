@@ -204,13 +204,22 @@ module.exports = {
 
     // Quorum predicate shared by PREPARE / COMMIT / VIEW_CHANGE. Under
     // STAKE_WEIGHTED_QUORUM: 3*sum(distinct-source signer weight) > 2*S over the
-    // pubkeys that voted; below activation: the legacy 2f+1 count of the address
-    // vote set against the round-locked quorum. `ctx` is a proposal (PREPARE/COMMIT)
-    // or a {quorum, weighted, validators} view-change context.
+    // pubkeys that voted; below activation: the distinct locked-snapshot members
+    // that voted against the round-locked quorum. `ctx` is a proposal
+    // (PREPARE/COMMIT) or a view-change context.
     quorumMet(ctx, addrSet, pubkeySet) {
         if (ctx.weighted)
             return swq.meetsStakeThreshold(ctx.validators, pubkeySet || new Set());
         let quorum = (typeof ctx.quorum === 'number') ? ctx.quorum : this.getQuorum();
+        if (ctx.memberPubkeys && ctx.memberPubkeys.size > 0) {
+            let keyedMembers = 0;
+            if (pubkeySet) {
+                for (let pk of pubkeySet) {
+                    if (ctx.memberPubkeys.has(pk)) keyedMembers++;
+                }
+            }
+            return keyedMembers >= quorum;
+        }
         // Count DISTINCT SIGNING KEYS, not sender addrs. Both are populated, but the
         // key set is the honest one: it dedupes a key that voted under several addrs
         // and it counts a chain-attributed validator that has no registry addr. The

@@ -41,9 +41,9 @@ function replayWindowFor(rules) {
     if(typeof rawReplayTo === 'string' && rawReplayTo.trim() === '') return null;
     const replayTo = Number(rawReplayTo);
     if(!Number.isSafeInteger(replayTo) || replayTo < target) return null;
-    if(typeof rules.digest !== 'string' || !/^[0-9a-f]{64}$/i.test(rules.digest)) return null;
+    if(typeof rules.digest !== 'string' || !/^[0-9a-f]{64}$/.test(rules.digest)) return null;
 
-    return { target, replay_to: replayTo, rules_digest: rules.digest.toLowerCase() };
+    return { target, replay_to: replayTo, rules_digest: rules.digest };
 }
 
 function supersedeFieldsFor(rules, finalizedRows) {

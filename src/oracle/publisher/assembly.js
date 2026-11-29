@@ -46,7 +46,6 @@ module.exports = {
         if (!this.enabled || this._stopped) return;
         let takeover = !!(opts && opts.takeover);
         if (!takeover && this._assembledWindows.has(windowIndex)) return;
-
         let { first, last } = this.windowPlan.rangeOf(windowIndex);
         // Before anything is read off the buffer, make it agree with price_snapshots.
         // Every co-signer re-derives this window from ITS price_snapshots,
@@ -54,11 +53,11 @@ module.exports = {
         // no honest peer can ever reproduce. Reconciling here is also what unsticks a
         // window that drifted before the buffer learned to track a re-finalization.
         await this.reconcileBufferedWindow(first, last);
+        if (this._stopped) return;
         await this.shedRetractedWindowCarriedByChain(windowIndex, first, last);
-        if (this._stopped) return;   // an assembly already past its first await when stop() ran
+        if (this._stopped) return;
         let rounds = this.bufferedRange(first, last);
         if (rounds.length === 0) { if (this.windowFullyLanded({ first, last }, first, last, new Set())) { this.noteAssembled(windowIndex); this.forgetRetractedWindow(windowIndex); } return; }
-
         // The window's anchor is the LAST included round's own BTC anchor, matching the
         // batch anchor the wire header carries and the anchor every verifier resolves
         // the signature set against.
@@ -67,7 +66,6 @@ module.exports = {
         // Who publishes this window, and whether this hub is it.
         let election = await this.electWindowPublisher(windowIndex, first, last, anchor, takeover);
         if (!election || this._stopped) return;
-
         let signer = this.getBatchSigner();
         if (!signer) {
             logger.warn('OraclePublisher: no OracleBatchSigner available; window [' + first + ',' +
@@ -87,9 +85,10 @@ module.exports = {
 
         // The self-check. A window published with a hole in it puts a signed, permanent
         // claim on chain that the missing round did not finalize.
-        if (!(await this.windowCoverageComplete(first, last, rounds))) return;
+        if (!(await this.windowCoverageComplete(first, last, rounds)) || this._stopped) return;
 
         let wires = await this.signWindowWires(signer, rounds, anchor, election.publisherCount, exempt);
+        if (this._stopped) return;
         // A short quorum publishes nothing and stays unmemoized for a later pass.
         if (wires === null) { if (!takeover) this.noteSigningShortfall(windowIndex); return; }
 
@@ -158,6 +157,7 @@ module.exports = {
     // the whole window rather than publishing the part that signed.
     async signWindowWires(signer, rounds, anchor, publisherCount, exempt) {
         let sigCountHint = await this.priceSetSizeHint(anchor, publisherCount);
+        if (this._stopped) return null;
         let wires = [];
         let segments = this.splitByFlagDay(rounds)
             .flatMap(segment => this.splitAtExemptRounds(segment, exempt));
@@ -167,7 +167,7 @@ module.exports = {
                 let take  = Math.max(1, this.packSegment(segment.slice(idx), sigCountHint));
                 let range = segment.slice(idx, idx + take);
                 let wire  = await this.signAndSizeRange(signer, range, exempt);
-                if (wire === null) return null;
+                if (this._stopped || wire === null) return null;
                 idx += this.segmentRoundsConsumed(segment, idx, wire.rounds);
                 if (wire.unpublishable) continue;   // the ceiling case, already dead-lettered
                 wires.push(wire);

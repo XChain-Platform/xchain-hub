@@ -219,7 +219,7 @@ function announceStoredRound(round, sourceChain, roundData, insertedRows, valida
 // The store half, after the round has cleared verification and quorum: the stale-replay
 // fence, the atomic insert and the announcements. Async because those are its own awaits;
 // the caller returns its result directly, so nothing of the caller's runs after it.
-async function storeVerifiedRound(sourceChain, roundData, head, verifiedSigs, pairsToStore) {
+async function storeVerifiedRoundFenced(sourceChain, roundData, head, verifiedSigs, pairsToStore) {
     let { round, timestamp, referenceBlock } = head;
     // Only the verified signatures are stored as the consensus proof
     let proofJson = JSON.stringify(verifiedSigs);
@@ -263,6 +263,13 @@ async function storeVerifiedRound(sourceChain, roundData, head, verifiedSigs, pa
 
     announceStoredRound.call(this, round, sourceChain, roundData, insertedRows, validatorCount);
     return { accepted: true };
+}
+
+function storeVerifiedRound(sourceChain, roundData, head, verifiedSigs, pairsToStore) {
+    const actionIndex = parseInt(roundData.action_index || null);
+    const generation = pushGenerationOf(roundData);
+    return this.trackPriceWrite(sourceChain, actionIndex, generation, () =>
+        storeVerifiedRoundFenced.call(this, sourceChain, roundData, head, verifiedSigs, pairsToStore));
 }
 
 async function verifyValidatedRound(sourceChain, roundData, checkDuplicate) {

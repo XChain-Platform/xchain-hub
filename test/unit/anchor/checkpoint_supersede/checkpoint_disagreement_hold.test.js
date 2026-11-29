@@ -131,6 +131,15 @@ const CASES = [
     },
     {
         reason: 'checkpoint_disagreement',
+        label: 'checkpoint_disagreement for an uppercase replay digest',
+        cp: checkpoint(),
+        own: block({
+            ledger_hash: '99'.repeat(32),
+            rules: Object.assign(replay(), { digest: DIGEST.toUpperCase() }),
+        }),
+    },
+    {
+        reason: 'checkpoint_disagreement',
         label: 'checkpoint_disagreement for block_merkle_root',
         cp: checkpoint(),
         own: block({ block_merkle_root: '99'.repeat(32) }),

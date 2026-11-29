@@ -156,10 +156,22 @@ module.exports = {
     // column, and is bound AFTER push_generation so every existing positional read of these
     // args keeps its index; the UPDATE clause still assigns it BEFORE push_generation, which
     // is what the IF guards depend on. `row` carries the values already coerced by the caller.
-    async setOraclePriceByGeneration(row) {
+    async setOraclePriceByGeneration(row, network) {
+        let net = this.constructor.normalizeFenceNetwork(network);
         let query = `INSERT INTO oracle_prices
             (source_address, source_chain, coin, tick, fiat, value, fee, memo, block_time, effective_at, action_index, push_generation, admit_block)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM DUAL
+            WHERE NOT EXISTS (
+                SELECT 1 FROM (
+                    SELECT retraction_generation, from_action_index
+                    FROM price_ingest_watermarks
+                    WHERE source_chain = ? AND network IN (?, '')
+                    ORDER BY retraction_generation DESC, from_action_index ASC
+                    LIMIT 1
+                ) AS ingest_fence
+                WHERE ? <= ingest_fence.retraction_generation
+                  AND ? >= ingest_fence.from_action_index
+            )
             ON DUPLICATE KEY UPDATE
                 source_address = IF(VALUES(push_generation) > push_generation, VALUES(source_address), source_address),
                 coin           = IF(VALUES(push_generation) > push_generation, VALUES(coin), coin),
@@ -176,9 +188,17 @@ module.exports = {
             row.source_address, row.source_chain,
             row.coin, row.tick, row.fiat,
             row.value, row.fee, row.memo,
-            row.block_time, row.effective_at, row.action_index, row.push_generation, row.admit_block
+            row.block_time, row.effective_at, row.action_index, row.push_generation, row.admit_block,
+            row.source_chain, net, row.push_generation, row.action_index
         ];
-        return this.doQuery(query, args);
+        let result = await this.doQuery(query, args);
+        if (result && Number(result.affectedRows) === 0) {
+            let wm = await this.getPriceIngestWatermark(row.source_chain, net);
+            result.notStored = true;
+            result.fenced = Boolean(wm && row.push_generation <= wm.retraction_generation &&
+                row.action_index >= wm.from_action_index);
+        }
+        return result;
     },
 
     // Deletes a rolled-back source chain's PRICE v1 rows, for a reorg retraction.

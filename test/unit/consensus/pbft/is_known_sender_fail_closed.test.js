@@ -287,6 +287,28 @@ describe('one key is one vote (count-mode forgery bound)', function () {
 });
 describe('Consensus.quorumMet counts signing keys', function () {
   const Consensus = require('../../../../src/consensus/pbft');
+  it('counts only keys in the locked member set', function () {
+    const self = Object.create(Consensus.prototype);
+    const ctx = {
+      weighted: false,
+      quorum: 3,
+      memberPubkeys: new Set([KEY_CHAIN, KEY_REGISTRY, 'member-c', 'member-d'])
+    };
+    expect(self.quorumMet(ctx, new Set(['a', 'x', 'y']),
+      new Set([KEY_CHAIN, KEY_STRANGER, 'outsider']))).to.equal(false);
+    expect(self.quorumMet(ctx, new Set(['a', 'b', 'c']),
+      new Set([KEY_CHAIN, KEY_REGISTRY, 'member-c']))).to.equal(true);
+  });
+  it('does not fall back to sender addresses when members are pinned', function () {
+    const self = Object.create(Consensus.prototype);
+    const ctx = {
+      weighted: false,
+      quorum: 2,
+      memberPubkeys: new Set([KEY_CHAIN, KEY_REGISTRY])
+    };
+    expect(self.quorumMet(ctx, new Set(['a', 'b']), new Set())).to.equal(false);
+    expect(self.quorumMet(ctx, new Set(['a', 'b']), null)).to.equal(false);
+  });
   it('counts the KEY set, not the addr set, when keys are present', function () {
     const self = Object.create(Consensus.prototype);
     const ctx = {

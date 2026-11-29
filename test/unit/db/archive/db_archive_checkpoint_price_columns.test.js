@@ -301,6 +301,7 @@ describe('retraction records tombstones before deleting', function () {
             hub: null,
             emit: () => {},
             fenceNetwork: () => 'regtest',
+            waitForCoveredPriceWrites: async () => {},
             db: {
                 bumpPriceIngestWatermark: async () => {},
                 findSelfFinalizedRoundsForBatchRetraction: async () => [],

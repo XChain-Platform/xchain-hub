@@ -161,6 +161,36 @@ module.exports = {
         return typeof net === 'string' ? net.trim().toLowerCase() : '';
     },
 
+    async trackPriceWrite(sourceChain, actionIndex, pushGeneration, work) {
+        const index = Number(actionIndex);
+        if (!Number.isFinite(index)) return work();
+        if (!this._pendingPriceWrites) this._pendingPriceWrites = new Set();
+        const token = { chain: String(sourceChain || ''), index,
+            generation: Number(pushGeneration) || 0 };
+        token.done = new Promise(resolve => { token.finish = resolve; });
+        this._pendingPriceWrites.add(token);
+        try {
+            return await work();
+        } finally {
+            token.finish();
+            this._pendingPriceWrites.delete(token);
+        }
+    },
+
+    priceRetractionCovers(sourceChain, bounds, token) {
+        return token.chain === String(sourceChain || '') && token.index >= bounds.from &&
+            (!bounds.bounded || token.index <= bounds.to) &&
+            (!bounds.fenced || token.generation <= bounds.gen);
+    },
+
+    async waitForCoveredPriceWrites(sourceChain, bounds) {
+        if (!this._pendingPriceWrites) return;
+        const waits = [...this._pendingPriceWrites]
+            .filter(token => this.priceRetractionCovers(sourceChain, bounds, token))
+            .map(token => token.done);
+        await Promise.all(waits);
+    },
+
     warnIngestFenceRejection(sourceChain, kind, pushGeneration, actionIndex, wm) {
         let chain = sourceChain || 'unknown';
         let now   = Date.now();

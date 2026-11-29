@@ -15,6 +15,7 @@ const sinon            = require('sinon');
 const { expect }       = require('chai');
 const PriceAggregator  = require('../../../../../src/oracle/price_aggregator');
 const { createMockHub } = require('../../../../helpers/mockHub');
+const { waitUntil }      = require('../../../../helpers/waitUntil');
 
 // Mirror of the canonical PRICE v0 payload (xchain-indexer/src/consensus/ed25519.js)
 // buildPriceV0Payload. Tests sign these exact bare-JSON bytes for fixtures whose
@@ -272,6 +273,39 @@ function registerPriceaggregatorRetractfromactionindex1Tests12() {
 }
 
 function registerPriceaggregatorRetractfromactionindex1Tests16() {
+
+    it('waits for a covered PRICE write before deleting and acknowledging its range', async function () {
+        const price = {
+            source_address: 'addr1', coin: 'BTC', tick: 'GOLD', fiat: 'USD', value: '1.23',
+            block_time: Math.floor(Date.now() / 1000), action_index: 120, push_generation: 0
+        };
+        let releaseAdmission;
+        sinon.stub(agg, 'resolveOracleAdmitBlock').returns(new Promise(resolve => {
+            releaseAdmission = resolve;
+        }));
+        hub.db.doQuery.callsFake(async sql => {
+            if (/^INSERT INTO oracle_prices/.test(sql)) return { affectedRows: 1 };
+            if (/^DELETE FROM oracle_prices/.test(sql)) return { affectedRows: 1 };
+            return [];
+        });
+
+        const ingest = agg.receiveOraclePrice('BTC', price);
+        await waitUntil(() => typeof releaseAdmission === 'function', { label: 'the held PRICE write' });
+        const retract = agg.retractFromActionIndex('BTC', 100, null, 0);
+        await waitUntil(() => hub.db.bumpPriceIngestWatermark.called, { label: 'the persisted PRICE fence' });
+        for (let turn = 0; turn < 20; turn++)
+            await new Promise(resolve => setImmediate(resolve));
+        expect(hub.db.doQuery.getCalls().some(call => /^DELETE FROM oracle_prices/.test(call.args[0])))
+            .to.equal(false);
+
+        releaseAdmission(500);
+        expect(await ingest).to.deep.equal({ accepted: true });
+        expect(await retract).to.deep.equal({ retracted: { price_snapshots: 0, oracle_prices: 1 } });
+        const calls = hub.db.doQuery.getCalls();
+        const insert = calls.find(call => /^INSERT INTO oracle_prices/.test(call.args[0]));
+        const remove = calls.find(call => /^DELETE FROM oracle_prices/.test(call.args[0]));
+        expect(insert.calledBefore(remove)).to.equal(true);
+    });
 
     it('treats a DELETE result with no affectedRows as zero deletions (and emits nothing)', async function () {
         // Some drivers return an array (not a result object): guard against undefined.

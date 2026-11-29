@@ -20,10 +20,11 @@
 
 const { expect } = require('chai');
 const {
-    supersedeFieldsFor, supersedeGateRefusal, supersedeFieldsRefusal,
+    replayWindowFor, supersedeFieldsFor, supersedeGateRefusal, supersedeFieldsRefusal,
 } = require('../../../../src/anchor/checkpoint_engine/supersede_fill.js');
+const { siblingCheckout, skipOrFail } = require('../../../helpers/sibling_checkout.js');
 
-const DIGEST = 'AB'.repeat(32);
+const DIGEST = 'ab'.repeat(32);
 
 function replayRules(state, target = '40') {
     return {
@@ -32,21 +33,21 @@ function replayRules(state, target = '40') {
     };
 }
 
-describe('checkpoint supersede fill rules @regression', function () {
+function registerSupersedeFillTests() {
     it('fills exactly supersedes_from and rules_digest after replay completes', function () {
         const rules = replayRules('replayed');
         const finalizedRows = [{ rules_digest: 'ef'.repeat(32) }];
 
         expect(supersedeFieldsFor(rules, finalizedRows)).to.deep.equal({
             supersedes_from: 40,
-            rules_digest: DIGEST.toLowerCase(),
+            rules_digest: DIGEST,
         });
         expect(rules).to.deep.equal(replayRules('replayed'));
         expect(finalizedRows).to.deep.equal([{ rules_digest: 'ef'.repeat(32) }]);
     });
 
     it('leaves later checkpoints null after a case-insensitive digest match', function () {
-        const finalizedRows = [{ rules_digest: DIGEST.toLowerCase() }];
+        const finalizedRows = [{ rules_digest: DIGEST.toUpperCase() }];
 
         expect(supersedeFieldsFor(replayRules('replayed'), finalizedRows)).to.equal(null);
     });
@@ -68,6 +69,35 @@ describe('checkpoint supersede fill rules @regression', function () {
             expect(supersedeFieldsFor(replayRules('replayed', target), [])).to.equal(null);
     });
 
+    it('rejects uppercase replay digests before deriving supersession fields', function () {
+        const rules = replayRules('replayed');
+        rules.digest = DIGEST.toUpperCase();
+
+        expect(replayWindowFor(rules)).to.equal(null);
+        expect(supersedeFieldsFor(rules, [{ rules_digest: 'ef'.repeat(32) }])).to.equal(null);
+    });
+}
+
+function registerSupersedeValidationTests() {
+    it('matches the sibling indexer replay digest case contract', function () {
+        const sibling = siblingCheckout(__dirname,
+            '../../../../../xchain-indexer/src/consensus/retroactive/replay_status.js');
+        if(!sibling.usable) return skipOrFail(this, sibling, 'replay digest case parity');
+        const { rulesStatusBody } = require(sibling.path);
+        const marker = { state: 'replayed', target: 40, replay_to: 50 };
+        const witness = { phase: 'witnessed', changed: true };
+
+        for(const digest of [DIGEST, DIGEST.toUpperCase(), 'aB'.repeat(32), 'ab'.repeat(31), 'g'.repeat(64)]){
+            let producerAccepted = true;
+            try { rulesStatusBody(digest, marker, witness); }
+            catch(_e){ producerAccepted = false; }
+            const consumerAccepted = replayWindowFor({
+                digest, replay: Object.assign({}, marker, { witness: 'passed', changed: true }),
+            }) !== null;
+            expect(consumerAccepted, digest).to.equal(producerAccepted);
+        }
+    });
+
     it('returns supersede_below_gate for supersede fields unless the gate is exactly true', function () {
         const complete = { supersedes_from: 40, rules_digest: DIGEST };
 
@@ -86,4 +116,9 @@ describe('checkpoint supersede fill rules @regression', function () {
         expect(supersedeGateRefusal({ block_index: 5 }, false)).to.equal(null);
         expect(supersedeGateRefusal(null, false)).to.equal(null);
     });
+}
+
+describe('checkpoint supersede fill rules @regression', function () {
+    registerSupersedeFillTests();
+    registerSupersedeValidationTests();
 });
