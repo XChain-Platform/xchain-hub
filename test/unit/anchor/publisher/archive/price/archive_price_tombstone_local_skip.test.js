@@ -72,6 +72,16 @@ describe('archive price tombstone local skipped rows', () => {
         expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(true);
     });
 
+    it('keeps non-NFD letters in their utf8_general_ci weight class', async () => {
+        const pub = buildPub([]);
+        const rows = archive('BTØ/USD');
+        rows.price_snapshots = [price('btø/usd', 'finalized', '62000.00')];
+
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(false);
+        rows.price_snapshots = [price('BTO/USD', 'finalized', '62000.00')];
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(true);
+    });
+
     for(const spelling of ['btc/usd', 'BTC/USD ']){
         it('refuses a ' + JSON.stringify(spelling) + ' tombstone over the folded live key', async () => {
             const pub = buildPub([price('BTC/USD', 'finalized', '62000.00')]);
