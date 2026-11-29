@@ -232,7 +232,16 @@ module.exports = {
         const block = Number(row.snapshot_block);
         const set = await this.resolveCapabilitySet('oracle_publish', block, network);
         const weighted = swq.isStakeWeightedQuorumActive(block, network);
-        if(!this.quorumVerified(this.stateCheckpointCanonical(row),
+        let canonical;
+        try {
+            canonical = this.stateCheckpointCanonical(row);
+        } catch(err) {
+            logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
+                        row.network + '/' + row.checkpoint_seq + ' cannot be canonicalized: ' +
+                        err.message + '; NOT signing');
+            return false;
+        }
+        if(!this.quorumVerified(canonical,
                                 this.parseSigs(row.validator_signatures), set, weighted)){
             logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
                         row.network + '/' + row.checkpoint_seq +
