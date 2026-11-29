@@ -87,7 +87,7 @@ describe('JSON-RPC body guard (Express 5 / body-parser 2.x regression)', functio
         assert.strictEqual(JSON.parse(r.text).result, 'pong');
     });
 
-    it('src/api.js wires the guard before the jsonRouter mount', () => {
+    it('createApp (src/api/server.js) wires the guard before the jsonRouter mount', () => {
         const boot = fs.readFileSync(path.join(__dirname, '../../../src/api.js'), 'utf8');
         const src = fs.readFileSync(path.join(__dirname, '../../../src/api/server.js'), 'utf8');
         const guardIdx = src.indexOf('if (req.body === undefined) req.body = {}');
