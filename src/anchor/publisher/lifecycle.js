@@ -28,6 +28,7 @@ const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const { getAnchorStats } = require('./lifecycle/stats.js');
 const logger = getLogger();
+const STALE_FLUSH_INTERVAL_MULTIPLE = 2;
 
 module.exports = {
     getAnchorStats,
@@ -304,13 +305,23 @@ module.exports = {
     async flush(opts){
         let failoverOnly = !!(opts && opts.failoverOnly);
         if(this._flushing){
-            this.lastFlushSkippedAt = Date.now();
+            const now = Date.now();
+            this.lastFlushSkippedAt = now;
+            const ageMs = this._flushStartedAt ? now - this._flushStartedAt : null;
+            if(ageMs !== null && ageMs > this.intervalMs * STALE_FLUSH_INTERVAL_MULTIPLE &&
+               !this._staleFlushLatchAlerted){
+                this._staleFlushLatchAlerted = true;
+                this.staleFlushLatchAlerts = (this.staleFlushLatchAlerts || 0) + 1;
+                logger.error('StateAnchorPublisher: stale flush latch held for ' + ageMs + 'ms' +
+                             ' (interval ' + this.intervalMs + 'ms); the in-flight flush remains guarded');
+            }
             return this.noteFlushSkippedInFlight();
         }
         // Mainnet writes are shut until the window opens: skip the whole cycle, rows stay pending.
         if(!mainnetWritesOpen(this.network, this.nowSeconds())) return { anchored: [], archive: 'none', skipped: 'mainnet_window_closed' };
         this._flushing = true;
         this._flushStartedAt = Date.now();
+        this._staleFlushLatchAlerted = false;
         // A normal flush is the retry a deferral was waiting for; it re-arms below
         // only if it defers again.
         if(!failoverOnly) this._leaderRetryDue = false;
