@@ -162,7 +162,10 @@ async function checksFinalizedRewardMirrorMembership(){
     const rewards = [];
     follower.pub.finalizedPricesWithLocalProof = async () => [];
     follower.pub.backfillBatch = async () => {};
-    follower.pub.observedArchiveCheckpoint = () => checkpoint({ network: 'observednet' });
+    follower.pub.observedArchiveCheckpoint = () => checkpoint({ network: 'observednet', snapshot_block: undefined });
+    follower.pub.db.getStateCheckpointByChain = async () => [
+        checkpoint({ network: 'observednet', snapshot_block: 123 })
+    ];
     // The archive verifies on-chain, so only follower-set membership stands
     // between this FINALIZED and a mirrored reward.
     follower.pub.verifyArchiveCheckpointOnChain = async () => 'verified';
