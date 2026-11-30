@@ -2716,12 +2716,6 @@
       "032487a67cb33e20336a523e538e7196d38af0beab7e552eb5e7738827fc3706",
       "044e900cfaa16ebb1479395ed321cf406f38aebd4bb95590cf085c7be11174a7"
     ],
-    "30edb5f140828fbd": [
-      "7ec9635a84a0d56c6463096ed4436844e72c1bbd6aac84d9ad1e44aaef54479b",
-      "1a59712c5f89ada245b781ce9afb0b6830282a67b4eb6dc452acd02e68bf337e",
-      "5c78065ad69b935ac94f94fe210c30f2d0e229d8b1a4c772534a7feba8b9f832",
-      "21b8c37bc042f28af1d640915c862aa9d2d88b8534b927efcdd94bcf432af109"
-    ],
     "30eeb60ea449ac4b": [
       "ccb5e2e70da6b10f973febecadd5078fa28db4aad26eaa84552936993d83d958",
       "4d34f4bd90d9df818a60ce05360e2ebe3fc63f9722fd93511dee1b71d81074b6",
@@ -5765,6 +5759,29 @@
     "64073938227b8635": [
       "6415701c2298779f38133a152b28f7f48679ffd1658c64265a8c09430bb7db5e",
       "190ba0cd3b11f983a6e5dc25ef333911a54f8f9e9d700ddc36459259ae7f96d8"
+    ],
+    "6440c1f768fc8f63": [
+      "d6d40348d0936ff04f52b75fb4ef735bf9f072263606dd3b9946bda252d56bff",
+      "0049c628627bad791e3b9b81495be4ff86e3ed9e70b4c6f209540c8a259be055",
+      "2e9e86f9812ad7984cc2f0c190a4a5eb28178bd0a2a812f36a91d3268cbb3672",
+      "97b5931d23db15de3a8392301e1e023bd14725082675a50d024d2a1daa01b054",
+      "e6e07c052c543e4e7a6c5d8c0899432d4cf71abc501c0f4a8222122f1fccdfb0",
+      "a424a39b65f78cbfef54a425e52ac0f5eab0645ba56eb83d68bf5ab556abb0fb",
+      "76d546721e4d7e11aacb339a17ba6397dcf97e6d668eed0138c4d9757923387f",
+      "bf91166445be9dda8a2db4f564d2e0e11ad3b616b591a1ab71df85580fd066cc",
+      "b66c49b90e02a1940bb06c17c3f0a18dd96fb51b337cff7f59aafd7259fe605b",
+      "122956cc29fe258217f89c0e1c1425d6ac00abf7335144193b04bf3f05438761",
+      "f686434bdd7783adec8bd6506b1526044fd21b62db159d49aa5307cd3945d2c1",
+      "e939024b0e85cc1beef04f6c84076649e220a387d247bdf69684b662c41d01f7",
+      "7af239716c262e2848bbbcc07932bed0f93611ed4f0007d48a87a1830fd6319b",
+      "4c82e16aa31f36a46ec4cece8747ecf9599ae24dac151839fb150a7e5181ab0b",
+      "3c524d7845e4b84df41df7273ddab10373f27b9cde71f9550e55599506064de3",
+      "bfec10c4a30ec5ddc4eef1a0a8817a8a9595da088a52a6a9d811da4a9bab96c7",
+      "37f65b36efe9b12c5d4231d71b1a596b1f7da98364f8e7e3eb637ca28aa9e13c",
+      "10e3cff8414aaecfc054aba3f7b8dbe643f6aede2478929ce4bf6f832048e826",
+      "542ee7d9460a7435a543bd38ff9d40c052de8779123bc47a03bb38d9adb95b14",
+      "fbdcc37119a57b5681846d1260408cf2d65cd28a6d35a145a41f07108e937eb3",
+      "35bc629cd67549259046d12d266d23b77ded5d6248619a61194525dce75cb9be"
     ],
     "645dfe782a530d63": [
       "1e87c8222f1b116cbec152f2ecd4b120677707d69abbbae2ea0d27c7bba1bb36",
@@ -11811,6 +11828,12 @@
       "c5802f34d0678b39f31275679809bf814eedc18bf9c9f12822e3282d04939a84",
       "c83e1f625888a81ca569e662f4baaf9e40841d659452767bae575954a0dbbdd4"
     ],
+    "ccc98e783d92e166": [
+      "84ce324447f00ddce5c08f18926d1ad7ab8b81eed50614aa0af261103dcc9150",
+      "56f5b34f56c0e0c4fb9d93655851645c644f4ddf1f160388042bec99106a4e4e",
+      "ef7d45b69ee264e4efa520602d30e88399231ea9d45e61dea4d6a075eed82eb5",
+      "f121f774b8bd5fb61e62fbff10802c608f028c6f9a3c30c3cc2fa630f6ad22fd"
+    ],
     "ccdc27b762996a2a": [
       "ccdc27b762996a2a89c465bf904b0839e1439276b1178464058978e31d8560be"
     ],
@@ -12613,29 +12636,6 @@
     "dd9f07cbf545feb6": [
       "0f2437a584cb338c7dab0bc125a25c047c77f8c7a697961ec5d6bbd94ae560ff",
       "d3b40e8ec8fb5f906d2414f6f3944598c7e816602a1566f947603775536a797f"
-    ],
-    "de94756ff37901b2": [
-      "d6d40348d0936ff04f52b75fb4ef735bf9f072263606dd3b9946bda252d56bff",
-      "6c3202aec83784caec4af06c2ae7c3d903a5b2ee9d895302149d7267eec65592",
-      "2e9e86f9812ad7984cc2f0c190a4a5eb28178bd0a2a812f36a91d3268cbb3672",
-      "6be89c238c25f26591248e5e3c52460e7b7d794a3dde12f5184ba911dee5e20c",
-      "97b5931d23db15de3a8392301e1e023bd14725082675a50d024d2a1daa01b054",
-      "e6e07c052c543e4e7a6c5d8c0899432d4cf71abc501c0f4a8222122f1fccdfb0",
-      "76d546721e4d7e11aacb339a17ba6397dcf97e6d668eed0138c4d9757923387f",
-      "bf91166445be9dda8a2db4f564d2e0e11ad3b616b591a1ab71df85580fd066cc",
-      "b66c49b90e02a1940bb06c17c3f0a18dd96fb51b337cff7f59aafd7259fe605b",
-      "122956cc29fe258217f89c0e1c1425d6ac00abf7335144193b04bf3f05438761",
-      "f686434bdd7783adec8bd6506b1526044fd21b62db159d49aa5307cd3945d2c1",
-      "e939024b0e85cc1beef04f6c84076649e220a387d247bdf69684b662c41d01f7",
-      "a1c1dadf0493e7164201f004054a1749d123e6e5c5ba7cc978848da5f650b7ce",
-      "4c82e16aa31f36a46ec4cece8747ecf9599ae24dac151839fb150a7e5181ab0b",
-      "3c524d7845e4b84df41df7273ddab10373f27b9cde71f9550e55599506064de3",
-      "bfec10c4a30ec5ddc4eef1a0a8817a8a9595da088a52a6a9d811da4a9bab96c7",
-      "37f65b36efe9b12c5d4231d71b1a596b1f7da98364f8e7e3eb637ca28aa9e13c",
-      "10e3cff8414aaecfc054aba3f7b8dbe643f6aede2478929ce4bf6f832048e826",
-      "77113216f269aad0ac68553148c113cbaae2850cae05a8e26968f9bfe453eca5",
-      "542ee7d9460a7435a543bd38ff9d40c052de8779123bc47a03bb38d9adb95b14",
-      "35bc629cd67549259046d12d266d23b77ded5d6248619a61194525dce75cb9be"
     ],
     "deb9f07db4b891c3": [
       "4501125b4aebd4498dd4664539d46504f8b646624c86241dfa6ebd0b68320ebc",
@@ -15535,8 +15535,8 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "30edb5f140828fbd",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "de94756ff37901b2",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "6440c1f768fc8f63",
         "test/unit/peers/hub_db/catchup_integrity/price_stored_producer_rounds.test.js": "8a7de9e1a470d88b",
         "test/unit/peers/hub_db/catchup_integrity/retryable_refusals.test.js": "2fac68bb2e67882c",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",
@@ -16798,8 +16798,8 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "30edb5f140828fbd",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "de94756ff37901b2",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "6440c1f768fc8f63",
         "test/unit/peers/hub_db/catchup_integrity/price_stored_producer_rounds.test.js": "8a7de9e1a470d88b",
         "test/unit/peers/hub_db/catchup_integrity/retryable_refusals.test.js": "2fac68bb2e67882c",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",
@@ -18099,8 +18099,8 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "30edb5f140828fbd",
-        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "de94756ff37901b2",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
+        "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": "6440c1f768fc8f63",
         "test/unit/peers/hub_db/catchup_integrity/price_stored_producer_rounds.test.js": "8a7de9e1a470d88b",
         "test/unit/peers/hub_db/catchup_integrity/retryable_refusals.test.js": "2fac68bb2e67882c",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",

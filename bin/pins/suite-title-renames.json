@@ -88,6 +88,18 @@
       "regtest chain-tip identity purge uses scoped SQL for cross-chain rows and an unfiltered snapshot delete": "regtest chain-tip identity purge uses scoped SQL for cross-chain and checkpoint rows and an unfiltered capability delete",
       "regtest chain-tip identity purge purges all three tables before replacing a changed BTC regtest tip": "regtest chain-tip identity purge purges all stale chain tables before replacing a changed BTC regtest tip"
     },
+    "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": {
+      "price catch-up retry walks for queued split producer rounds joins a queued split round through the retry timer with no manual walk": "price catch-up retry walks for queued split producer rounds joins a split round in the initial scheduled walk without waiting for the retry timer",
+      "price catch-up retry walks for queued split producer rounds ends caught up once a queued split round is refused on its retry walk": "price catch-up retry walks for queued split producer rounds ends caught up after refusing a complete split round on its initial walk",
+      "price catch-up retry walks for queued split producer rounds holds the table behind for one retry walk only when the byte cap keeps turning a round away": "price catch-up retry walks for queued split producer rounds verifies a complete split round once despite the walk byte cap",
+      "price catch-up hold bound for a peer serving a fresh split round every walk stops holding the table behind after a bounded run of walks that each queue a fresh split round": "price catch-up hold bound for a peer serving a fresh split round every walk does not hold the table behind for complete walk-wide rounds"
+    },
+    "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_round.test.js": {
+      "price catch-up bounds for a fragmented producer round remembers a pooled refusal when a later page fetch fails": "price catch-up bounds for a fragmented producer round does not memoize an unverified round when a later page fetch fails",
+      "price catch-up pool capacity for split producer rounds reserves a bounded retry so a split round can join on the next walk": "price catch-up pool capacity for split producer rounds verifies a complete split round without consuming the fragment retry pool",
+      "price catch-up capacity tracking bounds for split producer rounds does not memoize a joined row set that the walk byte cap prevented checking": "price catch-up capacity tracking bounds for split producer rounds verifies a complete joined row set once before applying the walk byte cap",
+      "price catch-up reserve retries for split producer rounds keeps a split round queued when its reserved joined check gets a retryable verdict": "price catch-up reserve retries for split producer rounds retries a complete split round after its terminal joined check gets a retryable verdict"
+    },
     "test/unit/shared/admission/admission_height_runtime.test.js": {
       "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess refuses a tip that has not advanced past the chain's own stall window": "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess dates an equal tip against each chain's own stall window",
       "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess a frozen chain stays refused, and an advance clears it": "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess re-baselines a lower tip, then refuses it if the new history freezes"

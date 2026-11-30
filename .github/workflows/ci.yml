@@ -352,9 +352,11 @@ jobs:
       # .sql migration runner retired the fixed DDL modules and their tests, the
       # anchor cadence pin rewrote its titles, and the signer example and the
       # configuration reference moved to their documentation homes, and again
-      # after the rollcall no-signer test title was reworded. Every drop
-      # against the earlier baseline came from those deliberate rewrites, which
-      # the rename map cannot carry because whole files and titles went away.
+      # after the rollcall no-signer test title was reworded, and after the six
+      # unwired publisher fold helpers and their isolated tests were removed.
+      # Every drop against the earlier baseline came from those deliberate
+      # rewrites, which the rename map cannot carry because whole files and
+      # titles went away.
       # The SDK and sync baselines are re-taken at their v0.26.0 develop
       # back-merges: the SDK folded its scripts into bin and renamed the
       # template-sync suite, and sync retired the utf8mb4 twin title when the
@@ -366,7 +368,7 @@ jobs:
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
-          ref: 1e18572a95a27a8d14f9bd1b1cb2b92796a4b14f
+          ref: 1351328d004f003a19f03b633673e54f5bcf7654
           path: suite-title-pins/hub/xchain-hub
 
       - name: Check out the re-taken SDK suite-title pin
