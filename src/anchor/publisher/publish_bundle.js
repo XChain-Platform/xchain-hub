@@ -339,6 +339,15 @@ module.exports = {
 
     // Publish one independently elected bundle. Failures leave its sections pending.
     async publishBundle(signer, network, group, btcBlock, failoverOnly, anchored, skipped, fold){
+        const snapshotBlock = group.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
+        if(fold && fold.active && !ar.isAnchorRewardActive(snapshotBlock, network)){
+            this.unattestedDeferrals++;
+            this.lastUnattestedDeferralAt = Date.now();
+            logger.warn('StateAnchorPublisher: folded bundle for ' + network + ' @ ' + snapshotBlock +
+                        ' deferred below the anchor-reward flag-day; a v3 bundle with ' +
+                        'ATTEST_SIG_COUNT 0 is rejected by the indexer');
+            return null;
+        }
         return publishBundle(this, signer, network, group, btcBlock, failoverOnly, anchored, skipped, fold);
     }
 };

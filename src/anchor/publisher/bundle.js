@@ -225,10 +225,8 @@ module.exports = {
         // Sizing uses the max-height oracle_publish set as the attestation tail: exact
         // for an unsplit bundle, whose block IS this one, and a close estimate for a
         // split group at an older block, where the set of that height sizes the round.
-        // Size the tail the bundle will ACTUALLY carry. Below the anchor-reward
-        // flag-day publishBundle attaches none at all, so charging a tail there would
-        // refuse sections that anchor fine today; at/above it an unmet attestation
-        // quorum DEFERS rather than degrading to a count-0 wire, so the tail is real.
+        // Below the flag-day, v0 carries no tail. A v3 fold defers because its parser
+        // rejects count 0; at/above it, a missing quorum also defers.
         const foldBlock = await resolveFoldBlock(this);
         if(foldBlock === null){
             this._bundlesDeferredFoldUnresolved++;
