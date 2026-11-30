@@ -7,7 +7,7 @@ const { createIndexerReadMemo } = require('../../oracle/price_aggregator/capabil
 const { createCatchupState } = require('./catchup_state.js');
 const { createPeerFeedBackoff } = require('./peer_feed_backoff.js');
 const { createRefusalMemo, DEFAULT_REFUSAL_MEMO_PATH } = require('./refusal_memo.js');
-const { advanceCursor, groupKey, indexGroups, holdTrailingGroup } = require('./price_round_groups.js');
+const { advanceCursor, groupKey } = require('./price_round_groups.js');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version.js');
 const { withoutWireId, verifiedRowOr, notMirrored, rowAlreadyHeld, storeVerifiedRow,
     storeVerifiedRound, localRoundRows } = require('./catchup_rows.js');
@@ -274,7 +274,8 @@ class HubDbPeerCatchup {
     }
 
     async catchUpTable(peer, table, verifier, peerIdentity, reads) {
-        const walk = { peer, table, verifier, peerIdentity, reads, cursor: 0, leftBehind: false, carry: [],
+        const walk = { peer, table, verifier, peerIdentity, reads, cursor: 0, leftBehind: false,
+            roundGroups: new Map(),
             refused: 0, knownRefused: 0, refusalLines: 0,
             limit: this.pageLimits.get(peer + '\u0000' + table) || this.pageSize };
         try {
@@ -289,9 +290,7 @@ class HubDbPeerCatchup {
                 }
                 walk.cursor = advanceCursor(walk.cursor, page.rows);
                 const full = page.rows.length >= walk.limit;
-                const batch = holdTrailingGroup(walk.carry.concat(page.rows), full);
-                walk.carry = batch.held;
-                await this.processBatch(walk, batch.ready);
+                await this.processBatch(walk, page.rows);
                 if (!full) return this.endWalk(walk);
             }
         } catch (error) {
@@ -317,6 +316,7 @@ class HubDbPeerCatchup {
         }
     }
     async endWalk(walk) {
+        for (const [key, group] of walk.roundGroups) await processRoundGroup(this, walk, key, group);
         await settlePooledRounds(this, walk);
         if (walk.refused > 0) this.logger.warn('Hub DB peer catch-up: ' + walk.refused + ' ' + walk.table +
             ' row(s) from ' + walk.peer + ' refused (' + walk.knownRefused + ' already known)' +
@@ -327,14 +327,18 @@ class HubDbPeerCatchup {
     }
     async processBatch(walk, rows) {
         for (const row of rows) {
-            if (groupKey(row) !== null) continue;
+            const key = groupKey(row);
+            if (key !== null) {
+                if (!walk.roundGroups.has(key)) walk.roundGroups.set(key, []);
+                walk.roundGroups.get(key).push(row);
+                continue;
+            }
             const localRow = withoutWireId(row);
             if (await this.hasRow(walk.table, localRow)) continue;
             const verdict = await this.verifyWalkRow(walk, row);
             if (verifierAccepted(verdict)) await this.storeRow(walk.table, verifiedRowOr(verdict, localRow));
             else if (!notMirrored(verdict)) countRefusal(walk, verdict);
         }
-        for (const [key, group] of indexGroups(rows)) await processRoundGroup(this, walk, key, group);
     }
 
     // A retryable or failed-read refusal is not remembered because a later walk may accept it. With

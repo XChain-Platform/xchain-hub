@@ -71,6 +71,14 @@ async function completedCatchup(overrides) {
     await catchup.start(); catchup.stop();
     return catchup;
 }
+function producerRow(id, coinPair) {
+    return {
+        id, round_number: 7, coin_pair: coinPair, price: '10', status: 'finalized',
+        reference_chain: 'BTC', source_chain: 'DOGE', source_action_index: null, push_generation: 0,
+        reference_block: 100, block_timestamp: 200, validator_count: 1,
+        consensus_proof: '[{"sig":"round-7"}]'
+    };
+}
 afterEach(function () { sinon.restore(); });
 describe('hub DB peer catch-up paging', function () {
     it('pages to the end, assigns local ids, and flips the table caught up', async function () {
@@ -102,6 +110,71 @@ describe('hub DB peer catch-up paging', function () {
         expect(db.findPriceSnapshotsForRound.calledOnceWithExactly(3)).to.equal(true);
         expect(db.setFinalizedPriceSnapshotRound.called).to.equal(false);
         expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
+    });
+    it('verifies a producer round split across pages once after the walk', async function () {
+        const verifier = sinon.stub().callsFake(async (row, context) => ({
+            ok: context.priceRoundRows.length === 2, reason: 'incomplete round'
+        }));
+        const storeRound = sinon.stub().resolves();
+        const fetchPage = sinon.stub();
+        fetchPage.onFirstCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [producerRow(1, 'BTC/USD'), { id: 2, round_number: 8 }] });
+        fetchPage.onSecondCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [producerRow(3, 'LTC/USD')] });
+        const catchup = await completedCatchup({
+            fetchPage, getVerifier: () => verifier,
+            hasRow: async (table, row) => !row.status,
+            localRoundRows: sinon.stub().resolves([]), storeRound
+        });
+        expect(verifier.getCalls().map(call => call.args[1].priceRoundRows.length)).to.deep.equal([2]);
+        expect(storeRound.calledOnce).to.equal(true);
+        expect(storeRound.firstCall.args[1].map(row => row.coin_pair)).to.deep.equal(['BTC/USD', 'LTC/USD']);
+        expect(catchup.refusals.size()).to.equal(0);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
+    });
+});
+describe('hub DB peer catch-up refused round merging', function () {
+    it('memoizes only after the merged round still fails', async function () {
+        const verifier = sinon.stub().callsFake(async (row, context) => ({
+            ok: false, reason: context.priceRoundRows.length === 2 ? 'proof mismatch' : 'incomplete round'
+        }));
+        const first = producerRow(1, 'BTC/USD');
+        const second = producerRow(3, 'LTC/USD');
+        const fetchPage = sinon.stub();
+        fetchPage.onFirstCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [first, { id: 2, round_number: 8 }] });
+        fetchPage.onSecondCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [second] });
+        const catchup = await completedCatchup({
+            fetchPage, getVerifier: () => verifier,
+            hasRow: async (table, row) => !row.status,
+            localRoundRows: sinon.stub().resolves([]), storeRound: sinon.stub().resolves()
+        });
+        expect(verifier.getCalls().map(call => call.args[1].priceRoundRows.length)).to.deep.equal([2]);
+        expect(catchup.refusals.size()).to.equal(1);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
+    });
+    it('keeps distinct signed groups with the same round number separate', async function () {
+        const verifier = sinon.stub().resolves({ ok: true });
+        const first = producerRow(1, 'BTC/USD');
+        const second = Object.assign(producerRow(3, 'LTC/USD'), { consensus_proof: '[{"sig":"other"}]' });
+        const fetchPage = sinon.stub();
+        fetchPage.onFirstCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [first, { id: 2, round_number: 8 }] });
+        fetchPage.onSecondCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION,
+            rows: [second] });
+        const storeRound = sinon.stub().resolves();
+        const catchup = await completedCatchup({
+            fetchPage, getVerifier: () => verifier,
+            hasRow: async (table, row) => !row.status,
+            localRoundRows: sinon.stub().resolves([]), storeRound
+        });
+        expect(verifier.getCalls().map(call => call.args[1].priceRoundRows.length)).to.deep.equal([1, 1]);
+        expect(verifier.getCalls().map(call => call.args[1].priceRoundRows[0].consensus_proof))
+            .to.deep.equal(['[{"sig":"round-7"}]', '[{"sig":"other"}]']);
+        expect(storeRound.getCalls().map(call => call.args[1].map(row => row.coin_pair)))
+            .to.deep.equal([['BTC/USD'], ['LTC/USD']]);
+        expect(catchup.refusals.size()).to.equal(0);
     });
 });
 describe('hub DB peer catch-up verification', function () {
