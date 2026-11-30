@@ -34,6 +34,10 @@ function isProducerRoundRow(row) {
     return Boolean(row) && row.status === 'finalized' && hasProducerShape(row);
 }
 
+function roundNumberKey(row) {
+    return isProducerRoundRow(row) ? Number(row.round_number) : null;
+}
+
 // A dispute is local state and does not erase the signed provenance of a producer row.
 // Skipped placeholders remain outside this predicate so a later signed round can upgrade them.
 function hasProducerProvenance(row) {
@@ -41,8 +45,8 @@ function hasProducerProvenance(row) {
 }
 
 function groupKey(row) {
-    if (!isProducerRoundRow(row)) return null;
-    return JSON.stringify([Number(row.round_number), row.consensus_proof]);
+    const round = roundNumberKey(row);
+    return round === null ? null : JSON.stringify([round, row.consensus_proof]);
 }
 
 // True when every member is a producer row of one signed round: the same signed fields, the same
@@ -150,5 +154,5 @@ function storePriceRound(db, rows) {
 module.exports = {
     ROUND_AGREEMENT_KEYS, sameValue, groupAgrees,
     advanceCursor, storePriceSnapshot, storePriceRound, priceSnapshotAlreadyHeld,
-    isProducerRoundRow, hasProducerProvenance, groupKey, indexGroups, holdTrailingGroup
+    isProducerRoundRow, hasProducerProvenance, roundNumberKey, groupKey, indexGroups, holdTrailingGroup
 };

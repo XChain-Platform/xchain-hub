@@ -15,6 +15,15 @@ function rowsFrom(firstId, count) {
     return Array.from({ length: count }, (_, i) => ({ id: firstId + i }));
 }
 
+function producerRow(id, coinPair) {
+    return {
+        id, round_number: 7, coin_pair: coinPair, price: '10', status: 'finalized',
+        reference_chain: 'BTC', source_chain: 'DOGE', source_action_index: null, push_generation: 0,
+        reference_block: 100, block_timestamp: 200, validator_count: 1,
+        consensus_proof: '[{"sig":"round-7"}]'
+    };
+}
+
 function tooLarge(contentLength) {
     const error = new Error('too large');
     error.code = HubDbPeerCatchup.RESPONSE_TOO_LARGE;
@@ -41,6 +50,29 @@ describe('catch-up page size against the snapshot route cap', function () {
         expect(fetchPage.callCount).to.equal(2);
         expect(fetchPage.firstCall.args[3]).to.equal(SERVER_PAGE_CAP);
         expect(fetchPage.secondCall.args[2]).to.equal(SERVER_PAGE_CAP);
+    });
+
+    it('verifies a round split at the route cap once after the final page', async function () {
+        const firstPage = rowsFrom(1, SERVER_PAGE_CAP);
+        firstPage[0] = producerRow(1, 'BTC/USD');
+        const pages = [firstPage, [producerRow(SERVER_PAGE_CAP + 1, 'LTC/USD')]];
+        const fetchPage = sinon.stub().callsFake(async (peer, table) => (
+            { table, schema_version: HUB_SCHEMA_VERSION, rows: pages.shift() || [] }));
+        const verifier = sinon.stub().callsFake(async (row, context) => ({
+            ok: context.priceRoundRows.length === 2, reason: 'incomplete round'
+        }));
+        const storeRound = sinon.stub().resolves();
+        const catchup = makeCatchup({
+            fetchPage, pageSize: SERVER_PAGE_CAP,
+            getVerifier: () => verifier, hasRow: async (table, row) => !row.status,
+            localRoundRows: sinon.stub().resolves([]), storeRound
+        });
+        await catchup.run();
+        expect(fetchPage.callCount).to.equal(2);
+        expect(verifier.getCalls().map(call => call.args[1].priceRoundRows.length)).to.deep.equal([2]);
+        expect(storeRound.calledOnce).to.equal(true);
+        expect(catchup.refusals.size()).to.equal(0);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 
     it('shrinks an oversized page and retries the same cursor without backing off', async function () {
