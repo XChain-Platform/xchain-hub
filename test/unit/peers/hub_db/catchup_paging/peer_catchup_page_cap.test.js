@@ -74,6 +74,10 @@ describe('catch-up page size against the snapshot route cap', function () {
         expect(catchup.refusals.size()).to.equal(0);
         expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
+});
+
+describe('catch-up page resizing', function () {
+    afterEach(function () { sinon.restore(); });
 
     it('shrinks an oversized page and retries the same cursor without backing off', async function () {
         const rows = rowsFrom(1, 6000);
