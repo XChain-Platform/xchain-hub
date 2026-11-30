@@ -1623,17 +1623,6 @@
       "54e95b11442622dde80f8a35734a069f5cb926aea3b3469046dc048a294969f1",
       "894a7c73e4f5c0606b65b801437924b5b4b0e80cfdbbcf091570987e7aecf8dc"
     ],
-    "20e0731f8156479b": [
-      "cd41d84bfcc3c1e655e08a52447712590b8d1d1bbc74ceb7ed7253dfe9472cdc",
-      "90bd578852d3eb86b28160ef76ddb546583ad3619c73e76d7c432ef265616feb",
-      "77829ed5fa57104ed7d5da745e18951e14ca6543f7231b6025069dbf5215c86d",
-      "c068b8adee0f563e75be57ca178deaa98d80d95235ac7fe8e171ac00e15d8d4d",
-      "2b0ea212b49747a7eab0d87d250161575eb5ec26c59d327134ccb052a258b8f0",
-      "8f580909b335681bc8eb135aed19b066104df0de2eac4b581ecfdb7fa56a200b",
-      "2cb68bdc8722af0df55028170f7c6c5a0e9276e9bdbfe55771a8c22620a6aebf",
-      "957eb0cac18c695e8bd2f32f65db9305c917540dd34fc234ffa54d626c4a40f5",
-      "1bd3ff594f8f962448e38f1b233d09616cf1d38482426127e2d65047a3a89377"
-    ],
     "21421321dd0d2706": [
       "f6534294c5b4ebdcf8cc1b85a5574c2cdbfa4fdf4f4ac81f960e6e13253ed358",
       "ce408bf2620335bd4d447ce4c4fe5b258cf9a45b358bac747d1dc7920215db0c",
@@ -6793,14 +6782,6 @@
       "36875fa33c11e51e2de1ce0e7d1dce4aeb0f11c00dbc0c5d74ae54652b1fe3f0",
       "c02fc1a614548580145a9612c1c02fd6fc8eabf5baa7e8eb9e01c4753fb7c341"
     ],
-    "704bbe119d68f856": [
-      "474708092f677e06bd03cf5c577c17d20c416f3453708f0f438422c7eb61c1df",
-      "86002e97e1ded7eb41ef20c3242b4f8bc5d82a5d8ec54c458499cff8f2fda39a",
-      "fb939517fb87aa1c906273d7811ba696e6a1efa50432b7d2ff7d326a112e00b0",
-      "8ea236aa8d3f2c74bba836f4c8a64e0f9479a1c64c42b7001c71bd76b4d87171",
-      "7a20a22b320f62d04f8c3e3bb6c6d066e6dffebee682b321e5025d03759246e9",
-      "8fe048cde486c9a535754807746b78f5abb30789ec9df1bdbb4e9375d3baa787"
-    ],
     "707d182946d236ce": [
       "ecadd0a42a86e9c120532d503fe4b6ffcf04b2bad67da774065492a2f909e1ff",
       "b247cc93bae451502dabf6216ae98f0a7699e356d12e0c92360ee901c8836147",
@@ -8931,16 +8912,6 @@
       "ec664eeff1e6126aaaed57d15460ef45d32903ae8b7220848679971153ea14be",
       "4554345a7de59035eb33ebde391b8482cbd0ecdc83fbb4b6efbd61b56d418d01"
     ],
-    "9a021524d5b6b8b1": [
-      "88bb5697cc11719c100621037206df3fed2dec93ae1b199231c71e617a38c296",
-      "badcae68940fbc56c4d4f6b717fb023845f36b67bff9be06190be2ebe220ac45",
-      "f9b101125376c5e805fe6049da1cb7e8b32e22a02a7c522521357ca830dccaab",
-      "640b484336e9af054fc1786605eba440b14660bd979cf94228001a96156f0257",
-      "676c95ba7a679755d71e994356d75741189681d0a25c612eba7153c09a39bbba",
-      "4f229554f18a66dc6f45288891e54214ddecd1d7287c45ed07b76dad3cb5b4c8",
-      "435f5724af0c20d2440290bbe184ea283bda0af2af441f568b7b83e4e015a3b0",
-      "a0a2e6163e2da20cbb77f27335ff3b5ba321e985778c2af96eab206a54749775"
-    ],
     "9a2e986014ec6cca": [
       "2ad552313d23fefeb753f4fcfe79116f1b983dc31249ce99487c9ff076af5888",
       "9d08e547b604bba982d56948cc31dc77152be3f310908d2531f494a2b4349e88",
@@ -10586,6 +10557,18 @@
       "a0b76b04cbea305bf088a86644e3803688de0312e7e5f321671de406671ad5d6",
       "49513e7f5fb46a25fb733c0146aabdd622e4c0312e7ebdde8721042b83bb1e91",
       "111777e49e27c61dc16ddab463984e60a251896e818b978d222054a8161e7c51"
+    ],
+    "b588e6393277bcb1": [
+      "cd41d84bfcc3c1e655e08a52447712590b8d1d1bbc74ceb7ed7253dfe9472cdc",
+      "90bd578852d3eb86b28160ef76ddb546583ad3619c73e76d7c432ef265616feb",
+      "77829ed5fa57104ed7d5da745e18951e14ca6543f7231b6025069dbf5215c86d",
+      "c068b8adee0f563e75be57ca178deaa98d80d95235ac7fe8e171ac00e15d8d4d",
+      "339683812fe567c8b8c73a391338823abbdd325374c6a13d0c73073ebd852036",
+      "2b0ea212b49747a7eab0d87d250161575eb5ec26c59d327134ccb052a258b8f0",
+      "8f580909b335681bc8eb135aed19b066104df0de2eac4b581ecfdb7fa56a200b",
+      "2cb68bdc8722af0df55028170f7c6c5a0e9276e9bdbfe55771a8c22620a6aebf",
+      "957eb0cac18c695e8bd2f32f65db9305c917540dd34fc234ffa54d626c4a40f5",
+      "1bd3ff594f8f962448e38f1b233d09616cf1d38482426127e2d65047a3a89377"
     ],
     "b59c9bc1acf869d3": [
       "b33f322680dbce36c5c0b2b95ecc2a3c163b32286cacd945471979dd5cb8153b",
@@ -14527,8 +14510,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1205,
-      "titleCount": 10639,
+      "fileCount": 1203,
+      "titleCount": 10626,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14686,7 +14669,6 @@
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -14694,7 +14676,6 @@
         "test/unit/anchor/publisher/fold/fold_archive_own_seq_guard.test.js": "50c1bfb22aea9894",
         "test/unit/anchor/publisher/fold/fold_archive_sizing.test.js": "ce72df98ff87103a",
         "test/unit/anchor/publisher/fold/fold_signing_canonical_vector.test.js": "ee78e8c1457675f1",
-        "test/unit/anchor/publisher/fold/v3_payload.test.js": "704bbe119d68f856",
         "test/unit/anchor/publisher/fold/wrapper_canonical.test.js": "c861e1871044a08d",
         "test/unit/anchor/publisher/ladder/ladder_age_bundle_eligibility.test.js": "20d462955367bb16",
         "test/unit/anchor/publisher/list_snapshot/list_snapshot_constants.test.js": "cc90b09452f902a5",
@@ -15395,7 +15376,7 @@
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_publisher.test.js": "6fe39bda1b656f6b",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_reland_mixed_round.test.js": "261ce4c6a6c48f1c",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction.test.js": "10d8b9fc78f879d9",
-        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "20e0731f8156479b",
+        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "b588e6393277bcb1",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window.test.js": "f3531e1bdbbe78dd",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window_clock.test.js": "5d8594d559f52a7d",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_snapshots.test.js": "0bbc89cade17bb8f",
@@ -15791,8 +15772,8 @@
       }
     },
     "test": {
-      "fileCount": 1205,
-      "titleCount": 10639,
+      "fileCount": 1203,
+      "titleCount": 10626,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15950,7 +15931,6 @@
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -15958,7 +15938,6 @@
         "test/unit/anchor/publisher/fold/fold_archive_own_seq_guard.test.js": "50c1bfb22aea9894",
         "test/unit/anchor/publisher/fold/fold_archive_sizing.test.js": "ce72df98ff87103a",
         "test/unit/anchor/publisher/fold/fold_signing_canonical_vector.test.js": "ee78e8c1457675f1",
-        "test/unit/anchor/publisher/fold/v3_payload.test.js": "704bbe119d68f856",
         "test/unit/anchor/publisher/fold/wrapper_canonical.test.js": "c861e1871044a08d",
         "test/unit/anchor/publisher/ladder/ladder_age_bundle_eligibility.test.js": "20d462955367bb16",
         "test/unit/anchor/publisher/list_snapshot/list_snapshot_constants.test.js": "cc90b09452f902a5",
@@ -16659,7 +16638,7 @@
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_publisher.test.js": "6fe39bda1b656f6b",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_reland_mixed_round.test.js": "261ce4c6a6c48f1c",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction.test.js": "10d8b9fc78f879d9",
-        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "20e0731f8156479b",
+        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "b588e6393277bcb1",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window.test.js": "f3531e1bdbbe78dd",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window_clock.test.js": "5d8594d559f52a7d",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_snapshots.test.js": "0bbc89cade17bb8f",
@@ -17002,8 +16981,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1296,
-      "titleCount": 11555,
+      "fileCount": 1294,
+      "titleCount": 11542,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17252,7 +17231,6 @@
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_skip_counter.test.js": "e0ba1554e1d9a809",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_flush_stale_latch.test.js": "2242633bf297c2a0",
         "test/unit/anchor/publisher/flush/state_anchor_publisher_startup_flush.test.js": "b8deae2957e9482c",
-        "test/unit/anchor/publisher/fold/archive_placement.test.js": "9a021524d5b6b8b1",
         "test/unit/anchor/publisher/fold/federated_reward_v3.test.js": "a584eb2ab5494f0e",
         "test/unit/anchor/publisher/fold/finalized_after_oversize_drop.test.js": "5b7a98d0fad871b7",
         "test/unit/anchor/publisher/fold/fold_archive_existence.test.js": "b920a9605a198120",
@@ -17260,7 +17238,6 @@
         "test/unit/anchor/publisher/fold/fold_archive_own_seq_guard.test.js": "50c1bfb22aea9894",
         "test/unit/anchor/publisher/fold/fold_archive_sizing.test.js": "ce72df98ff87103a",
         "test/unit/anchor/publisher/fold/fold_signing_canonical_vector.test.js": "ee78e8c1457675f1",
-        "test/unit/anchor/publisher/fold/v3_payload.test.js": "704bbe119d68f856",
         "test/unit/anchor/publisher/fold/wrapper_canonical.test.js": "c861e1871044a08d",
         "test/unit/anchor/publisher/ladder/ladder_age_bundle_eligibility.test.js": "20d462955367bb16",
         "test/unit/anchor/publisher/list_snapshot/list_snapshot_constants.test.js": "cc90b09452f902a5",
@@ -17961,7 +17938,7 @@
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_publisher.test.js": "6fe39bda1b656f6b",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_reland_mixed_round.test.js": "261ce4c6a6c48f1c",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction.test.js": "10d8b9fc78f879d9",
-        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "20e0731f8156479b",
+        "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_reland.test.js": "b588e6393277bcb1",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window.test.js": "f3531e1bdbbe78dd",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_retraction_window_clock.test.js": "5d8594d559f52a7d",
         "test/unit/oracle/price/aggregator/batch/price_aggregator_batch_snapshots.test.js": "0bbc89cade17bb8f",
