@@ -12,7 +12,10 @@
 
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const { registerCatchupVerifier } = require('../../peers/hub_db/catchup_verifiers.js');
-const { catchupHub } = require('../../peers/hub_db/catchup_context.js');
+const {
+    catchupHub,
+    rememberAuthoritativeCapabilitySnapshot
+} = require('../../peers/hub_db/catchup_context.js');
 const { DERIVED_CAPABILITIES } = require('./derived_capabilities.js');
 
 const MAX_CONSECUTIVE_READ_FAILURES = 3;
@@ -75,6 +78,7 @@ function createIndexerReadMemo(db, intervalMs) {
         try { snapshot = await catchupHub({ db }).capabilitySnapshot[method](capability, block); }
         catch (e) { snapshot = null; }
         if (!snapshot || !Array.isArray(snapshot.validators)) snapshot = null;
+        else rememberAuthoritativeCapabilitySnapshot({ db }, method, capability, block, snapshot);
         consecutiveFailures = snapshot ? 0 : consecutiveFailures + 1;
         return snapshot;
     }
@@ -105,6 +109,7 @@ async function verifyCapabilitySnapshotRow(row, context) {
         : await snapshots[method](identity.capability, identity.block);
     if (!snapshot || !Array.isArray(snapshot.validators)) return refusal('local capability snapshot is unresolved');
     if (snapshot.truncated === true) return refusal('local capability snapshot is truncated');
+    rememberAuthoritativeCapabilitySnapshot(context, method, identity.capability, identity.block, snapshot);
     if (!matchingSnapshotRow(snapshot.validators, identity, weighted)) {
         return refusal('row is absent from the local capability snapshot');
     }
