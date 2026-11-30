@@ -21,6 +21,7 @@
  ********************************************************************/
 
 const { normalizeRetractionBounds, parseIndex } = require('../../lib/retraction_bounds.js');
+const batchLandingReset = require('../../db/prices/batch_landing_reset.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -178,14 +179,22 @@ function retractedBatchWindows(sourceChain, batches) {
 // stored from the batch itself, so a batch whose every round this hub had already
 // finalized left its stamp behind; the window names those rounds directly. Re-emits the
 // reset rows so every mirror following this hub clears them too.
-async function resetRetractedBatchWindows(windows) {
+async function resetRetractedBatchWindows(windows, b) {
     for (let w of windows) {
         let rows = await this.db.findPriceSnapshotRoundsLandedBetween(w.first, w.last, w.clock);
         let rounds = [...new Set((Array.isArray(rows) ? rows : [])
             .map(row => Number(row.round_number))
             .filter(Number.isSafeInteger))];
         if (rounds.length === 0) continue;
-        await this.db.updatePriceSnapshotsClearBatchBlockTimeBetween(w.first, w.last, w.clock);
+        if (b.fenced) {
+            const fencedDb = Object.create(this.db);
+            fencedDb.doQuery = (query, args) =>
+                this.db.doQuery(query + ' AND push_generation <= ?', args.concat(b.gen));
+            await batchLandingReset.updatePriceSnapshotsClearBatchBlockTimeBetween.call(
+                fencedDb, w.first, w.last, w.clock);
+        } else {
+            await this.db.updatePriceSnapshotsClearBatchBlockTimeBetween(w.first, w.last, w.clock);
+        }
         for (let round of rounds) {
             let resetRows = await this.db.findPriceSnapshotsForRound(round);
             for (let row of (Array.isArray(resetRows) ? resetRows : [])) {
@@ -197,9 +206,9 @@ async function resetRetractedBatchWindows(windows) {
 
 // The window reset as an error return: a failure makes the indexer retry, which is safe
 // because the deletes before it are idempotent and the reset only ever writes 0.
-async function resetRetractedBatchWindowsOrError(sourceChain, windows) {
+async function resetRetractedBatchWindowsOrError(sourceChain, windows, b) {
     try {
-        await resetRetractedBatchWindows.call(this, windows);
+        await resetRetractedBatchWindows.call(this, windows, b);
         return null;
     } catch (e) {
         logger.error(nodeUtil.format('PriceAggregator: could not reset retracted batch landing times for ' + sourceChain + ':', e && e.message));
@@ -365,7 +374,7 @@ module.exports = {
         emitRetainedRows.call(this, batchRead.rows, keepRounds);
 
         // After the deletes, so the batch's own rows are gone and only surviving rows are reset.
-        let windowError = await resetRetractedBatchWindowsOrError.call(this, sourceChain, windows);
+        let windowError = await resetRetractedBatchWindowsOrError.call(this, sourceChain, windows, bounds);
         if (windowError) return windowError;
 
         if (seam.canClearMarkers)
