@@ -136,12 +136,16 @@ const foldPublisherMethods = {
         if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
         let wire = this.archiveWire(archive.json, splitter);
         let canonical = foldArchiveCanonical(wrapper, batchSeq, archive.count, wire.crc, wire.chunks.length);
-        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
-        let signatures = [];
-        if(me && signingSet.some(v => String(v.pubkey).toLowerCase() === me))
-            signatures.push({ pubkey: me, sig: this.identity.sign(canonical) });
         return foldArchiveResult(this, cp, batchSeq, archive, wire, splitter, wrapperSectionIndex,
-                                 signatures, canonical, signingSet, rows, rewardRows);
+                                 [], canonical, signingSet, rows, rewardRows);
+    },
+
+    async finalizeFoldArchiveSection(draft){
+        if(!draft || !(await this.claimArchiveWrapperSlot(draft.canonical))) return null;
+        const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
+        if(me && draft.validators.some(v => String(v.pubkey).toLowerCase() === me))
+            draft.signatures.push({ pubkey: me, sig: this.identity.sign(draft.canonical) });
+        return draft;
     },
 
     foldArchiveRequest(round){
@@ -249,8 +253,10 @@ const foldPublisherMethods = {
             timer = setTimeout(() => resolve(null), waitMs);
             if(timer.unref) timer.unref();
         });
-        try { return await Promise.race([this.buildFoldArchiveSection(group, network), timeout]); }
+        let draft;
+        try { draft = await Promise.race([this.buildFoldArchiveSection(group, network), timeout]); }
         finally { if(timer) clearTimeout(timer); }
+        return draft ? this.finalizeFoldArchiveSection(draft) : null;
     },
 
     suppressLegacyArchiveLeg(){

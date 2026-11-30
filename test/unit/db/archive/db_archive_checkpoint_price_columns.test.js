@@ -202,6 +202,7 @@ describe('folded archive pending-price budget', function () {
                 findPriceTombstonesByBatchSeq: empty
             };
             pub.buildFoldArchiveSection = async () => pub.gatherArchiveRows();
+            pub.finalizeFoldArchiveSection = async draft => draft;
 
             let settled = false;
             const folded = pub.collectFoldArchive([], 'regtest').then(result => {
