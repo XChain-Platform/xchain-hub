@@ -7,7 +7,7 @@ const { createIndexerReadMemo } = require('../../oracle/price_aggregator/capabil
 const { createCatchupState } = require('./catchup_state.js');
 const { createPeerFeedBackoff } = require('./peer_feed_backoff.js');
 const { createRefusalMemo, DEFAULT_REFUSAL_MEMO_PATH } = require('./refusal_memo.js');
-const { advanceCursor, roundNumberKey, groupKey } = require('./price_round_groups.js');
+const { advanceCursor, groupKey } = require('./price_round_groups.js');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version.js');
 const { withoutWireId, verifiedRowOr, notMirrored, rowAlreadyHeld, storeVerifiedRow,
     storeVerifiedRound, localRoundRows } = require('./catchup_rows.js');
@@ -316,9 +316,7 @@ class HubDbPeerCatchup {
         }
     }
     async endWalk(walk) {
-        for (const group of walk.roundGroups.values()) {
-            await processRoundGroup(this, walk, groupKey(group[0]), group);
-        }
+        for (const [key, group] of walk.roundGroups) await processRoundGroup(this, walk, key, group);
         await settlePooledRounds(this, walk);
         if (walk.refused > 0) this.logger.warn('Hub DB peer catch-up: ' + walk.refused + ' ' + walk.table +
             ' row(s) from ' + walk.peer + ' refused (' + walk.knownRefused + ' already known)' +
@@ -329,10 +327,10 @@ class HubDbPeerCatchup {
     }
     async processBatch(walk, rows) {
         for (const row of rows) {
-            const round = roundNumberKey(row);
-            if (round !== null) {
-                if (!walk.roundGroups.has(round)) walk.roundGroups.set(round, []);
-                walk.roundGroups.get(round).push(row);
+            const key = groupKey(row);
+            if (key !== null) {
+                if (!walk.roundGroups.has(key)) walk.roundGroups.set(key, []);
+                walk.roundGroups.get(key).push(row);
                 continue;
             }
             const localRow = withoutWireId(row);
