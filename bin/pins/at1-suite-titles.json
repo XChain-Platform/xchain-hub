@@ -6067,6 +6067,22 @@
       "196461bbdc1ad42f6e2199ef60864c0438b911efa6c6573871abe76f68bd8e5d",
       "5105c9117284cc21686f11c142a21a39ac70ba54b0075307aac3f5cdde4fc78e"
     ],
+    "66a6d8913902653c": [
+      "a4b247267143ca73662516740d26813af201b2ee8f594d15bc8f2d8dd695f483",
+      "ed6a84807033684f07d90f19293543a6c4db45e8c098b12f94334bb6d823d766",
+      "f40be5f14c1caab79426dc9ef49ffd96dcab49a4a0cf44522adca415ab992d22",
+      "2801dc5d075ba0f43b0b9c2ccb935e18f8a5c0303085bece9663cb0e6c216642",
+      "5de28ed2ab8c62b3865312403bb20d6f5d702fa428e37443b357ec22010b05d9",
+      "67e965d8aaa9792c89bba0668280fd26ba3a4f73020634b3105a4d8b29249c8c",
+      "3913ccaca6ad8b724a4698cc3263240a64d67531a06ef91b97116157febecfea",
+      "21387cb8d869b7dc5f851e5b63288724fff429858d660519afdbf7bdd92944df",
+      "39f5506a1be4ec2216e3546797230dbe99ad89600e88f404c140e1f83cb1849d",
+      "9687e3d63e07c97fda745f9a487b6f8e2ae7eba5293367e4dd2a24e3a8c7a51c",
+      "5d20bbf55a8b63f5b48844c99d33274c6d0da7a83817b91f7998d5ae4695119c",
+      "0591a527dc9c2cf58b6936fd91eed469c6dc02701ec97146845218a64f44429c",
+      "3a8991e94c49c274efc92c89f321f38ee532ff763d83c93cf19c2d4bca43a367",
+      "97f705f90e8e5893b0dd3d0fd2707e0bae4341a612453e4e49669a57473c0e2e"
+    ],
     "66ac23bccb2ce5f1": [
       "38e6b1d4276d17f04502671fd1560ab88a36e5716f1317e144b7934724b20269",
       "545c4f9fdf1b860d3f290dcaa9c719d5fced61003a22782dab678dc531b31bea",
@@ -12196,21 +12212,6 @@
       "7bd9378b633a17118c5c28d54f41d6163d3f2d14bcbc3730bff4176e75378c2c",
       "3438c7e05cda5f069a3d90177200f4d5570a91a153e9594011bd5952f882b4ee"
     ],
-    "d46882250bb23414": [
-      "a4b247267143ca73662516740d26813af201b2ee8f594d15bc8f2d8dd695f483",
-      "ed6a84807033684f07d90f19293543a6c4db45e8c098b12f94334bb6d823d766",
-      "f40be5f14c1caab79426dc9ef49ffd96dcab49a4a0cf44522adca415ab992d22",
-      "2801dc5d075ba0f43b0b9c2ccb935e18f8a5c0303085bece9663cb0e6c216642",
-      "5de28ed2ab8c62b3865312403bb20d6f5d702fa428e37443b357ec22010b05d9",
-      "67e965d8aaa9792c89bba0668280fd26ba3a4f73020634b3105a4d8b29249c8c",
-      "3913ccaca6ad8b724a4698cc3263240a64d67531a06ef91b97116157febecfea",
-      "21387cb8d869b7dc5f851e5b63288724fff429858d660519afdbf7bdd92944df",
-      "39f5506a1be4ec2216e3546797230dbe99ad89600e88f404c140e1f83cb1849d",
-      "9687e3d63e07c97fda745f9a487b6f8e2ae7eba5293367e4dd2a24e3a8c7a51c",
-      "5d20bbf55a8b63f5b48844c99d33274c6d0da7a83817b91f7998d5ae4695119c",
-      "0591a527dc9c2cf58b6936fd91eed469c6dc02701ec97146845218a64f44429c",
-      "97f705f90e8e5893b0dd3d0fd2707e0bae4341a612453e4e49669a57473c0e2e"
-    ],
     "d47d3d5889d86ec5": [
       "ea1c027a20826e5d725c6ceda2758640eb8c93455d480a00c1447d8e0fa3f49b",
       "d7e13611cdf0ae0c16f3c61ba6c681ac91633d00e3e037a8171797b010f963cb",
@@ -14511,7 +14512,7 @@
         "ci:regression"
       ],
       "fileCount": 1203,
-      "titleCount": 10626,
+      "titleCount": 10627,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15535,7 +15536,7 @@
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
-        "test/unit/peers/hub_db/catchup_verifiers.test.js": "d46882250bb23414",
+        "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
@@ -15773,7 +15774,7 @@
     },
     "test": {
       "fileCount": 1203,
-      "titleCount": 10626,
+      "titleCount": 10627,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16797,7 +16798,7 @@
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
-        "test/unit/peers/hub_db/catchup_verifiers.test.js": "d46882250bb23414",
+        "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
@@ -16982,7 +16983,7 @@
     },
     "test:all": {
       "fileCount": 1294,
-      "titleCount": 11542,
+      "titleCount": 11543,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18097,7 +18098,7 @@
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
-        "test/unit/peers/hub_db/catchup_verifiers.test.js": "d46882250bb23414",
+        "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
