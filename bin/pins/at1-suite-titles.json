@@ -637,24 +637,6 @@
       "cac811ff27970291e1df7a64f65c9406f4058b8e2302eddd8132e083b7b3795c",
       "b76c581fcd52bbdf145e3bd39bcd2c371706ef878fd6d79fbf834e24c1296e0b"
     ],
-    "0c657e45472b229b": [
-      "433cd0496f18e79a7de48ee8d6111cbd3fe3150e42aa2e2f737886f959c5eab7",
-      "fa2a3cc6a96e783f3eb4a782498aeeb070e779a332a9e386c330c95131be51cf",
-      "e99d271b46890f3ae68fa17a09e70ed714faef9442007f4bdca5356f73a8d567",
-      "fed7b62a71038cb1f10b5654e7a1db7b646d00350d2e783ecb7f454cb51a6ab1",
-      "09fc3da8578593ca6cc94bac6d1bb4f17f01ee7811199c46f72fd2485bd3af2a",
-      "2c93bc36f40997005cf208cb873e3f9734fa1d79efee2b046baffb5097727e78",
-      "f1a19a359a6003025f22b8aca6f0fba4331393e994175995dc5c43ec15d00b79",
-      "50fdcb955038fe323cc9c1f5f0fe9eb46ec0ef53fab9994ee1f44d9c737c156d",
-      "f008506721704d33a3237701c80c952a47bb19c934e3f3ea027f1585fa3b86cf",
-      "317c2ec51e8e841fd56b6bc5f17e8ac17ac4e49af70eca498f53faf6032e9173",
-      "afdcd2324cf8687b82ddb5178546df12a3a9cb013e90ecdcdbf5ce6e3880986d",
-      "374792476656e0ef8382d65e460b67f2c5f27f4911e79cc49b6bde935624bc89",
-      "dd8156ca114c66d73414efcb4d2f2c6910887fd10eda62abdf06b8e5876c97c9",
-      "59b27a36f5fa27a40a7cd8d508680413dd8c214a7688a91c280372781afaa802",
-      "718394cb39a330dcc0b7ffac78481a3c82c240ffeb1944194f589b4aac6f7691",
-      "87bcf71b1da6329231be2cc4cecf7736fd4c3d0d70260c2f32a7bdbc804afeb0"
-    ],
     "0cbeda7425965a4e": [
       "97e6cfdf9f9e4bd66815ddc63a17ae77125a5c131a56006e88ef36f39aa51c91",
       "850f9cd2aba9bf149d1390b019b95932b7775acbc1595d3b6e8ba0da95ef0758",
@@ -842,6 +824,27 @@
       "9cf22b4c060200915d337abf8672808ff125149ea5fef92cc74c3b092b85d1f8",
       "2bd498ab001caa5ca57c8ac7abe6a92eef8843cd7522aec65781098b640c417e",
       "49357c420e0449cadce2e75421a7f909f4ff090c8af1609666e44391d99c4e7b"
+    ],
+    "11895f5c6b702709": [
+      "433cd0496f18e79a7de48ee8d6111cbd3fe3150e42aa2e2f737886f959c5eab7",
+      "fa2a3cc6a96e783f3eb4a782498aeeb070e779a332a9e386c330c95131be51cf",
+      "e99d271b46890f3ae68fa17a09e70ed714faef9442007f4bdca5356f73a8d567",
+      "fed7b62a71038cb1f10b5654e7a1db7b646d00350d2e783ecb7f454cb51a6ab1",
+      "09fc3da8578593ca6cc94bac6d1bb4f17f01ee7811199c46f72fd2485bd3af2a",
+      "2c93bc36f40997005cf208cb873e3f9734fa1d79efee2b046baffb5097727e78",
+      "f1a19a359a6003025f22b8aca6f0fba4331393e994175995dc5c43ec15d00b79",
+      "50fdcb955038fe323cc9c1f5f0fe9eb46ec0ef53fab9994ee1f44d9c737c156d",
+      "a58fe77d875aa4cb6377e4a68ae4dab1f4e799df8fc703cc2c9b1777fb922d26",
+      "f008506721704d33a3237701c80c952a47bb19c934e3f3ea027f1585fa3b86cf",
+      "317c2ec51e8e841fd56b6bc5f17e8ac17ac4e49af70eca498f53faf6032e9173",
+      "afdcd2324cf8687b82ddb5178546df12a3a9cb013e90ecdcdbf5ce6e3880986d",
+      "374792476656e0ef8382d65e460b67f2c5f27f4911e79cc49b6bde935624bc89",
+      "dd8156ca114c66d73414efcb4d2f2c6910887fd10eda62abdf06b8e5876c97c9",
+      "80f0c1d1a070076365952c446c7a6c4a6a2cc5b151a92a94d678dc9a00ad1036",
+      "6f80091db7bcb5e03ecf8e5783488ec05f417e0522cbe3259edb92544d13478c",
+      "59b27a36f5fa27a40a7cd8d508680413dd8c214a7688a91c280372781afaa802",
+      "718394cb39a330dcc0b7ffac78481a3c82c240ffeb1944194f589b4aac6f7691",
+      "87bcf71b1da6329231be2cc4cecf7736fd4c3d0d70260c2f32a7bdbc804afeb0"
     ],
     "11a7c52db118f108": [
       "0f4b0ef9d747107dfb392802ebc2fabfb939bf60a4848842710db1a56dcd5f6c",
@@ -10737,6 +10740,13 @@
       "045e45649d2ae86659396b1fe28ffca01ab37bc2bc1707dcf15c035c5feef493",
       "ba80bd5b28fdd0226483593333a155314f970f017234fc729af1c8cb1cef0ba0"
     ],
+    "b90eacc0219e1424": [
+      "cd2d1e2e8d8778b515cdd2a38bfadb2c8e6687ea5de5699a01d442f3b1f4f2e8",
+      "cbdf5020cf57550678157796a6f25673a7d0abe3351d561a7cc19a37f10b6de5",
+      "d11f00b47ee099766fca5d7e0a48317e3277f4b9023f0125dc764f56e933dade",
+      "bb6c3d40e65d15f8f9b881e86cc6919f2163db66a1e0881ae5a875a0cd90edfe",
+      "3cac73d71960a50b20e89fea52b33a1c55e88bb653ff0241a11bed78487765f1"
+    ],
     "b91447fe319d87bf": [
       "750676e37d0cab2a92805342d6ecd5182e367016b0d6c0a2113d13aa8597fca6",
       "d8daae8c2ec21999744c8be0a3971a708b6d860ae7a125cf7d5f0410cb2fa025",
@@ -13317,12 +13327,6 @@
       "98d08664d071d96cf2534764703e3b5af1b31c3d3041a9189e7c49305ed2ab6c",
       "1d2b11616df7aeff45a2e4f7c85fda691bf5ceae34630208302351aa17dff8a4"
     ],
-    "eb1a91e1cb2b96c9": [
-      "d11f00b47ee099766fca5d7e0a48317e3277f4b9023f0125dc764f56e933dade",
-      "bb6c3d40e65d15f8f9b881e86cc6919f2163db66a1e0881ae5a875a0cd90edfe",
-      "cab81c8f8d8bf48aedd43f8c8a4f1bdeb3434bc3e6427a4d7802effdb876e3f8",
-      "0a3b553d758713456298796e4dc34b49b849b9f453e1066968b8226940db7bdc"
-    ],
     "ebcf07d0fd46e332": [
       "38c141ffd21c329cc11a0d04b58737c509e12aa64bc1ce27162885c4aeeada92",
       "5d679c9d01f3ca79e4785e7d306bd74b0d6beb9bc421cd56d2e6e4487da2af70",
@@ -14519,7 +14523,7 @@
         "ci:regression"
       ],
       "fileCount": 1204,
-      "titleCount": 10632,
+      "titleCount": 10636,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15538,7 +15542,7 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
-        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "eb1a91e1cb2b96c9",
+        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
@@ -15548,7 +15552,7 @@
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
-        "test/unit/peers/hub_db/peer_catchup.test.js": "0c657e45472b229b",
+        "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
         "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
@@ -15782,7 +15786,7 @@
     },
     "test": {
       "fileCount": 1204,
-      "titleCount": 10632,
+      "titleCount": 10636,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16801,7 +16805,7 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
-        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "eb1a91e1cb2b96c9",
+        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
@@ -16811,7 +16815,7 @@
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
-        "test/unit/peers/hub_db/peer_catchup.test.js": "0c657e45472b229b",
+        "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
         "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
@@ -16992,7 +16996,7 @@
     },
     "test:all": {
       "fileCount": 1295,
-      "titleCount": 11548,
+      "titleCount": 11552,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18102,7 +18106,7 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_canonical_row.test.js": "408b238d8466fb69",
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
-        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "eb1a91e1cb2b96c9",
+        "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
@@ -18112,7 +18116,7 @@
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "3fa9fdb94548c37d",
-        "test/unit/peers/hub_db/peer_catchup.test.js": "0c657e45472b229b",
+        "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
         "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
