@@ -91,17 +91,17 @@ async function usesLocalCheckpointBlock(){
     expect(seen.rewards).to.deep.equal([['anchor_archive', 11, SENDER, 100, 'regtest']]);
 }
 
-async function resolvesCompleteCheckpointThroughStore(){
+async function acceptsCompleteCheckpointWithoutLookup(){
     const { pub, seen } = publisher([{ snapshot_block: 101 }]);
     pub.observedArchiveCheckpoint = () => Object.assign({}, CP_ID, { snapshot_block: 100 });
 
     await apply(pub, 100);
 
-    expect(seen.queries).to.deep.equal([['BTC', 'regtest', 494, 7]]);
-    expect(seen.memberships).to.deep.equal([]);
-    expect(seen.gates).to.deep.equal([]);
-    expect(seen.verifications).to.deep.equal([]);
-    expect(seen.rewards).to.deep.equal([]);
+    expect(seen.queries).to.deep.equal([]);
+    expect(seen.memberships).to.deep.equal([[100, 'regtest', 'archive_publish']]);
+    expect(seen.gates).to.deep.equal([[100, 'regtest']]);
+    expect(seen.verifications).to.deep.equal([[11, 'archive-txid']]);
+    expect(seen.rewards).to.deep.equal([['anchor_archive', 11, SENDER, 100, 'regtest']]);
 }
 
 async function acceptsCompleteCheckpointWithoutStore(){
@@ -121,7 +121,7 @@ function localCheckpointBlockTests(){
     it('skips the mirror when the stashed checkpoint row is missing', skipsMissingCheckpointRow);
     it('skips the mirror when the wire block differs from the local checkpoint', skipsMismatchedWireBlock);
     it('uses the local checkpoint block for membership, activation, and the reward key', usesLocalCheckpointBlock);
-    it('resolves a complete stashed checkpoint through the injected store', resolvesCompleteCheckpointThroughStore);
+    it('accepts a complete stashed checkpoint without another lookup', acceptsCompleteCheckpointWithoutLookup);
     it('accepts a complete stashed checkpoint when no checkpoint store is injected', acceptsCompleteCheckpointWithoutStore);
 }
 

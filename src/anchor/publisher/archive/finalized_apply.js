@@ -39,11 +39,11 @@ async function localArchiveCheckpoint(publisher, d){
     let cpId = publisher.observedArchiveCheckpoint(Number(d.batch_seq));
     let hasCheckpointStore = publisher.db &&
         typeof publisher.db.getStateCheckpointByChain === 'function';
-    let cpRows = cpId && hasCheckpointStore
+    let cpRows = cpId && cpId.snapshot_block == null && hasCheckpointStore
         ? await publisher.db.getStateCheckpointByChain(
             cpId.chain, cpId.network, Number(cpId.block_index), Number(cpId.checkpoint_seq))
         : [];
-    let cp = hasCheckpointStore ? cpRows && cpRows[0] : cpId;
+    let cp = cpId && cpId.snapshot_block != null ? cpId : cpRows && cpRows[0];
     let snapshotBlock = cp && cp.snapshot_block != null ? Number(cp.snapshot_block) : NaN;
     if(!cp || !Number.isFinite(snapshotBlock)){
         logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') local checkpoint row missing; ' +
