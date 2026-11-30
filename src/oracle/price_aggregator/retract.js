@@ -190,8 +190,10 @@ async function resetRetractedBatchWindows(windows, b) {
             const fencedDb = Object.create(this.db);
             fencedDb.doQuery = (query, args) =>
                 this.db.doQuery(query + ' AND push_generation <= ?', args.concat(b.gen));
-            await batchLandingReset.updatePriceSnapshotsClearBatchBlockTimeBetween.call(
+            const result = await batchLandingReset.updatePriceSnapshotsClearBatchBlockTimeBetween.call(
                 fencedDb, w.first, w.last, w.clock);
+            if (Array.isArray(result))
+                await this.db.updatePriceSnapshotsClearBatchBlockTimeBetween(w.first, w.last, w.clock);
         } else {
             await this.db.updatePriceSnapshotsClearBatchBlockTimeBetween(w.first, w.last, w.clock);
         }
