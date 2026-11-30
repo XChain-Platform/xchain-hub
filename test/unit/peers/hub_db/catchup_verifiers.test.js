@@ -81,6 +81,14 @@ function signCheckpoint(row, signers) {
     return row;
 }
 
+async function assertCheckpointCatchupWindow() {
+    const keys = identities(4), validators = keys.map(key => ({ pubkey: key.getPubkeyHex(), amount: '1' })), harness = require('./helpers/peer_catchup_harness.js'); let indexerReads = 0, mirrorReads = 0, run = 0; const stored = [], db = { async findCapabilitySnapshotsBySnapshotBlock() { mirrorReads += 1; return validators.slice(0, 2); } }; require('../../../../src/peers/hub_db/catchup_context.js').rememberCatchupHub({ db, network: 'mainnet', capabilitySnapshot: { async getSnapshot() { indexerReads += 1; return indexerReads === 1 ? { validators, truncated: false } : null; } } });
+    const honest = ['BTC', 'LTC'].map(chain => signCheckpoint(Object.assign(checkpointRow(100), { chain }), keys.slice(0, 3))), capabilityRows = keys.slice(0, 2).map(key => ({ snapshot_block: 100, capability: 'oracle_publish', signing_pubkey: key.getPubkeyHex(), source: '', amount: '1' })); const manager = harness.peerManager(true); manager.validatorPubkeys.set(harness.VALIDATOR_ADDR, keys[0].getPubkeyHex()); manager.effectiveSignerSet = new Set([keys[0].getPubkeyHex().toLowerCase()]); const catchup = harness.makeCatchup({ db, network: 'mainnet', peerManager: manager, tables: ['capability_snapshots', 'state_checkpoints'], indexerReadIntervalMs: 0, hasRow: async () => false, storeRow: async (table, row) => stored.push({ table, row }), getVerifier: table => table === 'capability_snapshots' ? require('../../../../src/oracle/price_aggregator/capability_catchup_verifier.js').verifyCapabilitySnapshotRow : require(MODULE_PATH).getCatchupVerifier(table), fetchPage: async (peer, table) => ({ table, schema_version: require('../../../../src/hub_schema_version.js').HUB_SCHEMA_VERSION, rows: [Object.assign({ id: run + 1 }, table === 'capability_snapshots' ? capabilityRows[run] : honest[run])] }) });
+    await catchup.run(); run = 1; await catchup.run(); const verify = require(MODULE_PATH).getCatchupVerifier('state_checkpoints'), unseededDb = { async findCapabilitySnapshotsBySnapshotBlock() { mirrorReads += 1; return validators.slice(0, 2); } }; expect(indexerReads).to.equal(2); expect(stored.filter(entry => entry.table === 'state_checkpoints').map(entry => entry.row.chain)).to.deep.equal(['BTC', 'LTC']); expect(await verify(honest[0], { db: unseededDb, network: 'mainnet', authenticated: true, readCapabilitySnapshot: async () => null })).to.deep.include({ ok: false, retry: true }); expect(mirrorReads).to.equal(0);
+}
+
+async function assertCheckpointCountQuorum() { const keys = identities(4), hub = checkpointHub(keys), row = signCheckpoint(checkpointRow(100), keys.slice(0, 3)), verify = require(MODULE_PATH).getCatchupVerifier('state_checkpoints'); expect(await verify(row, hub)).to.deep.include({ ok: true }); expect(hub.calls).to.deep.equal([{ capability: 'oracle_publish', block: 100 }]); row.validator_signatures = JSON.stringify(JSON.parse(row.validator_signatures).slice(0, 2)); expect(await verify(row, hub)).to.deep.include({ ok: false }); }
+
 function capabilityDb(signers, amounts) {
     const calls = [];
     return {
@@ -254,17 +262,9 @@ describe('state checkpoint catch-up verifier', function () {
         registry = require(MODULE_PATH);
     });
 
-    it('accepts a checkpoint only with a valid count quorum from its height', async function () {
-        const keys = identities(4);
-        const hub = checkpointHub(keys);
-        const row = signCheckpoint(checkpointRow(100), keys.slice(0, 3));
-        const verify = registry.getCatchupVerifier('state_checkpoints');
+    it('stores honest rows after null future reads without sizing quorum from partial mirrors', assertCheckpointCatchupWindow);
 
-        expect(await verify(row, hub)).to.deep.include({ ok: true });
-        expect(hub.calls).to.deep.equal([{ capability: 'oracle_publish', block: 100 }]);
-        row.validator_signatures = JSON.stringify(JSON.parse(row.validator_signatures).slice(0, 2));
-        expect(await verify(row, hub)).to.deep.include({ ok: false });
-    });
+    it('accepts a checkpoint only with a valid count quorum from its height', assertCheckpointCountQuorum);
 
     it('rejects checkpoint signature replay, duplication, malformed proof, and network drift', async function () {
         const keys = identities(4);

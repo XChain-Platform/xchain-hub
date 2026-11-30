@@ -9,6 +9,10 @@ const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 const canonicalForms = require('./canonical_forms.js');
 const checkpointMethods = require('./sign.js');
 const { refusal, validatorLookupFailure } = require('../../peers/hub_db/catchup_verdicts.js');
+const {
+    authoritativeCapabilitySnapshot,
+    rememberAuthoritativeCapabilitySnapshot
+} = require('../../peers/hub_db/catchup_context.js');
 
 function parseSignatures(value){
     if(Array.isArray(value)) return value;
@@ -70,15 +74,36 @@ function normalizeValidators(rows){
     return validators;
 }
 
-async function resolveValidators(context, engine, snapshotBlock){
-    if(context && typeof context.resolveCapabilityValidators === 'function')
-        return normalizeValidators(await context.resolveCapabilityValidators('oracle_publish', snapshotBlock));
-    if(engine && typeof engine.resolveCapabilityValidators === 'function')
-        return normalizeValidators(await engine.resolveCapabilityValidators('oracle_publish', snapshotBlock));
-    const hub = hubFromContext(context);
-    const db = (context && context.db) || (hub && hub.db);
-    if(!db || typeof db.findCapabilitySnapshotsBySnapshotBlock !== 'function') return [];
-    return normalizeValidators(await db.findCapabilitySnapshotsBySnapshotBlock(snapshotBlock, 'oracle_publish'));
+function normalizeSnapshot(snapshot){
+    const validators = normalizeValidators(snapshot && snapshot.validators);
+    if(snapshot && snapshot.truncated === true) validators.truncated = true;
+    return validators;
+}
+
+async function resolveValidators(context, engine, snapshotBlock, weighted){
+    if(!context || context.authenticated !== true){
+        if(context && typeof context.resolveCapabilityValidators === 'function')
+            return normalizeValidators(await context.resolveCapabilityValidators('oracle_publish', snapshotBlock));
+        if(engine && typeof engine.resolveCapabilityValidators === 'function')
+            return normalizeValidators(await engine.resolveCapabilityValidators('oracle_publish', snapshotBlock));
+        const hub = hubFromContext(context);
+        const db = (context && context.db) || (hub && hub.db);
+        if(db && typeof db.findCapabilitySnapshotsBySnapshotBlock === 'function')
+            return normalizeValidators(await db.findCapabilitySnapshotsBySnapshotBlock(
+                snapshotBlock, 'oracle_publish'));
+    }
+    const method = weighted ? 'getWeightSnapshot' : 'getSnapshot';
+    let snapshot = authoritativeCapabilitySnapshot(context, method, 'oracle_publish', snapshotBlock);
+    if(!snapshot && context && context.authenticated === true &&
+        typeof context.readCapabilitySnapshot === 'function'){
+        snapshot = await context.readCapabilitySnapshot(method, 'oracle_publish', snapshotBlock);
+        rememberAuthoritativeCapabilitySnapshot(
+            context, method, 'oracle_publish', snapshotBlock, snapshot);
+    }
+    if(snapshot) return normalizeSnapshot(snapshot);
+    const unavailable = [];
+    unavailable.authoritativeUnavailable = true;
+    return unavailable;
 }
 
 async function verifyStateCheckpointCatchupRow(row, context){
@@ -105,21 +130,26 @@ async function verifyStateCheckpointCatchupRow(row, context){
         if(canonicalForms.isRootless(checkpoint))
             return refusal('checkpoint has no required light-client roots');
         let validators;
+        const quorumNetwork = (engine ? String(engine.network || '') : deploymentNetwork) || checkpoint.network;
+        const weighted = swq.isStakeWeightedQuorumActive(checkpoint.snapshot_block, quorumNetwork);
         try {
-            validators = await resolveValidators(context, engine, checkpoint.snapshot_block);
+            validators = await resolveValidators(context, engine, checkpoint.snapshot_block, weighted);
         } catch(error){
             return validatorLookupFailure(checkpoint.snapshot_block, error);
         }
-        if(!Array.isArray(validators) || validators.length === 0)
-            return refusal('no local validator set for snapshot_block ' + Number(checkpoint.snapshot_block));
+        if(!Array.isArray(validators) || validators.length === 0){
+            const verdict = refusal('no authoritative validator set for snapshot_block ' +
+                Number(checkpoint.snapshot_block));
+            return validators && validators.authoritativeUnavailable === true
+                ? Object.assign(verdict, { retry: true }) : verdict;
+        }
         if(validators.truncated === true)
-            return refusal('local validator set is truncated');
+            return refusal('authoritative validator set is truncated');
         const verified = verifiedSignatures(signatures, validators, canonicalForms.canonicalCheckpoint(checkpoint));
         const signers = new Set(verified.map(entry => entry.pubkey));
         // Catch-up gates quorum on the record's network when the hub has none, the rule the indexer
         // applies; the engine only supplies the network guard and the validator set here.
-        const quorumNetwork = (engine ? String(engine.network || '') : deploymentNetwork) || checkpoint.network;
-        const quorumMet = swq.isStakeWeightedQuorumActive(checkpoint.snapshot_block, quorumNetwork)
+        const quorumMet = weighted
             ? swq.meetsStakeThreshold(validators, signers)
             : signers.size >= bftQuorumOrSingle(validators.length, 1);
         return quorumMet ? { ok: true, row: canonicalRow(row, checkpoint, verified) } : refusal('checkpoint signatures do not meet quorum');
