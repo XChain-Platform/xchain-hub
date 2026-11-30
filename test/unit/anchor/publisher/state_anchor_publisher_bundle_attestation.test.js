@@ -60,8 +60,9 @@ function registerBundleAttestationRound() {
         registerAttestationCanonicalCases();
         registerBudgetAndBalanceCases();
         registerAboveFloorCases();
-        registerQuorumCases();
+        registerFoldAndQuorumCases();
         registerDeferralCases();
+        registerPeerRewardMirrorCase();
         registerImpostorCase();
         registerSupersedeMarkerCases();
     });
@@ -201,8 +202,8 @@ function registerAboveFloorCases() {
     });
 }
 
-// N=4: the elected publisher collects a 2f+1 XANCPUB quorum.
-function registerQuorumCases() {
+// Fold deferral and N=4 quorum cases.
+function registerFoldAndQuorumCases() {
     it('N=4: the elected publisher collects a 2f+1 XANCPUB quorum for the bundle', async function () {
         // The attested tail requires the anchor-reward flag-day active, which shares the
         // 961000 height with SWQ, so this round runs weighted; equal source-weights make
@@ -229,9 +230,18 @@ function registerQuorumCases() {
         }
         expect(tail.sigs.map(x => x.pubkey)).to.include(leader.pubkey);
     });
+    it('a folded bundle below the reward flag-day defers instead of broadcasting a count-0 v3', async function () {
+        let bus = buildMesh(1), nd = bus.nodes[0];
+        arMod.ANCHOR_REWARD_ACTIVATION.regtest = CP_ROW.snapshot_block + 1;
+        let deferred = await nd.pub.publishBundle(null, CP_ROW.network, [CP_ROW], 0, false,
+            [], { rows: 0 }, { active: true });
+        expect(deferred, 'the existing deferral result').to.equal(null);
+        expect(nd.published, 'no folded bundle was broadcast').to.deep.equal([]);
+        expect(nd.pub.unattestedDeferrals, 'the deferral is counted').to.equal(1);
+    });
 }
 
-// No attestation quorum defers the bundle, and peers never mirror the reward.
+// No attestation quorum defers the bundle.
 function registerDeferralCases() {
     it('a publisher that cannot reach attestation quorum DEFERS the bundle instead of publishing it unattested', async function () {
         // REVERSES the previous "liveness fallback" contract, which asserted that a
@@ -270,7 +280,10 @@ function registerDeferralCases() {
         expect(leader.rewards.filter(r => r.type === 'anchor_bundle').length,
             'no anchor_bundle reward when the bundle never published').to.equal(0);
     });
+}
 
+// Peers never mirror the reward.
+function registerPeerRewardMirrorCase() {
     it('a peer does NOT mirror the anchor_<chain> reward from V0_DONE at/above the flag-day', async function () {
         // BUNDLE_DONE does not carry (and its canonical does not bind) which payload
         // version landed, so at/above the flag-day the mirror could mint a reward
@@ -278,13 +291,9 @@ function registerDeferralCases() {
         // skip the mirror entirely; live + recovering indexers derive the credit
         // from the on-chain v4/v5 attestation instead.
         let bus = buildMesh(3);
-        let order = v0Order(bus, CP_ROW);
-        let publisher = order[0];
-        let receiver  = order[1];
-        let d = mkBundleDone(bus, publisher, 'cc'.repeat(32));
-
-        await receiver.pub.handleBundleDone({ type: 'XANC_BUNDLE_DONE', sender: publisher.pubkey, data: d });
-
+        let [publisher, receiver] = v0Order(bus, CP_ROW);
+        await receiver.pub.handleBundleDone({ type: 'XANC_BUNDLE_DONE', sender: publisher.pubkey,
+            data: mkBundleDone(bus, publisher, 'cc'.repeat(32)) });
         expect(receiver.db.checkpoints[0].anchor_txid, 'the stamp itself still lands').to.equal('cc'.repeat(32));
         expect(receiver.rewards.filter(r => r.type === 'anchor_BTC').length,
             'no mirrored anchor_BTC at/above the flag-day').to.equal(0);

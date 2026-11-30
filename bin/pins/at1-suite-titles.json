@@ -12893,8 +12893,9 @@
       "dccd769c2b9f3b610a408c573ff41dc40ad38540777fe29e61745069d5751729",
       "4c4c4ac95889758b252cda81b1348a3670f12e47a8960f55730b53f77f840478"
     ],
-    "e3693dc307e989bd": [
+    "e361898f1d7a3510": [
       "c15b9532108c7c5ed4e0ff583daa0f63d1ea37854e6b82b15437e74cc25b0525",
+      "69a1f04ed699112d75240ca355ba9a516f433d2cbaa551569afbb29a6f4697fe",
       "db01ce3d9d36840b507cb0e48c6cc10b1a3993003f67de50b76148e8e9068c80",
       "9fc03cddfd22019e45d1a50762322cfc2b998c8ebf20a4e64a2303169b4021c7",
       "87dcc9cda1c1806d10a493093ba3fe71b959171517fc3273aa8842fb42d059a7",
@@ -14527,7 +14528,7 @@
         "ci:regression"
       ],
       "fileCount": 1205,
-      "titleCount": 10638,
+      "titleCount": 10639,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14717,7 +14718,7 @@
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce.test.js": "fa5c9d7d1dd0a127",
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce_below_gate.test.js": "484ca2212e057b44",
         "test/unit/anchor/publisher/state_anchor_publisher_blocked_counter.test.js": "21a4b7a60108fb79",
-        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e3693dc307e989bd",
+        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e361898f1d7a3510",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_done.test.js": "afacda0cdc1c3e97",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_election.test.js": "7d644b3ef72543a4",
         "test/unit/anchor/publisher/state_anchor_publisher_commitment_floor.test.js": "aaba59d9be062265",
@@ -15791,7 +15792,7 @@
     },
     "test": {
       "fileCount": 1205,
-      "titleCount": 10638,
+      "titleCount": 10639,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "8af335364d29936b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15981,7 +15982,7 @@
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce.test.js": "fa5c9d7d1dd0a127",
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce_below_gate.test.js": "484ca2212e057b44",
         "test/unit/anchor/publisher/state_anchor_publisher_blocked_counter.test.js": "21a4b7a60108fb79",
-        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e3693dc307e989bd",
+        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e361898f1d7a3510",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_done.test.js": "afacda0cdc1c3e97",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_election.test.js": "7d644b3ef72543a4",
         "test/unit/anchor/publisher/state_anchor_publisher_commitment_floor.test.js": "aaba59d9be062265",
@@ -17002,7 +17003,7 @@
     },
     "test:all": {
       "fileCount": 1296,
-      "titleCount": 11554,
+      "titleCount": 11555,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17283,7 +17284,7 @@
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce.test.js": "fa5c9d7d1dd0a127",
         "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce_below_gate.test.js": "484ca2212e057b44",
         "test/unit/anchor/publisher/state_anchor_publisher_blocked_counter.test.js": "21a4b7a60108fb79",
-        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e3693dc307e989bd",
+        "test/unit/anchor/publisher/state_anchor_publisher_bundle_attestation.test.js": "e361898f1d7a3510",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_done.test.js": "afacda0cdc1c3e97",
         "test/unit/anchor/publisher/state_anchor_publisher_bundle_election.test.js": "7d644b3ef72543a4",
         "test/unit/anchor/publisher/state_anchor_publisher_commitment_floor.test.js": "aaba59d9be062265",
