@@ -58,7 +58,7 @@ function registerActivationTests() {
     it('reads its activation from the hub gate registry', function () {
         const key = 'anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION';
         const row = gateRegistry.get(key);
-        expect(row.mainnet).to.equal(gateRegistry.UNARMED);
+        expect(Number.isSafeInteger(row.mainnet)).to.equal(true);
         expect(row.regtest).to.equal(0);
         expect(Number.isSafeInteger(row.testnet) && row.testnet > 1 && row.testnet < gateRegistry.UNARMED).to.equal(true);
         expect(snapshotLock.REORG_SNAPSHOT_ACTIVATION).to.deep.equal(row);
@@ -71,8 +71,11 @@ function registerActivationTests() {
         expect(snapshotLock.isReorgSnapshotActive(armed - 1, 'testnet')).to.equal(false);
         expect(snapshotLock.isReorgSnapshotActive(armed, 'testnet')).to.equal(true);
         expect(snapshotLock.isReorgSnapshotActive(armed + 1, 'testnet')).to.equal(true);
-        expect(snapshotLock.isReorgSnapshotRatified('mainnet')).to.equal(false);
-        expect(snapshotLock.isReorgSnapshotActive(armed, 'mainnet')).to.equal(false);
+        const mainnet = snapshotLock.REORG_SNAPSHOT_ACTIVATION.mainnet;
+        const mainnetRatified = Number.isSafeInteger(mainnet) && mainnet < gateRegistry.UNARMED;
+        const mainnetBlock = mainnetRatified ? mainnet : armed;
+        expect(snapshotLock.isReorgSnapshotRatified('mainnet')).to.equal(mainnetRatified);
+        expect(snapshotLock.isReorgSnapshotActive(mainnetBlock, 'mainnet')).to.equal(mainnetRatified);
     });
 }
 

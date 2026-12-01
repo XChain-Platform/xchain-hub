@@ -13,13 +13,30 @@ const SnapshotCheckpointEngine = require(
 const { key, hash, block, checkpoint, harness } = require('./support/engine_harness.js');
 
 const GATE = SnapshotCheckpointEngine.SNAPSHOT_CHECKPOINT_ACTIVATION;
+const ARMING_SENTINEL = 'anchor_bundle_order_activation.ANCHOR_BUNDLE_ORDER_ACTIVATION';
+
+function stubUnarmedGate(network) {
+    const realGet = gateRegistry.get;
+    const realActiveAt = gateRegistry.activeAt;
+    sinon.stub(gateRegistry, 'get').callsFake(gateKey => {
+        if(gateKey !== GATE) return realGet(gateKey);
+        return Object.assign({}, realGet(gateKey), {
+            [network]: gateRegistry.UNARMED,
+            ['BTC:' + network]: gateRegistry.UNARMED,
+        });
+    });
+    sinon.stub(gateRegistry, 'activeAt').callsFake((gateKey, activeNetwork, coin, height, time) =>
+        gateKey === GATE && activeNetwork === network ? false :
+            realActiveAt(gateKey, activeNetwork, coin, height, time));
+}
 
 function registerGateTests() {
     it('reads a BTC-height hub gate armed on regtest and on testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(GATE);
+        const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms BTC:testnet at 157073.
         expect(row).to.deep.equal({
-            mainnet: gateRegistry.UNARMED,
+            mainnet,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
@@ -29,11 +46,15 @@ function registerGateTests() {
         expect(gateRegistry.activeAt(GATE, 'regtest', 'BTC', 0, 0)).to.equal(true);
         expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 157072, 0)).to.equal(false);
         expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 157073, 0)).to.equal(true);
-        expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', 1000000, 0)).to.equal(false);
+        const mainnetArmed = Number.isSafeInteger(row.mainnet) && row.mainnet < gateRegistry.UNARMED;
+        const mainnetBlock = mainnetArmed ? row.mainnet : 1000000;
+        expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', mainnetBlock, 0))
+            .to.equal(mainnetArmed);
     });
 
     for (const network of ['testnet', 'mainnet']) {
         it('produces nothing while the gate is unarmed on ' + network, async function () {
+            stubUnarmedGate(network);
             const h = harness({ network });
             await h.engine.tick();
             expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);

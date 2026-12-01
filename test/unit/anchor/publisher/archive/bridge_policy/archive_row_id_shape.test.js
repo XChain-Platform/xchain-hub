@@ -10,6 +10,8 @@ const { expect } = require('chai');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
 const { archivedIdRefusal } = require('../../../../../../src/anchor/publisher/archive/unheld_row.js');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
+const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
 const BLOCK = 100;
@@ -19,6 +21,10 @@ const SET = IDENTITIES.map((identity, index) => ({
 }));
 const BAD_IDS = [['a string', '7'], ['negative', -1], ['fractional', 1.5],
     ['unsafe', 2 ** 53], ['null', null], ['missing', undefined]];
+const LIST_META_GATE = 'list_meta_activation.LIST_META_ACTIVATION';
+const MAINNET_LIST_META = gateRegistry.get(LIST_META_GATE).mainnet;
+const LIST_BLOCK = Number.isSafeInteger(MAINNET_LIST_META) &&
+    MAINNET_LIST_META < gateRegistry.UNARMED ? Math.max(160000, MAINNET_LIST_META) : 160000;
 
 function bridge(){
     return {
@@ -44,15 +50,22 @@ function policy(){
 }
 
 function listRow(){
-    return {
+    const row = {
         id: 1, snapshot_id: 'c0e9a6b57adfc25378343388363aad10498fd201a36cd32dddb1ee35da265f21',
-        snapshot_block: 160000, network: 'mainnet', home_chain: 'DOGE', home_list_index: 880001,
+        snapshot_block: LIST_BLOCK, network: 'mainnet', home_chain: 'DOGE', home_list_index: 880001,
         list_type: 2, seq: 1, kind: 'full', origin_block: 68000000,
         members_hash: 'ff0e5a860d907b646255b7ab798db5057319b71c20facd02b9856b9a956320cb',
         added: JSON.stringify(['bc1qmemberalpha', 'ltc1qmemberbeta']), removed: '[]',
         admit_block_btc: 160010, admit_block_ltc: 4905000, admit_block_doge: 68000010,
         finalizing_view: 0, validator_signatures: '[]', status: 'finalized'
     };
+    if(gateRegistry.activeAt(LIST_META_GATE,
+        row.network, 'BTC', row.snapshot_block, null)){
+        row.name = 'Alpha list';
+        row.description = 'Members of alpha';
+        row.meta_hash = listMetaHash(row.name, row.description);
+    }
+    return row;
 }
 
 function buildPub(held){
