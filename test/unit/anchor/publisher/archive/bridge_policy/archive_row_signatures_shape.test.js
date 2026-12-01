@@ -11,6 +11,8 @@ const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const canonicalForms = require('../../../../../../src/anchor/publisher/canonical_forms.js');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
 const { archivedSignaturesRefusal } = require('../../../../../../src/anchor/publisher/archive/unheld_row.js');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
+const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
 const BLOCK = 100;
@@ -20,6 +22,10 @@ const SET = IDENTITIES.map((identity, index) => ({
     amount: '1',
     source: 'stake-' + index,
 }));
+const LIST_META_GATE = 'list_meta_activation.LIST_META_ACTIVATION';
+const MAINNET_LIST_META = gateRegistry.get(LIST_META_GATE).mainnet;
+const LIST_BLOCK = Number.isSafeInteger(MAINNET_LIST_META) &&
+    MAINNET_LIST_META < gateRegistry.UNARMED ? Math.max(160000, MAINNET_LIST_META) : 160000;
 
 function bridge() {
     return {
@@ -72,10 +78,10 @@ function policy() {
 }
 
 function listRow() {
-    return {
+    const row = {
         id: 1,
         snapshot_id: 'c0e9a6b57adfc25378343388363aad10498fd201a36cd32dddb1ee35da265f21',
-        snapshot_block: 160000,
+        snapshot_block: LIST_BLOCK,
         network: 'mainnet',
         home_chain: 'DOGE',
         home_list_index: 880001,
@@ -93,6 +99,13 @@ function listRow() {
         validator_signatures: '[]',
         status: 'finalized',
     };
+    if (gateRegistry.activeAt(LIST_META_GATE,
+        row.network, 'BTC', row.snapshot_block, null)) {
+        row.name = 'Alpha list';
+        row.description = 'Members of alpha';
+        row.meta_hash = listMetaHash(row.name, row.description);
+    }
+    return row;
 }
 
 function match() {

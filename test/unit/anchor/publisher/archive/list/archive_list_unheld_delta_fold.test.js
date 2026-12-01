@@ -8,12 +8,16 @@
 const { expect } = require('chai');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
-const { applyListDelta, listMembersHash } = require('../../../../../../src/cross_chain/list/canonical.js');
+const { applyListDelta, listMembersHash, listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
 const { deriveListSnapshotId } = require('../../../../../../src/cross_chain/list/chain.js');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
-const BLOCK = 160000;
 const NETWORK = 'mainnet';
+const LIST_META_GATE = 'list_meta_activation.LIST_META_ACTIVATION';
+const MAINNET_LIST_META = gateRegistry.get(LIST_META_GATE).mainnet;
+const BLOCK = Number.isSafeInteger(MAINNET_LIST_META) &&
+    MAINNET_LIST_META < gateRegistry.UNARMED ? Math.max(160000, MAINNET_LIST_META) : 160000;
 const FULL = ['bc1qmemberalpha', 'ltc1qmemberbeta'];
 const IDENTITIES = ['11', '22', '33'].map(seed => new ValidatorIdentity(seed.repeat(32)));
 const SET = IDENTITIES.map((identity, index) => ({
@@ -21,7 +25,7 @@ const SET = IDENTITIES.map((identity, index) => ({
 }));
 
 function listRow(seq, added, removed, members){
-    return {
+    const row = {
         id: seq,
         snapshot_id: deriveListSnapshotId(NETWORK, 'DOGE', 880001, seq, BLOCK),
         snapshot_block: BLOCK,
@@ -42,6 +46,13 @@ function listRow(seq, added, removed, members){
         validator_signatures: '[]',
         status: 'finalized'
     };
+    if(gateRegistry.activeAt(LIST_META_GATE,
+        NETWORK, 'BTC', BLOCK, null)){
+        row.name = 'Alpha list';
+        row.description = 'Members of alpha';
+        row.meta_hash = listMetaHash(row.name, row.description);
+    }
+    return row;
 }
 
 function publisher(heldChain){

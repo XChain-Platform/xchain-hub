@@ -18,6 +18,7 @@
 
 const { expect }            = require('chai');
 const ValidatorIdentity     = require('../../../../src/validators/identity');
+const gateRegistry          = require('../../../../src/consensus/gate_registry.js');
 const { waitUntil }         = require('../../../helpers/waitUntil');
 const { CP_ROW, parseV7Sections, buildMesh, v0Order, archiveLeader, startAll, flushAll,
         registerMeshHooks } = require('../../../helpers/anchor_mesh.js');
@@ -68,16 +69,18 @@ function registerMeshElectionCase() {
             expect(nd.db.matches[0].archived_status).to.equal('finalized');
         }
 
-        // Rewards: EVERY hub records both rows - the earner at publish time, the
-        // rest by mirroring the signature-verified BUNDLE_DONE / FINALIZED
-        // announcements - credited to the publisher/leader with the quorum-agreed
-        // snapshot_block, so all hubs hold identical reward rows and any of them
-        // can build/verify the archive's rewards section. ONE anchor_bundle per
-        // bundle, keyed on the bundle's snapshot_block (D3, D21).
+        // Before publisher binding, every hub mirrors BUNDLE_DONE. Once binding is
+        // active, only the publisher records this synthetic fixture because peers
+        // cannot prove its stubbed ownership. Archive rewards still mirror through
+        // signature-verified FINALIZED. One anchor_bundle is keyed on snapshot_block.
+        const bindingActive = gateRegistry.activeAt(
+            'anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION',
+            'mainnet', null, 100, null);
         for (let nd of bus.nodes) {
             let v0r = nd.rewards.filter(r => r.type === 'anchor_bundle');
-            expect(v0r.length, 'node ' + nd.i + ' anchor_bundle').to.equal(1);
-            expect(v0r[0], 'node ' + nd.i).to.deep.equal({ type: 'anchor_bundle', round: 100, pubkey: v0Pub.pubkey, blk: 100 });
+            const expectedBundleRewards = bindingActive && nd !== v0Pub ? [] :
+                [{ type: 'anchor_bundle', round: 100, pubkey: v0Pub.pubkey, blk: 100 }];
+            expect(v0r, 'node ' + nd.i + ' anchor_bundle').to.deep.equal(expectedBundleRewards);
             let arr = nd.rewards.filter(r => r.type === 'anchor_archive');
             expect(arr.length, 'node ' + nd.i + ' anchor_archive').to.equal(1);
             expect(arr[0], 'node ' + nd.i).to.deep.equal({ type: 'anchor_archive', round: 0, pubkey: leader.pubkey, blk: 100 });

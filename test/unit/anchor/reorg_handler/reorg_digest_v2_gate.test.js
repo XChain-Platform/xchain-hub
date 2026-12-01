@@ -52,44 +52,51 @@ function legacyDigest(options = {}) {
     return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-describe('reorg digest v2 gate', function () {
-    afterEach(function () {
-        sinon.restore();
-    });
-
+function registerGateShapeTests() {
     it('registers a height gate armed on regtest and on testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(KEY);
         // The v0.25.0 cut arms the per-chain keys and the bare testnet key at the BTC height.
         expect(row).to.deep.equal({
-            mainnet: gateRegistry.UNARMED,
+            mainnet: row.mainnet,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
             testnet: 157073,
             regtest: 0
         });
+        const mainnetArmed = Number.isSafeInteger(row.mainnet) && row.mainnet < gateRegistry.UNARMED;
+        const mainnetBlock = mainnetArmed ? row.mainnet : 100;
+        expect(gateRegistry.activeAt(KEY, 'mainnet', null, mainnetBlock, null))
+            .to.equal(mainnetArmed);
     });
 
     it('omits oldHash at the gate while binding the rest of the round', function () {
-        const subject = handler('regtest');
-        const baseline = digest(subject);
-
-        expect(digest(subject, { oldHash: OLD_HASH_B })).to.equal(baseline);
-        expect(digest(subject, { newHash: OLD_HASH_B })).to.not.equal(baseline);
-        expect(digest(subject, { btcBlockHeight: 101 })).to.not.equal(baseline);
-        expect(digest(subject, { reorgHeight: 51 })).to.not.equal(baseline);
-        expect(digest(subject, { reorgId: 'other-round' })).to.not.equal(baseline);
-    });
-
-    it('keeps the literal legacy payload on dark networks and without a stamp', function () {
-        for (const network of ['testnet', 'mainnet']) {
+        const row = gateRegistry.get(KEY);
+        for (const network of ['regtest', 'mainnet']) {
+            const armed = Number.isSafeInteger(row[network]) && row[network] < gateRegistry.UNARMED;
+            const block = armed ? row[network] : 100;
             const subject = handler(network);
-            expect(digest(subject)).to.equal(legacyDigest({ btcBlockHeight: 100 }));
-            expect(digest(subject, { oldHash: OLD_HASH_B }))
-                .to.equal(legacyDigest({ oldHash: OLD_HASH_B, btcBlockHeight: 100 }));
+            const baseline = digest(subject, { btcBlockHeight: block });
+
+            expect(digest(subject, { oldHash: OLD_HASH_B, btcBlockHeight: block }) === baseline)
+                .to.equal(armed);
+            expect(digest(subject, { newHash: OLD_HASH_B, btcBlockHeight: block })).to.not.equal(baseline);
+            expect(digest(subject, { btcBlockHeight: block + 1 })).to.not.equal(baseline);
+            expect(digest(subject, { reorgHeight: 51, btcBlockHeight: block })).to.not.equal(baseline);
+            expect(digest(subject, { reorgId: 'other-round', btcBlockHeight: block })).to.not.equal(baseline);
         }
-        expect(digest(handler('regtest'), { btcBlockHeight: null }))
-            .to.equal(legacyDigest({ btcBlockHeight: null }));
+    });
+}
+
+function registerGateBranchTests() {
+    it('keeps the literal legacy payload on dark networks and without a stamp', function () {
+        const subject = handler('testnet');
+        expect(digest(subject)).to.equal(legacyDigest({ btcBlockHeight: 100 }));
+        expect(digest(subject, { oldHash: OLD_HASH_B }))
+            .to.equal(legacyDigest({ oldHash: OLD_HASH_B, btcBlockHeight: 100 }));
+        for (const network of ['regtest', 'mainnet'])
+            expect(digest(handler(network), { btcBlockHeight: null }))
+                .to.equal(legacyDigest({ btcBlockHeight: null }));
     });
 
     it('flips exactly at a test-armed testnet height', function () {
@@ -106,4 +113,12 @@ describe('reorg digest v2 gate', function () {
         expect(digest(subject, { oldHash: OLD_HASH_B, btcBlockHeight: activation }))
             .to.equal(digest(subject, { btcBlockHeight: activation }));
     });
+}
+
+describe('reorg digest v2 gate', function () {
+    afterEach(function () {
+        sinon.restore();
+    });
+    registerGateShapeTests();
+    registerGateBranchTests();
 });

@@ -11,6 +11,7 @@ const sinon = require('sinon');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
 const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
 const BLOCK = 160000;
@@ -20,6 +21,8 @@ const IDENTITIES = ['11', '22', '33'].map(seed => new ValidatorIdentity(seed.rep
 const SET = IDENTITIES.map((identity, index) => ({
     pubkey: identity.getPubkeyHex().toLowerCase(), amount: '1', source: 'stake-' + index
 }));
+const LIST_META_GATE = 'list_meta_activation.LIST_META_ACTIVATION';
+const PRE_META_BLOCK = gateRegistry.get(LIST_META_GATE)['BTC:testnet'] - 1;
 
 function listRow(){
     return {
@@ -59,7 +62,8 @@ function publisher(held, dbOverrides, network = 'testnet'){
         p2pConfig: {}
     });
     pub.resolveCapabilitySet = async (capability, block, network) =>
-        capability === 'cross_chain' && block === BLOCK && network === pub.network ? SET : [];
+        capability === 'cross_chain' && [BLOCK, PRE_META_BLOCK].includes(block) &&
+        network === pub.network ? SET : [];
     return pub;
 }
 
@@ -111,9 +115,10 @@ describe('archive list snapshot follower integration', function () {
     });
 
     it('enforces absence of metadata below the gate', async function () {
-        // mainnet stays below LIST_META; testnet block 160000 is above its v0.21.3 height.
-        const pub = publisher(undefined, undefined, 'mainnet');
-        const signed = signedRow(pub, 3, { network: 'mainnet' });
+        const pub = publisher(undefined, undefined, 'testnet');
+        const signed = signedRow(pub, 3, {
+            network: 'testnet', snapshot_block: PRE_META_BLOCK
+        });
 
         expect(await pub.verifyArchivedListSnapshot(signed)).to.equal(true);
         for(const field of ['name', 'description', 'meta_hash']){

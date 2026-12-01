@@ -8,6 +8,8 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
 const { writeCapabilitySnapshotRows } = require('../../../../src/lib/capability_snapshot_write.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
+const SnapshotCheckpointEngine = require('../../../../src/anchor/snapshot_checkpoint/engine.js');
 const { key, block, harness } = require('./support/engine_harness.js');
 
 // The hub writes a new capability set every cadence interval and each off-BTC mirror holds
@@ -111,6 +113,13 @@ function registerWriteScopeTests() {
     });
 
     it('does not scan on a write while the gate is unarmed', async function () {
+        const gate = SnapshotCheckpointEngine.SNAPSHOT_CHECKPOINT_ACTIVATION;
+        const realGet = gateRegistry.get;
+        sinon.stub(gateRegistry, 'get').callsFake(key => key === gate ?
+            Object.assign({}, realGet(key), {
+                mainnet: gateRegistry.UNARMED,
+                'BTC:mainnet': gateRegistry.UNARMED,
+            }) : realGet(key));
         const h = writable(harness({ network: 'mainnet', due: [] }));
         await h.engine.start();
         try {
