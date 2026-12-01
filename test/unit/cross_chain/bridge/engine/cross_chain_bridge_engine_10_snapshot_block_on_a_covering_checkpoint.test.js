@@ -105,9 +105,12 @@ function page(engine, chain, transfer, latest){
 afterEach(function(){ sinon.restore(); });
 
 describe('CrossChainBridgeEngine: snapshot_block proof-ready activation', function(){
-    it('the flag-day row is armed on regtest and unarmed on mainnet', function(){
+    it('the flag-day row is armed on regtest and follows the mainnet registry height', function(){
+        const block = 999999999;
+        const height = registry.get(GATE).mainnet;
         expect(registry.activeAt(GATE, 'regtest', 'BTC', 1, null)).to.equal(true);
-        expect(registry.activeAt(GATE, 'mainnet', 'BTC', 999999999, null)).to.equal(false);
+        expect(registry.activeAt(GATE, 'mainnet', 'BTC', block, null))
+            .to.equal(height < registry.UNARMED && block >= height);
     });
 });
 

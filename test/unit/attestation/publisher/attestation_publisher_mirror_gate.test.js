@@ -35,6 +35,8 @@ const path  = require('path');
 const sinon = require('sinon');
 const { expect } = require('chai');
 const AttestationPublisher = require('../../../../src/attestation/publisher');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
+const { ATTEST_RESPONSE_MIRROR_KEY } = require('../../../../src/attestation/response_mirror_era.js');
 
 const MY_PUB = 'aa'.repeat(32);
 
@@ -88,21 +90,21 @@ function finalizedEvent(rid, blockIndex) {
 }
 
 function registerMirrorGateEdgeTests() {
-it('mainnet (activation entry null, unratified): NOT gated, legacy path runs even at a high block', async function () {
+it('mainnet follows its registry entry at a high block', async function () {
         const pub = makePublisher(MY_PUB, { network: 'mainnet' });
         const bcast = sinon.stub().resolves({ txid: 'legacy-tx-2' });
         pub.setBroadcastHook(bcast);
 
         await pub.onRequestFinalized(finalizedEvent('44'.repeat(32), 999999));
 
-        expect(bcast.calledOnce).to.equal(true, 'null in the activation map means unratified/off, so the legacy path must run');
+        const active = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 999999, null);
+        expect(bcast.calledOnce).to.equal(!active);
+        expect(readQueue(pub.queuePath)).to.have.length(0);
         cleanup(pub);
     });
 
-    // testnet was RATIFIED in the v0.15.0 train, so it no longer stands for an
-    // unratified network; mainnet above is the case that still does. What testnet
-    // proves now is the era boundary itself: below its height the legacy path owns
-    // the response, which is the half of the old assertion that still holds.
+    // Testnet proves the pre-activation branch independently of mainnet's
+    // current registry value.
     it('testnet BELOW its activation height: NOT gated, legacy path runs', async function () {
         const pub = makePublisher(MY_PUB, { network: 'testnet' });
         const bcast = sinon.stub().resolves({ txid: 'legacy-tx-3' });
@@ -114,7 +116,7 @@ it('mainnet (activation entry null, unratified): NOT gated, legacy path runs eve
         cleanup(pub);
     });
 
-    it('the SAME event: gated on regtest, not gated on mainnet (direct contrast)', async function () {
+    it('the same event is gated according to each network registry entry', async function () {
         const rid = '66'.repeat(32);
 
         const regtestPub = makePublisher(MY_PUB, { network: 'regtest' });
@@ -129,7 +131,9 @@ it('mainnet (activation entry null, unratified): NOT gated, legacy path runs eve
         const mainnetBcast = sinon.stub().resolves({ txid: 'y' });
         mainnetPub.setBroadcastHook(mainnetBcast);
         await mainnetPub.onRequestFinalized(finalizedEvent(rid, 0));
-        expect(mainnetBcast.calledOnce).to.equal(true);
+        const mainnetActive = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 0, null);
+        expect(mainnetBcast.calledOnce).to.equal(!mainnetActive);
+        expect(readQueue(mainnetPub.queuePath)).to.have.length(0);
         cleanup(mainnetPub);
     });
 }

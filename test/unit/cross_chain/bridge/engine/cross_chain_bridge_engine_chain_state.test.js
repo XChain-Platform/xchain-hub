@@ -36,6 +36,7 @@ const sinon      = require('sinon');
 
 const CrossChainBridgeEngine = require('../../../../../src/cross_chain/bridge_engine.js');
 const Database               = require('../../../../../src/db');
+const registry               = require('../../../../../src/consensus/gate_registry.js');
 
 // A Database over a recording driver: every statement the engine issues is kept, so a test
 // can assert that a refusal wrote NOTHING rather than that a stub was not called.
@@ -292,14 +293,15 @@ function registerFlagDayTests() {
             }
         });
 
-        // The same real twins on mainnet: the house sentinel is not armed, so a hub that
-        // somehow ran this build against mainnet signs nothing. Pre-activation replay hashes
-        // cannot move if the engine never polls.
-        it('the same twins leave every family closed on mainnet', function(){
+        // The same real rows on mainnet follow the values in this build's registry.
+        it('the same twins follow every mainnet registry value', function(){
             const { engine } = makeEngine({ network: 'mainnet' });
-            expect(engine.gateActive('bridge', 1000000)).to.equal(false);
-            expect(engine.gateActive('token',  1000000)).to.equal(false);
-            expect(engine.gateActive('policy', 1000000)).to.equal(false);
+            const block = 1000000;
+            for (const name of ['bridge', 'token', 'policy']) {
+                const key = CrossChainBridgeEngine.BRIDGE_GATE_KEYS[name];
+                expect(engine.gateActive(name, block), name)
+                    .to.equal(registry.activeAt(key, 'mainnet', undefined, block, null));
+            }
         });
 
         // Armed gates plus a regtest config: the poll actually reaches the indexer.

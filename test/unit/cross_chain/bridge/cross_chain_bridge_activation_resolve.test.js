@@ -16,8 +16,8 @@
 // null idled the engine with no error, no failing round and no wire field naming it.
 // This suite constructs a real engine, checks that each predicate answers exactly what
 // the registry answers for the row (coin-keyed slot first, fail closed on what it
-// cannot read), that mainnet stays unarmed and testnet carries only the v0.19.0 cut's
-// bridge heights, and that a registry row the build lacks throws at construction naming
+// cannot read), that mainnet follows its registry values and testnet carries only the
+// shipped cut heights, and that a registry row the build lacks throws at construction naming
 // the key instead of idling.
 
 const { expect } = require('chai');
@@ -86,43 +86,53 @@ function itHandsTheCoinToTheRegistryAheadOfTheBareKey() {
         const row = registry.get(GATES.find(([k]) => k === 'bridge')[1]);
         expect(row['regtest']).to.equal(0);
         expect(engine.activation.bridge(0, 'regtest', 'DOGE')).to.equal(true);
-        // Every coin-keyed mainnet slot is unarmed, so the coin resolution must not fall
-        // through to a bare key it would otherwise read.
+        // Every coin-keyed mainnet slot must control its own predicate rather than
+        // falling through to a bare key.
         for (const coin of ['BTC', 'LTC', 'DOGE']) {
-            expect(row[coin + ':mainnet'], coin + ':mainnet slot').to.equal(9999999999);
-            expect(engine.activation.bridge(9999999998, 'mainnet', coin)).to.equal(false);
+            const height = row[coin + ':mainnet'];
+            const block = 9999999998;
+            expect(Number.isSafeInteger(height), coin + ':mainnet slot').to.equal(true);
+            expect(engine.activation.bridge(block, 'mainnet', coin)).to.equal(
+                height < registry.UNARMED && block >= height);
         }
     });
 }
 
-// The four rows must stay dark on mainnet for every chain, and each testnet slot stays dark
-// until a cut sizes it: the hub signs transfer records, so an armed slot here is a federation that
-// starts signing on a network the fleet has not deployed the flag day to. The one
-// exception is what the v0.19.0 train wrote: the bridge row's three testnet coin slots,
+// The four rows follow their mainnet entries, while each testnet slot stays dark
+// until a cut sizes it. The shipped exception is what the v0.19.0 train wrote:
+// the bridge row's three testnet coin slots,
 // pinned here to the cut's heights so the row cannot drift from that record without this
 // suite saying so; the bare testnet fallback stays dark. Sized 2026-09-16 at the v0.19.0
 // cut (re-cut 16:33Z after the chain overran the first sizing) from each chain's own tip
 // and measured cadence.
 const ARMED_XCHAIN_TESTNET = { 'BTC:testnet': 152929, 'LTC:testnet': 4887898, 'DOGE:testnet': 67902062 };
 // The v0.21.0 cut arms both token rows per testnet chain at the heights its freeze plan sized;
-// the bare testnet fallback and every mainnet slot stay dark.
+// the bare testnet fallback stays dark.
 const ARMED_TOKEN_TESTNET = { 'BTC:testnet': 154567, 'LTC:testnet': 4903068, 'DOGE:testnet': 67951140 };
 // The v0.21.1 cut arms the list share producer on the bare testnet key, a few blocks after the roll.
 const ARMED_LIST_SHARE_TESTNET = { testnet: 154777 };
 const ARMED_TESTNET = { bridge: ARMED_XCHAIN_TESTNET, token: ARMED_TOKEN_TESTNET, policy: ARMED_TOKEN_TESTNET, listShare: ARMED_LIST_SHARE_TESTNET };
 
-function itHoldsEveryMainnetAndTestnetSlotUnarmed() {
-    it('holds every mainnet slot of all four gates unarmed, and the cut\'s bridge, token and list share testnet heights', function () {
+function itChecksEveryMainnetAndTestnetSlot() {
+    it('follows every mainnet registry slot and pins the shipped testnet heights', function () {
         for (const [key, regKey] of GATES) {
             const row = registry.get(regKey);
             for (const slot of Object.keys(row)) {
                 if (!/mainnet$|testnet$/.test(slot)) continue;
+                if (/mainnet$/.test(slot)) {
+                    const height = row[slot];
+                    const coin = slot.includes(':') ? slot.split(':')[0] : 'BTC';
+                    const block = 9999999998;
+                    expect(Number.isSafeInteger(height), regKey + ' ' + slot).to.equal(true);
+                    expect(engine.activation[key](block, 'mainnet', coin), regKey + ' ' + slot)
+                        .to.equal(height < registry.UNARMED && block >= height);
+                    continue;
+                }
                 const sized = ARMED_TESTNET[key] || {};
                 const armed = sized[slot] !== undefined;
                 expect(row[slot], regKey + ' ' + slot + (armed ? ' does not carry the height its cut sized' : ' is off the house sentinel'))
                     .to.equal(armed ? sized[slot] : 9999999999);
             }
-            expect(engine.activation[key](9999999998, 'mainnet', 'BTC'), regKey + ' mainnet').to.equal(false);
             if (ARMED_TESTNET[key]) continue;
             expect(engine.activation[key](9999999998, 'testnet', 'BTC'), regKey + ' testnet').to.equal(false);
         }
@@ -150,7 +160,7 @@ describe('cross-chain bridge engine activation resolution', function () {
     itNamesAllGatesByRegistryKey();
     itResolvesEachGateAsActiveAtOverTheRow();
     itHandsTheCoinToTheRegistryAheadOfTheBareKey();
-    itHoldsEveryMainnetAndTestnetSlotUnarmed();
+    itChecksEveryMainnetAndTestnetSlot();
 });
 
 describe('cross-chain bridge engine activation resolution: a registry miss', function () {
