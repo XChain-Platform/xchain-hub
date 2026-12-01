@@ -98,13 +98,9 @@ function itHandsTheCoinToTheRegistryAheadOfTheBareKey() {
     });
 }
 
-// The four rows follow their mainnet entries, while each testnet slot stays dark
-// until a cut sizes it. The shipped exception is what the v0.19.0 train wrote:
-// the bridge row's three testnet coin slots,
-// pinned here to the cut's heights so the row cannot drift from that record without this
-// suite saying so; the bare testnet fallback stays dark. Sized 2026-09-16 at the v0.19.0
-// cut (re-cut 16:33Z after the chain overran the first sizing) from each chain's own tip
-// and measured cadence.
+// Mainnet rows follow their entries. Testnet stays dark except for the bridge
+// row's pinned per-chain cut heights; its bare testnet fallback stays dark.
+// The cut resized these heights after the chains passed the first sizing.
 const ARMED_XCHAIN_TESTNET = { 'BTC:testnet': 152929, 'LTC:testnet': 4887898, 'DOGE:testnet': 67902062 };
 // The v0.21.0 cut arms both token rows per testnet chain at the heights its freeze plan sized;
 // the bare testnet fallback stays dark.
