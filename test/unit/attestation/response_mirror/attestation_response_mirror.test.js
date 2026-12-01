@@ -32,6 +32,8 @@ const { expect } = require('chai');
 const EventEmitter = require('events');
 
 const AttestationResponseMirror = require('../../../../src/attestation/response_mirror');
+const gateRegistry               = require('../../../../src/consensus/gate_registry.js');
+const { ATTEST_RESPONSE_MIRROR_KEY } = require('../../../../src/attestation/response_mirror_era.js');
 const { DB_METHODS }            = require('../../../helpers/mockHub.js');
 
 const PUB_A = 'aa'.repeat(32);
@@ -231,8 +233,7 @@ describe('a duplicate row', function () {
 
 function registerMirrorReceiveSuite() {
 describe('below the activation height', function () {
-        // testnet is RATIFIED as of v0.15.0; the mainnet case below is the one that
-        // still stands for an unratified network. Testnet now proves the boundary.
+        // Testnet proves the boundary independently of mainnet's current row.
         it('writes nothing and broadcasts nothing below the testnet activation height', async function () {
             let hub = makeHub({ network: 'testnet' });
             let m   = new AttestationResponseMirror(hub);
@@ -245,7 +246,7 @@ describe('below the activation height', function () {
             expect(hub.hubDbBroadcaster.broadcastRow.called).to.equal(false);
         });
 
-        it('writes nothing on mainnet, where the entry is the inert null sentinel', async function () {
+        it('writes on mainnet exactly when its registry entry is active', async function () {
             let hub = makeHub({ network: 'mainnet' });
             let m   = new AttestationResponseMirror(hub);
             await m.start();
@@ -253,8 +254,9 @@ describe('below the activation height', function () {
             hub._consensus.emit('request:finalized', finalizedEvent({ request: { block_index: 999999 } }));
             await settle();
 
-            expect(hub.db.queries).to.have.length(0);
-            expect(hub.hubDbBroadcaster.broadcastRow.called).to.equal(false);
+            const active = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 999999, null);
+            expect(hub.db.queries).to.have.length(active ? 2 : 0);
+            expect(hub.hubDbBroadcaster.broadcastRow.calledOnce).to.equal(active);
         });
 
         it('writes nothing when the request block is unparseable, matching the publisher gate exactly', async function () {
@@ -369,11 +371,9 @@ describe('lifecycle', function () {
 }
 
 describe('AttestationResponseMirror', function () {
-
     afterEach(function () {
         sinon.restore();
     });
-
     // ── lifecycle ───────────────────────────────────────────────────────────
 
     registerMirrorConstructionSuite();

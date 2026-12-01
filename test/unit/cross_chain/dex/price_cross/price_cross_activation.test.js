@@ -88,7 +88,9 @@ function registerPredicateTests() {
             // The v0.24.0 cut arms testnet at BTC 156908: the legacy test holds below it, the cross test from it.
             assert.strictEqual(pricesCross('testnet', 156907, '10', '15'), true, 'testnet below its v0.24.0 height');
             assert.strictEqual(pricesCross('testnet', FAR_HEIGHT, '10', '15'), false, 'testnet from its v0.24.0 height');
-            assert.strictEqual(pricesCross('mainnet', FAR_HEIGHT, '10', '5'), false, 'mainnet is unarmed');
+            const mainnetActive = gateRegistry.activeAt(PRICE_CROSS_KEY, 'mainnet', null, FAR_HEIGHT, null);
+            assert.strictEqual(pricesCross('mainnet', FAR_HEIGHT, '10', '5'), mainnetActive,
+                'mainnet P2 follows the registry era');
         });
 
         it('crosses when the ask does not exceed the bid from the height', function () {

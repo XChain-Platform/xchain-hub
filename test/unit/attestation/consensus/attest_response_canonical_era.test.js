@@ -30,12 +30,14 @@ const { expect }           = require('chai');
 const sinon                = require('sinon');
 const AttestationConsensus = require('../../../../src/attestation/consensus.js');
 const ValidatorIdentity    = require('../../../../src/validators/identity.js');
+const equivocationHeader   = require('../../../../src/consensus/equivocation_header.js');
 const { isCanonicalIntSpelling } = require('../../../../src/attestation/attest_response_canonical.js');
 const { ATTEST_RESPONSE_FORWARD_S } = require('../../../../src/attestation/attest_response_timing.js');
 
 // Captured from the engine at HEAD~ (before the mirror-era canonical landed), by
-// building the canonical for this exact round on a network whose activation map
-// entry is null. Any change to the legacy concatenation, in this file or in
+// building the canonical for this exact round below the testnet mirror row,
+// with the independent EQUIV row staged above it. Any change to the legacy
+// concatenation, in this file or in
 // attest_response_canonical.js, moves this string and reds the test.
 const LEGACY_CANONICAL_LITERAL =
     'ababababababababababababababababhttp_get' +
@@ -48,7 +50,7 @@ const META       = 'tag=1';
 const PROVIDER   = 'http_get';
 const NOW        = 1780000000;          // fixed clock; every hub reads the same one
 const MIRROR_BLK = 500;                 // regtest activation is 0, so this is mirror era
-const LEGACY_BLK = 900000;              // mainnet activation is null: legacy at every height
+const LEGACY_BLK = 150000;              // below testnet mirror and admission activation
 
 // One in-process federation of `n` engines sharing a bus. broadcast() delivers
 // synchronously to every OTHER engine, which is what a PBFT round looks like from
@@ -130,10 +132,8 @@ it('a mirror-era round produces a canonical no legacy verifier can rebuild, and 
         // the flag day safe: a signature harvested from one era cannot be replayed
         // into the other even for the same request, body, status and meta.
         let mirrorHubs = makeFederation('regtest', 3);
-        let legacyHubs = makeFederation('mainnet', 3);
         try {
             await driveRound(mirrorHubs, MIRROR_BLK);
-            await driveRound(legacyHubs, LEGACY_BLK);
             let mp = mirrorHubs[0].engine.pending.get(RID);
             let mirrorBytes = mirrorHubs[0].engine.buildCanonical(RID, PROVIDER, BODY, 'ok', META, MIRROR_BLK, mp.effectiveTime).toString('utf8');
             expect(mirrorBytes).to.not.equal(LEGACY_CANONICAL_LITERAL);
@@ -141,7 +141,10 @@ it('a mirror-era round produces a canonical no legacy verifier can rebuild, and 
             let sig = mp.signatures.get(mirrorHubs[0].pubkey);
             expect(ValidatorIdentity.verify(mirrorBytes, sig, mirrorHubs[0].pubkey)).to.equal(true);
             expect(ValidatorIdentity.verify(LEGACY_CANONICAL_LITERAL, sig, mirrorHubs[0].pubkey)).to.equal(false);
-        } finally { cleanup(mirrorHubs); cleanup(legacyHubs); }
+            let legacySig = mirrorHubs[0].identity.sign(LEGACY_CANONICAL_LITERAL);
+            expect(ValidatorIdentity.verify(LEGACY_CANONICAL_LITERAL, legacySig, mirrorHubs[0].pubkey)).to.equal(true);
+            expect(ValidatorIdentity.verify(mirrorBytes, legacySig, mirrorHubs[0].pubkey)).to.equal(false);
+        } finally { cleanup(mirrorHubs); }
     });
 
     it('the response hash the canonical binds is still sha256 of the body bytes', function () {
@@ -234,7 +237,9 @@ it('a follower verifying the LEADER\'s exact wire bytes rebuilds the leader\'s c
 
 function registerCanonicalEraCoreTests() {
 it('LEGACY ERA IS BYTE-PRESERVED: the round signs the captured pre-change literal', async function () {
-        let hubs = makeFederation('mainnet', 3);
+        const savedEquiv = equivocationHeader.EQUIV_HEADER_ACTIVATION.testnet;
+        equivocationHeader.EQUIV_HEADER_ACTIVATION.testnet = LEGACY_BLK + 1;
+        let hubs = makeFederation('testnet', 3);
         try {
             let finalized = await driveRound(hubs, LEGACY_BLK);
 
@@ -245,7 +250,7 @@ it('LEGACY ERA IS BYTE-PRESERVED: the round signs the captured pre-change litera
             // produced before the mirror-era canonical existed.
             for (let h of hubs) {
                 let p = h.engine.pending.get(RID);
-                expect(p.mirrorEra, 'mainnet activation is null, so legacy').to.equal(false);
+                expect(p.mirrorEra, 'the request is below testnet mirror activation').to.equal(false);
                 expect(p.effectiveTime, 'no stamp exists in the legacy era').to.equal(null);
                 let canonical = h.engine.buildCanonical(RID, PROVIDER, BODY, 'ok', META, LEGACY_BLK, p.effectiveTime);
                 expect(canonical.toString('utf8')).to.equal(LEGACY_CANONICAL_LITERAL);
@@ -254,9 +259,14 @@ it('LEGACY ERA IS BYTE-PRESERVED: the round signs the captured pre-change litera
             // And the legacy wire carries no new field at all, so a hub on this
             // build and a hub on the previous one send identical envelopes.
             for (let ev of finalized) expect(ev.payload.effectiveTime).to.equal(null);
-        } finally { cleanup(hubs); }
+        } finally {
+            equivocationHeader.EQUIV_HEADER_ACTIVATION.testnet = savedEquiv;
+            cleanup(hubs);
+        }
     });
+}
 
+function registerCanonicalEraMirrorTest() {
     it('MIRROR ERA: leader and followers sign one byte-identical canonical carrying the stamp', async function () {
         let hubs = makeFederation('regtest', 3);
         try {
@@ -298,6 +308,8 @@ describe('mirror-era ATTEST response canonical, driven through a round', functio
     afterEach(function () { sinon.restore(); });
 
     registerCanonicalEraCoreTests();
+
+    registerCanonicalEraMirrorTest();
 
     registerCanonicalEraOrderingTest();
 

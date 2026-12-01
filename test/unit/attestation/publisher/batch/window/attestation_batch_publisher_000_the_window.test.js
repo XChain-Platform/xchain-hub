@@ -291,12 +291,14 @@ describe('AttestationBatchPublisher', function () { beforeEach(hookAt10719); aft
             }
         }); }); });
 
-describe('AttestationBatchPublisher', function () { beforeEach(hookAt10719); afterEach(hookAt10827); describe('the window', function () { it('schedules nothing on a network whose mirror activation entry is null', async function () {
+describe('AttestationBatchPublisher', function () { beforeEach(hookAt10719); afterEach(hookAt10827); describe('the window', function () { it('schedules mainnet according to its mirror registry entry', async function () {
             let hub = makeHub({ dir: dir, network: 'mainnet' });
             let p   = new AttestationBatchPublisher(hub);
-            expect(p.isArmedNetwork()).to.equal(false);
+            let entry = gateRegistry.get(MIRROR_KEY).mainnet;
+            let armed = Number.isFinite(entry) && entry < gateRegistry.UNARMED;
+            expect(p.isArmedNetwork()).to.equal(armed);
             await p.start();
-            expect(p._windowTimer, 'an unarmed network must arm no window timer').to.equal(null);
+            expect(Boolean(p._windowTimer), 'timer state must follow the registry entry').to.equal(armed);
             p.stop();
         }); }); });
 

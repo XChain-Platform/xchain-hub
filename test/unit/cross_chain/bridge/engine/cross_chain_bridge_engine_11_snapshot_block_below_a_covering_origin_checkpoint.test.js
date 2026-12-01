@@ -126,10 +126,13 @@ function gateOff(){
 afterEach(function(){ sinon.restore(); });
 
 describe('CrossChainBridgeEngine: anchor proof-ready activation', function(){
-    it('the flag-day row is armed on regtest and unarmed on mainnet and testnet for DOGE and LTC', function(){
+    it('the flag-day row follows mainnet and pins the testnet boundaries for DOGE and LTC', function(){
+        const block = 999999999;
+        const mainnetHeight = registry.get(GATE).mainnet;
         for(const [coin, height] of [['DOGE', 68012800], ['LTC', 4930600]]){
             expect(registry.activeAt(GATE, 'regtest', coin, 1, null)).to.equal(true);
-            expect(registry.activeAt(GATE, 'mainnet', coin, 999999999, null)).to.equal(false);
+            expect(registry.activeAt(GATE, 'mainnet', coin, block, null))
+                .to.equal(mainnetHeight < registry.UNARMED && block >= mainnetHeight);
             expect(registry.activeAt(GATE, 'testnet', coin, height - 1, null)).to.equal(false);
             expect(registry.activeAt(GATE, 'testnet', coin, height, null)).to.equal(true);
         }
