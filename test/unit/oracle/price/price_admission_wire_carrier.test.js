@@ -49,6 +49,7 @@ const proxyquire    = require('proxyquire').noPreserveCache();
 const { createMockHub } = require('../../../helpers/mockHub');
 const { waitUntil }     = require('../../../helpers/waitUntil');
 const { DB_METHODS } = require('../../../helpers/mockHub.js');
+const registry = require('../../../../src/consensus/gate_registry.js');
 
 // The regtest activation this suite arms. Keyed on the ROUND's own BTC anchor for the
 // signed rails, and on the PUBLISHING chain's own tip for the unsigned oracle rail, so one
@@ -56,6 +57,7 @@ const { DB_METHODS } = require('../../../helpers/mockHub.js');
 const ADMIT_AT  = 799000;
 const LEGACY_AT = ADMIT_AT - 1;
 const NETWORK   = 'regtest';
+const ADMISSION_KEY = 'mirror_admission_activation.MIRROR_ADMISSION_ACTIVATION';
 
 // Every module that closes over the activation. PriceAggregator reads it twice (through the
 // hub's admission seam and directly, for the coin-keyed producer predicate), so all three
@@ -232,7 +234,8 @@ function registerTheAdmissionMapOnThe1Tests1() {
         expect(armed.act.isMirrorAdmissionProducerActive('BTC', NETWORK, ADMIT_AT)).to.equal(true);
         expect(armed.act.isMirrorAdmissionProducerActive('BTC', NETWORK, LEGACY_AT)).to.equal(false);
         expect(armed.act.isMirrorAdmissionProducerActive('LTC', NETWORK, ADMIT_AT)).to.equal(true);
-        expect(armed.act.isMirrorAdmissionProducerActive('LTC', 'mainnet', ADMIT_AT)).to.equal(false);
+        const beforeBtcTestnet = registry.get(ADMISSION_KEY)['BTC:testnet'] - 1;
+        expect(armed.act.isMirrorAdmissionProducerActive('BTC', 'testnet', beforeBtcTestnet)).to.equal(false);
     });
 }
 

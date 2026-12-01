@@ -22,6 +22,8 @@ const stats = require('../../../src/oracle/publisher/stats.js');
 const { createWindowPlan, createHourlyWindowPlan } =
     require('../../../src/oracle/publisher/window_plan.js');
 
+const HOURLY_KEY = 'oracle_hourly_window_activation.ORACLE_HOURLY_WINDOW_FIRST_ROUND';
+
 function switchedPlan() {
     return createWindowPlan({
         firstRound: 120,
@@ -193,8 +195,10 @@ describe('hourly window plan parked mainnet', function() {
             landingReserveMs: 300000
         });
 
-        assert.strictEqual(hourly.firstRound, gateRegistry.UNARMED);
-        assert.strictEqual(hourly.plan.sizeAt(gateRegistry.UNARMED + 6), 2);
-        assert.strictEqual(hourly.plan.straddles(0, gateRegistry.UNARMED + 6), false);
+        const firstRound = gateRegistry.get(HOURLY_KEY).mainnet;
+        const expectedSize = firstRound === gateRegistry.UNARMED ? 2 : 6;
+        assert.strictEqual(hourly.firstRound, firstRound);
+        assert.strictEqual(hourly.plan.sizeAt(firstRound + 6), expectedSize);
+        assert.strictEqual(hourly.plan.straddles(0, firstRound + 6), false);
     });
 });

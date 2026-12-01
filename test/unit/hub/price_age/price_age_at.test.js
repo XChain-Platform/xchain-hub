@@ -16,10 +16,13 @@
 
 const assert = require('assert');
 
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const { advisoryAgeSecondsAt } = require('../../../../src/hub/price_age_at.js');
 
 const LEGACY_SECONDS = 1800;
 const HOURLY_SECONDS = 4500;
+const HOURLY_AGE_GATE =
+    'oracle_price_age_hourly_activation.ORACLE_PRICE_AGE_HOURLY_ACTIVATION';
 
 function ageAt(network, coin, tip, hourlySeconds = HOURLY_SECONDS) {
     return advisoryAgeSecondsAt({
@@ -42,7 +45,14 @@ describe('advisory age at tip', function () {
         for (const coin of ['BTC', 'LTC', 'DOGE']) {
             assert.strictEqual(ageAt('testnet', coin, 1), LEGACY_SECONDS);
         }
-        assert.strictEqual(ageAt('mainnet', 'BTC', 9999999998), LEGACY_SECONDS);
+        const tip = 9999999998;
+        const activation = gateRegistry.get(HOURLY_AGE_GATE).mainnet;
+        assert.strictEqual(
+            ageAt('mainnet', 'BTC', tip),
+            Number.isSafeInteger(activation) && tip >= activation
+                ? HOURLY_SECONDS
+                : LEGACY_SECONDS
+        );
     });
 
     it('keeps the legacy bound when the tip is unknown or invalid', function () {

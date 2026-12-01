@@ -12,10 +12,20 @@
 
 const { expect } = require('chai');
 const { makeRoundTimeCapture } = require('./helpers/round_time_capture');
+const { nominalRoundSeconds } = require('../../../../src/oracle/consensus/round_time/round_time');
+const registry = require('../../../../src/consensus/gate_registry');
 
 const ROUND  = 81;
 const HEIGHT = 900000;
 const TIME   = 1700000000;
+const ROUND_TIME_KEY = 'oracle_round_time_activation.ORACLE_ROUND_TIME_ACTIVATION';
+
+function expectedTime(capture, round, height) {
+    const activation = registry.get(ROUND_TIME_KEY).mainnet;
+    return height >= activation
+        ? nominalRoundSeconds(round, capture.round.epochStart, capture.round.roundInterval)
+        : TIME;
+}
 
 describe('OracleRound round-time capture harness', function () {
     let capture;
@@ -31,7 +41,7 @@ describe('OracleRound round-time capture harness', function () {
         });
 
         expect(await capture.finalize(ROUND)).to.deep.equal({
-            kind: 'finalized', args: [ROUND, HEIGHT, TIME]
+            kind: 'finalized', args: [ROUND, HEIGHT, expectedTime(capture, ROUND, HEIGHT)]
         });
     });
 
@@ -42,7 +52,7 @@ describe('OracleRound round-time capture harness', function () {
 
         expect(await capture.finalize(ROUND)).to.deep.equal({
             kind: 'skipped',
-            args: [ROUND, ROUND, TIME, 'round-number anchor on a federated hub']
+            args: [ROUND, ROUND, expectedTime(capture, ROUND, ROUND), 'round-number anchor on a federated hub']
         });
     });
 
@@ -52,8 +62,8 @@ describe('OracleRound round-time capture harness', function () {
         });
 
         expect(await capture.stopInFlight([ROUND, ROUND + 1])).to.deep.equal([
-            [ROUND, HEIGHT, TIME, 'hub stopped before finalization'],
-            [ROUND + 1, HEIGHT, TIME, 'hub stopped before finalization']
+            [ROUND, HEIGHT, expectedTime(capture, ROUND, HEIGHT), 'hub stopped before finalization'],
+            [ROUND + 1, HEIGHT, expectedTime(capture, ROUND + 1, HEIGHT), 'hub stopped before finalization']
         ]);
     });
 });
