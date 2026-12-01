@@ -73,14 +73,16 @@ describe('OracleConsensus: leader and follower share one federation test', funct
         let { oc } = oneEntryHub('regtest', HEIGHT);
         expect(oc.getQuorum(), 'the premise: the bare quorum test reads single-node').to.equal(0);
         expect(roundIsFederated(oc, HEIGHT)).to.equal(true);
-        expect(roundIsFederated(oneEntryHub('mainnet', HEIGHT).oc, HEIGHT), 'mainnet is unarmed').to.equal(false);
+        let mainnetActive = HEIGHT >= registry.get(KEY).mainnet;
+        expect(roundIsFederated(oneEntryHub('mainnet', HEIGHT).oc, HEIGHT), 'mainnet follows its registry height').to.equal(mainnetActive);
     });
 
     it('skips an empty federation snapshot at the round anchor, and keeps the legacy answer without one', function () {
         let { oc } = oneEntryHub('regtest', HEIGHT);
         expect(oc.isEmptyFederationSnapshot({ validators: [] }, HEIGHT)).to.equal(true);
         expect(oc.isEmptyFederationSnapshot({ validators: [] })).to.equal(false);
-        expect(oneEntryHub('mainnet', HEIGHT).oc.isEmptyFederationSnapshot({ validators: [] }, HEIGHT)).to.equal(false);
+        let mainnetActive = HEIGHT >= registry.get(KEY).mainnet;
+        expect(oneEntryHub('mainnet', HEIGHT).oc.isEmptyFederationSnapshot({ validators: [] }, HEIGHT)).to.equal(mainnetActive);
     });
 
     it('drops a PROPOSE with no deterministic snapshot where the leader skips the same round', async function () {
@@ -144,7 +146,8 @@ describe('OracleConsensus: the PROPOSE height bound on a widened federated hub',
         let activation = registry.get(KEY).testnet;
         expect(await oneEntryHub('testnet', activation - 100).oc.boundedProposeHeight(5, undefined)).to.equal(5);
         let mainnet = oneEntryHub('mainnet', HEIGHT).oc;
-        expect(await mainnet.boundedProposeHeight(5, undefined)).to.equal(5);
-        expect(await mainnet.boundedProposeHeight(5, 100)).to.equal(100);
+        let mainnetActive = HEIGHT >= registry.get(KEY).mainnet;
+        expect(await mainnet.boundedProposeHeight(5, undefined)).to.equal(mainnetActive ? null : 5);
+        expect(await mainnet.boundedProposeHeight(5, 100)).to.equal(mainnetActive ? null : 100);
     });
 });

@@ -11,8 +11,10 @@
 // contact legal@dankest.llc.
 
 const { expect } = require('chai');
+const sinon = require('sinon');
 const proxyquire = require('proxyquire').noPreserveCache();
 const { makeProposeTimeHarness } = require('./helpers/propose_time_harness');
+const swq = require('../../../../../src/consensus/stake_weighted_quorum.js');
 
 const EPOCH_START = 1704067200000;
 const ROUND_INTERVAL = 10 * 60 * 1000;
@@ -21,8 +23,9 @@ const NOW_MS = EPOCH_START + ROUND * ROUND_INTERVAL + 60 * 1000;
 const NOMINAL_TIME = Math.floor((EPOCH_START + ROUND * ROUND_INTERVAL) / 1000);
 
 function createHarness(gateActive, overrides = {}) {
+    sinon.stub(swq, 'isStakeWeightedQuorumActive').returns(false);
     let harness = makeProposeTimeHarness({
-        network:       'mainnet',
+        network:       'testnet',
         round:         overrides.round === undefined ? ROUND : overrides.round,
         epochStart:    overrides.epochStart === undefined ? EPOCH_START : overrides.epochStart,
         roundInterval: ROUND_INTERVAL,
