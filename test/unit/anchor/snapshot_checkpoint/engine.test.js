@@ -13,6 +13,7 @@ const SnapshotCheckpointEngine = require(
 const { key, hash, block, checkpoint, harness } = require('./support/engine_harness.js');
 
 const GATE = SnapshotCheckpointEngine.SNAPSHOT_CHECKPOINT_ACTIVATION;
+const ARMING_SENTINEL = 'anchor_bundle_order_activation.ANCHOR_BUNDLE_ORDER_ACTIVATION';
 
 function stubUnarmedGate(network) {
     const realGet = gateRegistry.get;
@@ -32,9 +33,10 @@ function stubUnarmedGate(network) {
 function registerGateTests() {
     it('reads a BTC-height hub gate armed on regtest and on testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(GATE);
+        const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms BTC:testnet at 157073.
         expect(row).to.deep.equal({
-            mainnet: row.mainnet,
+            mainnet,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,

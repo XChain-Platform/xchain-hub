@@ -17,6 +17,7 @@ const ReorgHandler = require('../../../../src/anchor/reorg_handler');
 const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 
 const KEY = 'anchor/reorg_handler/snapshot_round.REORG_DIGEST_V2_ACTIVATION';
+const ARMING_SENTINEL = 'anchor_bundle_order_activation.ANCHOR_BUNDLE_ORDER_ACTIVATION';
 const OLD_HASH_A = 'a'.repeat(64);
 const OLD_HASH_B = 'b'.repeat(64);
 const NEW_HASH = 'c'.repeat(64);
@@ -55,9 +56,10 @@ function legacyDigest(options = {}) {
 function registerGateShapeTests() {
     it('registers a height gate armed on regtest and on testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(KEY);
+        const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms the per-chain keys and the bare testnet key at the BTC height.
         expect(row).to.deep.equal({
-            mainnet: row.mainnet,
+            mainnet,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
