@@ -371,11 +371,9 @@ describe('lifecycle', function () {
 }
 
 describe('AttestationResponseMirror', function () {
-
     afterEach(function () {
         sinon.restore();
     });
-
     // ── lifecycle ───────────────────────────────────────────────────────────
 
     registerMirrorConstructionSuite();

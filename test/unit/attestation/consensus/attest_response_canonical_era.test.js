@@ -264,7 +264,9 @@ it('LEGACY ERA IS BYTE-PRESERVED: the round signs the captured pre-change litera
             cleanup(hubs);
         }
     });
+}
 
+function registerCanonicalEraMirrorTest() {
     it('MIRROR ERA: leader and followers sign one byte-identical canonical carrying the stamp', async function () {
         let hubs = makeFederation('regtest', 3);
         try {
@@ -306,6 +308,8 @@ describe('mirror-era ATTEST response canonical, driven through a round', functio
     afterEach(function () { sinon.restore(); });
 
     registerCanonicalEraCoreTests();
+
+    registerCanonicalEraMirrorTest();
 
     registerCanonicalEraOrderingTest();
 
