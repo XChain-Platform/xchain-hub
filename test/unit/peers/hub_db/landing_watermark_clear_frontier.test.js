@@ -15,12 +15,13 @@ const behind = { block: 90, protocol_time: 1791143000 };
 describe('landing watermark clear frontier', function () {
     // The testnet chain heights are read off the registry, so a re-slide of
     // the cut height needs no edit here.
-    it('registers a gate armed on regtest and per testnet chain, dark on mainnet', function () {
+    it('registers a gate armed on regtest and per testnet chain, following mainnet', function () {
         expect(gateRegistry.has(KEY)).to.equal(true);
         expect(gateRegistry.activeAt(KEY, 'regtest', 'DOGE', 1, null)).to.equal(true);
         expect(clearFrontierActive('REGTEST', 'DOGE', 1)).to.equal(true);
-        expect(gateRegistry.activeAt(KEY, 'mainnet', 'DOGE', 999999999, null)).to.equal(false);
         const row = gateRegistry.get(KEY);
+        expect(gateRegistry.activeAt(KEY, 'mainnet', 'DOGE', 999999999, null))
+            .to.equal(999999999 >= row.mainnet);
         for (const chain of ['BTC', 'LTC', 'DOGE']) {
             const armed = row[chain + ':testnet'];
             expect(Number.isSafeInteger(armed) && armed > 1 && armed < gateRegistry.UNARMED, chain).to.equal(true);
@@ -46,7 +47,8 @@ describe('landing watermark clear frontier', function () {
     it('ignores the clear frontier below the activation', function () {
         expect(clearFrontierActive('testnet', 'DOGE', 120)).to.equal(false);
         expect(selectReading('DOGE', delivered, ahead, 'testnet')).to.deep.equal(delivered);
-        expect(selectReading('DOGE', null, ahead, 'mainnet')).to.equal(null);
+        expect(selectReading('DOGE', null, ahead, 'mainnet')).to.deep.equal(
+            ahead.block >= gateRegistry.get(KEY).mainnet ? ahead : null);
     });
 
     it('ignores a malformed clear frontier', function () {

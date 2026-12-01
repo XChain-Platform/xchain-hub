@@ -11,6 +11,8 @@ const archiveAttestMethods = require('../../../../src/anchor/publisher/archive/a
 const rewardMethods = require('../../../../src/anchor/publisher/reward.js');
 const ar = require('../../../../src/consensus/gates/anchor_reward_gate.js');
 const remoteTokens = require('../../../../src/cross_chain/remote_token_snapshots.js');
+const admissionHeight = require('../../../../src/lib/admission_height.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const proxyquire = require('proxyquire');
 
 const MODULE_PATH = require.resolve('../../../../src/peers/hub_db/catchup_verifiers.js');
@@ -149,6 +151,11 @@ function finalizedRemoteTokenRow(signers, signatureCount, overrides) {
         give_owner: 'owner-address', action_index: 7 };
     const row = Object.assign(remoteTokens.buildRemoteTokenSnapshot('mainnet', 1, 'doge', offer),
         { finalizing_view: 3, status: 'finalized' }, overrides);
+    const admissionActive = gateRegistry.activeAt(
+        remoteTokens.REMOTE_TOKEN_ADMISSION_KEY, row.network, null, row.snapshot_block, null);
+    Object.assign(row, admissionActive
+        ? admissionHeight.admitBlocksToColumns({ BTC: 5, DOGE: 5, LTC: 5 })
+        : {});
     const canonical = remoteTokens.canonicalRemoteTokenSnapshot(row, row.finalizing_view);
     row.validator_signatures = JSON.stringify(signers.slice(0, signatureCount).map(signer => ({
         pubkey: signer.getPubkeyHex(), sig: signer.sign(canonical)
