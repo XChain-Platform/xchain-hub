@@ -39,9 +39,12 @@ async function receivePrice(network, sourceChain, value, fee) {
 
 describe('PriceAggregator.receiveOraclePrice() PRICE v1 zero-padded values', function () {
     for (const { network, sourceChain } of NETWORKS.slice(0, 2)) {
-        it('accepts 300-character zero-padded value and fee on ' + network, async function () {
+        const canonical = network === 'mainnet';
+        it((canonical ? 'rejects' : 'accepts') + ' 300-character zero-padded value and fee on ' + network, async function () {
             const result = await receivePrice(network, sourceChain, PADDED_VALUE, PADDED_FEE);
-            expect(result).to.deep.equal({ accepted: true });
+            expect(result).to.deep.equal(canonical
+                ? { accepted: false, reason: 'invalid value' }
+                : { accepted: true });
         });
     }
 });

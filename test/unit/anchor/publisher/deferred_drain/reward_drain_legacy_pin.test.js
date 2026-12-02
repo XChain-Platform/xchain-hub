@@ -263,9 +263,9 @@ function registerProofReadCases() {
         let v0 = await drain([bundleRow({ version: 0 })], timesAround(TIP - 100));
         expect(v0.btcCalls).to.equal(0);
         expect(v0.written).to.deep.equal([TXID]);
-        let mainnet = await drain([bundleRow({ checkpoint_network: 'mainnet' })], timesAround(TIP - 100), { network: 'mainnet' });
-        expect(mainnet.btcCalls).to.equal(0);
-        expect(mainnet.written).to.deep.equal([TXID]);
+        let regtest = await drain([bundleRow({ checkpoint_network: 'regtest' })], timesAround(TIP - 100), { network: 'regtest' });
+        expect(regtest.btcCalls).to.equal(0);
+        expect(regtest.written).to.deep.equal([TXID]);
     });
 
     it('reuses a proven height instead of reading the eleven blocks again', async function () {

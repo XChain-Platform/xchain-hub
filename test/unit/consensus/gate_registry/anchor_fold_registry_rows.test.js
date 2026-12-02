@@ -41,13 +41,13 @@ describe('gate_registry: anchor fold rows', function () {
         assert.ok(present.length === 0 || present.length === 2);
     });
 
-    it('ships both activation maps inert on mainnet and armed at the v0.21.3 testnet heights', function () {
+    it('ships both activation maps armed on mainnet and at the v0.21.3 testnet heights', function () {
         // These cases wait for this repo's SHARED-block twin to carry the pair.
         if (present.length !== 2) this.skip();
         withEnv(undefined, () => {
             for (const key of KEYS) {
                 assert.deepStrictEqual(registry.get(key), {
-                    mainnet: 9999999999,
+                    mainnet: 0,
                     'BTC:testnet': 155001,
                     'LTC:testnet': 4906040,
                     'DOGE:testnet': 67962387,
@@ -66,12 +66,12 @@ describe('gate_registry: anchor fold rows', function () {
         });
     });
 
-    it('keeps both rows inactive on public networks before their sentinel height', function () {
+    it('keeps both rows active on mainnet and inactive on testnet before its sentinel height', function () {
         // These cases wait for this repo's SHARED-block twin to carry the pair.
         if (present.length !== 2) this.skip();
         withEnv(undefined, () => {
             for (const key of KEYS) {
-                assert.strictEqual(registry.activeAt(key, 'mainnet', null, 99999999, null), false);
+                assert.strictEqual(registry.activeAt(key, 'mainnet', null, 0, null), true);
                 assert.strictEqual(registry.activeAt(key, 'testnet', null, 99999999, null), false);
             }
         });

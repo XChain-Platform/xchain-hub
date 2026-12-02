@@ -287,8 +287,8 @@ function registerOraclePricesAdmitBlockStamped2Tests2() {
                 'a row below the activation must be byte-identical to today\'s row');
         });
 
-        it('leaves NULL on a network whose activation is inert, at any height', async function () {
-            const t = aggWithTip('mainnet', ADMIT_AT + 1000000);
+        it('leaves NULL on an unknown network whose activation is inert, at any height', async function () {
+            const t = aggWithTip('devnet', ADMIT_AT + 1000000);
             await t.agg.receiveOraclePrice('LTC', V1);
             expect(t.insert()[ADMIT_BLOCK]).to.equal(null);
         });

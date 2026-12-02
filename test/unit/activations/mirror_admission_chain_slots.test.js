@@ -19,14 +19,14 @@ const MATRICES = [
 ];
 
 describe('mirror_admission_activation: chain-scoped slots', function () {
-    it('keeps null and far-future LTC and DOGE slots inactive while BTC is armed', function () {
+    it('arms every mainnet chain at genesis while preserving later testnet slots', function () {
         for (const [activation, active] of MATRICES) {
             const btcArmedHeight = activation['BTC:testnet'];
             expect(active('BTC', 'testnet', btcArmedHeight)).to.equal(true);
 
             for (const coin of ['LTC', 'DOGE']) {
-                expect(activation[coin + ':mainnet']).to.equal(null);
-                expect(active(coin, 'mainnet', Number.MAX_SAFE_INTEGER)).to.equal(false);
+                expect(activation[coin + ':mainnet']).to.equal(0);
+                expect(active(coin, 'mainnet', 0)).to.equal(true);
                 expect(activation[coin + ':testnet']).to.be.above(btcArmedHeight);
                 expect(active(coin, 'testnet', btcArmedHeight)).to.equal(false);
             }

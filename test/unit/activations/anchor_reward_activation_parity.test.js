@@ -116,14 +116,11 @@ it('shares the family\'s arming seam, so one venue lever arms both flag days', f
 }
 
 function registerBarrierHorizonTests() {
-it('holds an INERT network inert at height 0 and at a huge height', function () {
-        for (const net of ['mainnet']) {
-            expect(local.ANCHOR_ATTEST_BARRIER_ACTIVATION[net],
-                'not vacuous: ' + net + ' must still be the inert null this case is about').to.equal(null);
-            for (const h of [0, 1, 999999999, Number.MAX_SAFE_INTEGER]) {
-                expect(local.isAnchorAttestBarrierHorizonActive(net, h),
-                    net + ' armed at height ' + h + ' despite an inert (null) threshold').to.equal(false);
-            }
+it('arms mainnet from genesis', function () {
+        expect(local.ANCHOR_ATTEST_BARRIER_ACTIVATION.mainnet).to.equal(0);
+        for (const h of [0, 1, 999999999, Number.MAX_SAFE_INTEGER]) {
+            expect(local.isAnchorAttestBarrierHorizonActive('mainnet', h),
+                'mainnet was not armed at height ' + h).to.equal(true);
         }
     });
 
@@ -156,8 +153,8 @@ it('holds an INERT network inert at height 0 and at a huge height', function () 
             for (const h of [NaN, undefined, null, Infinity, 'later', {}])
                 expect(armed.isAnchorAttestBarrierHorizonActive('regtest', h),
                     'an unreadable height armed the barrier').to.equal(false);
-            // The armed lever must NOT reach the held networks.
-            expect(armed.isAnchorAttestBarrierHorizonActive('mainnet', 150)).to.equal(false);
+            // The venue lever must not alter either public network.
+            expect(armed.isAnchorAttestBarrierHorizonActive('mainnet', 150)).to.equal(true);
             expect(armed.isAnchorAttestBarrierHorizonActive('testnet', 150)).to.equal(false);
         } finally {
             if (savedEnv === undefined) delete process.env.XC_MIRROR_ADMISSION_ACTIVATION;

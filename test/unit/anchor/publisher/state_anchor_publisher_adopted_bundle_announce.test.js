@@ -64,9 +64,9 @@ describe('StateAnchorPublisher: adopted bundle completion announcement', functio
         expect(await announcements('regtest', false, null)).to.equal(1);
     });
 
-    for(let network of ['mainnet', 'testnet']){
-        it('preserves adopted bundle announcements below the gate on ' + network, async function () {
-            expect(await announcements(network, true, 'peer')).to.equal(1);
+    for(let [network, expected] of [['mainnet', 0], ['testnet', 1]]){
+        it((expected ? 'preserves' : 'suppresses') + ' adopted bundle announcements on ' + network, async function () {
+            expect(await announcements(network, true, 'peer')).to.equal(expected);
         });
     }
 });

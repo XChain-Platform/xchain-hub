@@ -43,11 +43,11 @@ const INDEXER_DIR = process.env.XCHAIN_INDEXER_DIR || path.resolve(__dirname, '.
 const INDEXER_SHARED_ROWS_DIR = path.join(INDEXER_DIR, 'src', 'protocol_changes');
 const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
     'shared_rows.js': 'a834741de0cc8e04350fcc0ecd1b8376ede2cc5c730a486ee56ce9067d573f71',
-    'shared_rows_1.js': '141975560c1646036d08d86b1e8c55ead2afefc94900153ef08b9715cac50a91',
-    'shared_rows_2.js': 'f11392f3802e0274f6a771b5e1b2a795a4997d90914d8bb2a284af4d643f2d7a',
-    'shared_rows_3.js': 'd1de4a20c02fa2338ee10e70c5d262a498ebaf915074aa518355b5e3ac22bc44',
-    'shared_rows_4.js': '08e0e852d04c0736d88c19c6ae2c63d0061591c3dc700a22a9018a23a1d3069d',
-    'shared_rows_5.js': '9f7a58c210fba3559d9fcc5d6853f188782291e5aa378690f5fcdf2cf5338bb1',
+    'shared_rows_1.js': 'f1c289c7c66baa1a93112993103945e6021733cbb756962b9be14dab79029b9c',
+    'shared_rows_2.js': 'f26cf83f287e693f91a716f6db9af49b4df99a93c3ef054b26338252f21a69d3',
+    'shared_rows_3.js': 'b2ad3a5c7e8fd648f4870ddfd4385847f834aada7999bf8807d3def7ae8ddd06',
+    'shared_rows_4.js': 'da45528363913580b2134e97ae331c3deacdae5f59b9a80ead482e24f7731ce6',
+    'shared_rows_5.js': '6474143db2aff11397013fd82ed8ccb12ca234e04a57bcecbb736bb2f680dd89',
 });
 
 function sha256(bytes) {
@@ -79,10 +79,10 @@ function rowOf(key) {
 function assertAttestBatchHeadRow() {
     const row = registry.get(ATTEST_BATCH_HEAD_KEY);
 
-    assert.strictEqual(row.mainnet, registry.UNARMED);
+    assert.strictEqual(row.mainnet, 0);
     assert.strictEqual(row.testnet, registry.UNARMED);
     assert.strictEqual(row.regtest, 0);
-    assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', null, 0, 0), false);
+    assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', null, 0, 0), true);
     assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'testnet', null, 0, 0), false);
     assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'regtest', null, 0, 0), true);
     for (const coin of ['BTC', 'LTC', 'DOGE']) {
@@ -138,7 +138,7 @@ describe('gate_registry: regtest arming is applied at READ time @regression @tie
         });
     });
 
-    it('keeps the attest batch-head gate dark on mainnet, armed per testnet chain, and active at regtest genesis', assertAttestBatchHeadRow);
+    it('keeps the attest batch-head gate active on mainnet, armed per testnet chain, and active at regtest genesis', assertAttestBatchHeadRow);
 
 });
 

@@ -54,7 +54,7 @@ function legacyDigest(options = {}) {
 }
 
 function registerGateShapeTests() {
-    it('registers a height gate armed on regtest and on testnet at its v0.25.0 heights', function () {
+    it('registers a height gate armed on mainnet, regtest, and testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(KEY);
         const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms the per-chain keys and the bare testnet key at the BTC height.

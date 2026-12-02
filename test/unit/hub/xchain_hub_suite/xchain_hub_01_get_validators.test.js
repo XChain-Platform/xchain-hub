@@ -72,7 +72,7 @@ let feature9oraclePriceStalenessL5Hub;
 const feature9oraclePriceStalenessL5NowS = () => Math.floor(Date.now() / 1000);
 function registerFeature9oraclePriceStalenessL5Part1() {
   it('getPriceStatus flags a snapshot older than the max age as stale', async function () {
-    // block_timestamp 2h old, default bound 1800s -> stale.
+    // block_timestamp 2h old, armed hourly bound 4500s -> stale.
     rootSuiteMockDb.doQuery.resolves([{
       price: '100000',
       coin_pair: 'BTC/USD',
@@ -82,8 +82,8 @@ function registerFeature9oraclePriceStalenessL5Part1() {
     expect(s.stale).to.equal(true);
     expect(s.fresh).to.equal(false);
     expect(s.missing).to.equal(false);
-    expect(s.maxAgeSeconds).to.equal(1800);
-    expect(s.ageSeconds).to.be.greaterThan(1800);
+    expect(s.maxAgeSeconds).to.equal(4500);
+    expect(s.ageSeconds).to.be.greaterThan(4500);
   });
   it('getPriceStatus keeps a fresh snapshot fresh', async function () {
     rootSuiteMockDb.doQuery.resolves([{
@@ -155,7 +155,10 @@ function registerFeature9oraclePriceStalenessL5Part3() {
   ['mainnet', 'testnet'].forEach(function (network) {
     it('ignores the p2pConfig override on ' + network + ' and warns once', async function () {
       const coins = require('../../../../src/coins');
-      const pinned = Number(coins.getCoinConfig('BTC', network).ORACLE_MAX_PRICE_AGE_SECONDS);
+      const cfg = coins.getCoinConfig('BTC', network);
+      const pinned = Number(network === 'mainnet'
+        ? cfg.ORACLE_MAX_PRICE_AGE_HOURLY_SECONDS
+        : cfg.ORACLE_MAX_PRICE_AGE_SECONDS);
       let h = new rootSuiteXChainHub('host', 3306, 'db', 'user', 'pass', {
         HUB_NETWORK: network,
         ORACLE_MAX_PRICE_AGE_SECONDS: 0

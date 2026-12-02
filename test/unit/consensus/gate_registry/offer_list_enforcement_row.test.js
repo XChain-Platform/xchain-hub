@@ -26,13 +26,12 @@ const SOURCE_KEY = 'cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATI
 describe('cross-chain offer list enforcement registry row', function () {
     // The testnet heights are read off the registry, so a re-slide of the cut
     // height needs no edit here.
-    it('ships as a height gate armed on testnet and unarmed on mainnet and regtest', function () {
+    it('ships as a height gate armed on mainnet and testnet but unarmed on regtest', function () {
         const row = registry.get(KEY);
-        assert.strictEqual(row.mainnet, registry.UNARMED);
+        assert.strictEqual(row.mainnet, 0);
         assert.strictEqual(row.regtest, registry.UNARMED);
-        for (const network of ['mainnet', 'regtest']) {
-            assert.strictEqual(registry.activeAt(KEY, network, null, registry.UNARMED - 1, 0), false, network);
-        }
+        assert.strictEqual(registry.activeAt(KEY, 'mainnet', null, 0, 0), true);
+        assert.strictEqual(registry.activeAt(KEY, 'regtest', null, registry.UNARMED - 1, 0), false);
         for (const coin of [null, 'BTC', 'LTC', 'DOGE']) {
             const armed = coin === null ? row.testnet : row[coin + ':testnet'];
             assert.ok(Number.isSafeInteger(armed) && armed > 1 && armed < registry.UNARMED, `${coin} testnet armed height`);
@@ -52,13 +51,13 @@ describe('cross-chain offer list enforcement registry row', function () {
         assert.strictEqual(pin.hub_only_gate_key_count, measured.hub_only_gate_key_count);
     });
 
-    it('arms counterparty source checks by effective time on testnet and regtest only', function () {
+    it('arms counterparty source checks on mainnet from genesis and at the public test times', function () {
         assert.deepStrictEqual(registry.get(SOURCE_KEY), {
-            mainnet: registry.UNARMED,
+            mainnet: 0,
             testnet: 1794873600,
             regtest: 0,
         });
-        assert.strictEqual(registry.activeAt(SOURCE_KEY, 'mainnet', null, 0, 1794873600), false);
+        assert.strictEqual(registry.activeAt(SOURCE_KEY, 'mainnet', null, 0, 0), true);
         assert.strictEqual(registry.activeAt(SOURCE_KEY, 'testnet', null, 0, 1794873599), false);
         assert.strictEqual(registry.activeAt(SOURCE_KEY, 'testnet', null, 0, 1794873600), true);
         assert.strictEqual(registry.activeAt(SOURCE_KEY, 'regtest', null, 0, 0), true);

@@ -31,7 +31,7 @@ function stubUnarmedGate(network) {
 }
 
 function registerGateTests() {
-    it('reads a BTC-height hub gate armed on regtest and on testnet at its v0.25.0 heights', function () {
+    it('reads a BTC-height hub gate armed on mainnet, regtest, and testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(GATE);
         const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms BTC:testnet at 157073.
