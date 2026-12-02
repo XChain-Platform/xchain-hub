@@ -30,8 +30,37 @@ const { getAnchorStats } = require('./lifecycle/stats.js');
 const logger = getLogger();
 const STALE_FLUSH_INTERVAL_MULTIPLE = 2;
 
+function unrefTimer(timer){
+    if(timer && timer.unref) timer.unref();
+    return timer;
+}
+
+// Arm a recurring timer after the process-wide flush phase has elapsed.
+function startPhasedInterval(owner, timerField, phaseField, callback, periodMs){
+    if(owner.flushPhaseOffsetMs <= 0){
+        owner[timerField] = unrefTimer(setInterval(callback, periodMs));
+        return;
+    }
+    owner[phaseField] = unrefTimer(setTimeout(() => {
+        owner[phaseField] = null;
+        owner[timerField] = unrefTimer(setInterval(callback, periodMs));
+    }, owner.flushPhaseOffsetMs));
+}
+
 module.exports = {
     getAnchorStats,
+
+    chooseFlushPhaseOffset(){
+        if(this.flushPhaseOffsetMs !== null) return this.flushPhaseOffsetMs;
+        if(this.flushPhaseSpreadMs <= 0){
+            this.flushPhaseOffsetMs = 0;
+            return 0;
+        }
+        const sample = Number(this.randomSource());
+        const bounded = Number.isFinite(sample) ? Math.max(0, Math.min(sample, 1 - Number.EPSILON)) : 0;
+        this.flushPhaseOffsetMs = Math.floor(bounded * this.flushPhaseSpreadMs);
+        return this.flushPhaseOffsetMs;
+    },
 
     // Fill any indexer URL left empty at construction (configs-table-
     // provisioned hubs carry no *_INDEXER_URL env var) via the hub's
@@ -77,10 +106,10 @@ module.exports = {
     // shorter deferred-announcement drain, the failover wake and the one-shot startup
     // catch-up. Every handle is unref'd, so none of them holds the process open.
     startFlushTimers(){
-        this._timer = setInterval(() => {
+        this.chooseFlushPhaseOffset();
+        startPhasedInterval(this, '_timer', 'intervalPhaseTimer', () => {
             this.flush().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: interval flush error:', err && err.message)));
         }, this.intervalMs);
-        if(this._timer.unref) this._timer.unref();
         // Separate, much shorter cadence than the (daily by default) flush: a queued
         // BUNDLE_DONE has to be re-checked on the order of the DOGE confirmation window,
         // not the anchor publishing window.
@@ -93,11 +122,10 @@ module.exports = {
         // The failover wake. Re-runs flush in failover-only mode so a
         // backup notices its rank unlocking between the (daily by default) ticks
         // instead of leaving a dead leader's work stranded for a whole cycle.
-        this._rankWakeTimer = setInterval(() => {
+        startPhasedInterval(this, '_rankWakeTimer', 'rankWakePhaseTimer', () => {
             this.flush(this.wakeFlushOpts())
                 .catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: failover-wake flush error:', err && err.message)));
         }, this.rankWakeMs);
-        if(this._rankWakeTimer.unref) this._rankWakeTimer.unref();
         this.startConfirmationWatchdog();
         // The startup catch-up flush (see startupFlushMs). A NORMAL flush, not a
         // wake: the point is to run the one leader pass a restart otherwise defers
@@ -106,7 +134,7 @@ module.exports = {
             this._startupTimer = setTimeout(() => {
                 this._startupTimer = null;
                 this.flush().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: startup flush error:', err && err.message)));
-            }, this.startupFlushMs);
+            }, this.startupFlushMs + this.flushPhaseOffsetMs);
             if(this._startupTimer.unref) this._startupTimer.unref();
         }
     },
@@ -123,14 +151,17 @@ module.exports = {
         await this.restoreDeferredRewardAttest();
         this.startFlushTimers();
         logger.info('StateAnchorPublisher started (interval ' + this.intervalMs + 'ms, startup flush ' +
-                    (this.startupFlushMs > 0 ? 'in ' + this.startupFlushMs + 'ms' : 'off') +
+                    (this.startupFlushMs > 0 ? 'in ' + (this.startupFlushMs + this.flushPhaseOffsetMs) + 'ms' : 'off') +
+                    ', flush phase ' + this.flushPhaseOffsetMs + 'ms' +
                     ', batch ' + this.batchSize + ', address ' + (this.dogeAddress || '<unset>') + ')');
     },
 
     async stop(){
         if(this._timer){ clearInterval(this._timer); this._timer = null; }
+        if(this.intervalPhaseTimer){ clearTimeout(this.intervalPhaseTimer); this.intervalPhaseTimer = null; }
         if(this._deferTimer){ clearInterval(this._deferTimer); this._deferTimer = null; }
         if(this._rankWakeTimer){ clearInterval(this._rankWakeTimer); this._rankWakeTimer = null; }
+        if(this.rankWakePhaseTimer){ clearTimeout(this.rankWakePhaseTimer); this.rankWakePhaseTimer = null; }
         if(this._startupTimer){ clearTimeout(this._startupTimer); this._startupTimer = null; }
         if(this._confirmTimer){ clearInterval(this._confirmTimer); this._confirmTimer = null; }
         this.stopListeningToPeers();
@@ -327,20 +358,24 @@ module.exports = {
         if(!failoverOnly) this._leaderRetryDue = false;
         try {
             await this.drainDeferredAnnouncements();
+            const btcBlock = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
+            const signer   = this.resolveSigner();
+            const refused  = await this.flushRefusal(signer);
+            let result = refused;
+            if(!refused){
+                const anchored = await this.publishPendingCheckpoints(signer, btcBlock, failoverOnly);
+                const archive  = await this.startArchiveRound(signer, btcBlock, failoverOnly);
+                // Bound the durable marker tables. Runs at the end of a flush that actually
+                // reached the publishing stage, so it never fires on a hub that is paused,
+                // out of balance or without a pipeline, and never before the intents this
+                // flush armed are settled.
+                this.sweepAnchorMarkerRetention();
+                result = { anchored: anchored, archive: archive };
+            }
+            // Clear vanished stamps after publishing; they become eligible for re-anchor
+            // on the next flush rather than making another encoder burst in this one.
             if(typeof this.sweepAnchorStamps === 'function') await this.sweepAnchorStamps();
-            let btcBlock = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
-            let signer   = this.resolveSigner();
-            let refused  = await this.flushRefusal(signer);
-            if(refused) return refused;
-
-            let anchored = await this.publishPendingCheckpoints(signer, btcBlock, failoverOnly);
-            let archive  = await this.startArchiveRound(signer, btcBlock, failoverOnly);
-            // Bound the durable marker tables. Runs at the end of a flush that actually
-            // reached the publishing stage, so it never fires on a hub that is paused,
-            // out of balance or without a pipeline, and never before the intents this
-            // flush armed are settled.
-            this.sweepAnchorMarkerRetention();
-            return { anchored: anchored, archive: archive };
+            return result;
         } catch(e){
             logger.error(nodeUtil.format('StateAnchorPublisher: flush failed:', e && e.message));
             return { anchored: [], archive: 'none', error: e && e.message };

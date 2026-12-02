@@ -239,7 +239,26 @@ function registerAnchorStampSweepQueryTests() {
             const [sql, args] = mockConn.query.firstCall.args;
             expect(sql).to.include('apc.sent_doge_height <= ?');
             expect(sql).to.include('sc.anchor_txid = apc.txid');
+            expect(sql).to.include('apc.settled_at IS NULL');
             expect(args).to.deep.equal([900]);
+        });
+
+        it('settles every section for a txid and prunes only settled markers', async function () {
+            const { db, mockConn } = makeDb();
+            mockConn.query.resolves({ affectedRows: 2 });
+
+            await db.updateAnchorPublishedCheckpointsSettled('ab'.repeat(32));
+            let [sql, args] = mockConn.query.firstCall.args;
+            expect(sql).to.include('SET settled_at = NOW()');
+            expect(sql).to.include('settled_at IS NULL');
+            expect(args).to.deep.equal(['ab'.repeat(32)]);
+
+            mockConn.query.resetHistory();
+            await db.deleteAnchorPublishedCheckpointsSettledBefore(7776000);
+            [sql, args] = mockConn.query.firstCall.args;
+            expect(sql).to.include('WHERE settled_at IS NOT NULL');
+            expect(sql).not.to.include('WHERE sent_at IS NOT NULL');
+            expect(args).to.deep.equal([7776000]);
         });
     });
 }

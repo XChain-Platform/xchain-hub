@@ -67,6 +67,7 @@ const config = {
     get ANCHOR_CONFIRM_STALE_MS() { return process.env.ANCHOR_CONFIRM_STALE_MS; },
     get ANCHOR_ELECTION_TOLERANCE_BLOCKS() { return process.env.ANCHOR_ELECTION_TOLERANCE_BLOCKS; },
     get ANCHOR_ENABLED() { return process.env.ANCHOR_ENABLED; },
+    get ANCHOR_FLUSH_PHASE_SPREAD_MS() { return process.env.ANCHOR_FLUSH_PHASE_SPREAD_MS; },
     get ANCHOR_INTENT_TTL_MS() { return process.env.ANCHOR_INTENT_TTL_MS; },
     get ANCHOR_INTERVAL_MS() { return process.env.ANCHOR_INTERVAL_MS; },
     get ANCHOR_MARKER_RETENTION_MS() { return process.env.ANCHOR_MARKER_RETENTION_MS; },

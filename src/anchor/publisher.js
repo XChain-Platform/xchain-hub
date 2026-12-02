@@ -189,6 +189,7 @@ class StateAnchorPublisher {
     setBroadcastHook(fn){ this.broadcastFn = fn; }
     setWalletSignHook(fn){ this.walletSignFn = fn; }
     setBalanceHook(fn){ this.getBalanceFn = fn; }
+    setRandomSource(fn){ this.randomSource = fn; }
 
     // The peer 'message' subscription stays in this file rather than in a part.
     // PeerManager.MESSAGE_SUBSCRIBERS names this subscriber StateAnchorPublisher, and

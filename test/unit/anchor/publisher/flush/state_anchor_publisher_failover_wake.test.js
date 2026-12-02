@@ -184,12 +184,12 @@ function registerCommentCompressionTests() {
             expect(overlongBlocks.map(block => block.trim())).to.deep.equal([]);
         });
 
-        it('retains every binding constraint and changes no JavaScript token', function () {
+        it('retains every binding constraint and pins the JavaScript tokens', function () {
             const optionsPath = require.resolve('../../../../../src/anchor/publisher/options.js');
             const source = fs.readFileSync(optionsPath, 'utf8');
             expect(implementationCommentBlocks(source)).to.include.members(BINDING_CONSTRAINTS);
             expect(codeTokenFingerprint(source)).to.equal(
-                '99619decb223bf7fac3900c68252de073c0037372a7e44992a8337fad167096c'
+                '9f28759c6318b4c98c730ef4ec853a096a333d17177c035a121d91e938486cd8'
             );
         });
     });

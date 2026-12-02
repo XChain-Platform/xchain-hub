@@ -6,6 +6,7 @@ CREATE TABLE anchor_published_checkpoints (
     sent_doge_height BIGINT UNSIGNED DEFAULT NULL,       -- DOGE tip observed immediately after the broadcast returned
     intent_at      DATETIME DEFAULT CURRENT_TIMESTAMP,  -- when broadcast intent was durably recorded, BEFORE the send
     sent_at        DATETIME NULL DEFAULT NULL,          -- when the broadcast returned a txid; NULL = intent only
+    settled_at     DATETIME NULL DEFAULT NULL,          -- when a buried txid was confirmed on chain; NULL = still needs a sweep
     PRIMARY KEY (chain, network, checkpoint_seq),
     KEY idx_intent (intent_at)
 );
@@ -22,10 +23,10 @@ CREATE TABLE anchor_published_checkpoints (
 -- Retention: StateAnchorPublisher prunes rows whose intent_at is older than
 -- ANCHOR_MARKER_RETENTION_MS (default 7776000000, ~90 days; 0 disables) at the end of
 -- each publishing flush, with the cutoff floored at a multiple of ANCHOR_INTENT_TTL_MS
--- so it can never reach a marker still inside its hold window. ONLY confirmed rows
--- (sent_at IS NOT NULL) are ever deleted: a surviving sent_at NULL row is the
+-- so it can never reach a marker still inside its hold window. ONLY settled rows
+-- (settled_at IS NOT NULL) are ever deleted: a surviving sent_at NULL row is the
 -- AMBIGUOUS-send record, the only durable trace that DOGE may already have paid, so it
--- is retained forever regardless of age. See _pruneAnchorMarkers.
+-- is retained forever regardless of age. See pruneAnchorMarkers.
 --
 -- Hub-local audit, deliberately NOT mirrored: hub_db_sync's HUB_STATE_TABLES carries
 -- state_checkpoints and anchor_reward_attestations only, and the two sibling marker

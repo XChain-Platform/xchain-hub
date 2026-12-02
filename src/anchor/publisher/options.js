@@ -81,7 +81,20 @@ module.exports = {
         // Zero disables startup flush; invalid or negative values use the default.
         this.startupFlushMs = parseInt(hubConfig.ANCHOR_STARTUP_FLUSH_MS || cfg.ANCHOR_STARTUP_FLUSH_MS, 10);
         if(!Number.isFinite(this.startupFlushMs) || this.startupFlushMs < 0) this.startupFlushMs = 60000;
+        // Spread flush timers started together across one rank-wake period by default.
+        // Keep regtest deterministic unless an explicit spread is supplied; zero disables it.
+        const configuredSpread = hubConfig.ANCHOR_FLUSH_PHASE_SPREAD_MS !== undefined
+            ? hubConfig.ANCHOR_FLUSH_PHASE_SPREAD_MS : cfg.ANCHOR_FLUSH_PHASE_SPREAD_MS;
+        const defaultSpread = this.network === 'regtest' ? 0 : this.rankWakeMs;
+        this.flushPhaseSpreadMs = configuredSpread === undefined || configuredSpread === null || configuredSpread === ''
+            ? defaultSpread : parseInt(configuredSpread, 10);
+        if(!Number.isFinite(this.flushPhaseSpreadMs) || this.flushPhaseSpreadMs < 0)
+            this.flushPhaseSpreadMs = defaultSpread;
+        this.flushPhaseOffsetMs = null;
+        this.randomSource = Math.random;
         this._startupTimer = null;
+        this.intervalPhaseTimer = null;
+        this.rankWakePhaseTimer = null;
     },
 
     initConfirmedInputPolicy(cfg){
