@@ -40,11 +40,13 @@
       "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) digests to the pinned value, which moved when the admission encoder was registered": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) digests to the pinned value, which moved when the v0.19.0 cut armed the bridge on testnet (and again at the 16:33Z ladder re-cut, and again when LTC:testnet mirror admission shipped null under dq4 (a))"
     },
     "test/unit/consensus/rules_digest/consensus_rules_digest_active_gates.test.js": {
-      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 47 entries, and contains the gates the last trains append": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 49 entries, and contains the gates the last trains append"
+      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 47 entries, and contains the gates the last trains append": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 49 entries, and contains the gates the last trains append",
+      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a null (unratified) entry at any height": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a synthetic null entry at any height"
     },
     "test/unit/cross_chain/bridge/cross_chain_bridge_activation_resolve.test.js": {
       "cross-chain bridge engine activation resolution names all three gates by their registry keys, and each has a row": "cross-chain bridge engine activation resolution names all four gates by their registry keys, and each has a row",
-      "cross-chain bridge engine activation resolution holds every mainnet and testnet slot of all three gates unarmed": "cross-chain bridge engine activation resolution holds every mainnet slot of all four gates unarmed, and the cut's bridge, token and list share testnet heights"
+      "cross-chain bridge engine activation resolution holds every mainnet and testnet slot of all three gates unarmed": "cross-chain bridge engine activation resolution holds every mainnet slot of all four gates unarmed, and the cut's bridge, token and list share testnet heights",
+      "cross-chain bridge engine activation resolution holds every mainnet slot of all four gates unarmed, and the cut's bridge, token and list share testnet heights": "cross-chain bridge engine activation resolution follows every mainnet registry slot and pins the shipped testnet heights"
     },
     "test/unit/db/archive/db_archive_checkpoint_price_columns.test.js": {
       "price_snapshots pending predicate re-pends a stamped row on: archived_status <> status": "price_snapshots pending predicate materializes every mutable pending condition behind the indexed read",
@@ -103,6 +105,112 @@
     "test/unit/shared/admission/admission_height_runtime.test.js": {
       "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess refuses a tip that has not advanced past the chain's own stall window": "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess dates an equal tip against each chain's own stall window",
       "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess a frozen chain stays refused, and an advance clears it": "XChainHub.admissionTipFresh: per chain, and a refusal is not a guess re-baselines a lower tip, then refuses it if the new history freezes"
+    },
+    "test/unit/activations/anchor_reward_activation_parity.test.js": {
+      "anchor_reward_activation: isAnchorAttestBarrierHorizonActive (the 0 >= null trap) holds an INERT network inert at height 0 and at a huge height": "anchor_reward_activation: isAnchorAttestBarrierHorizonActive (the 0 >= null trap) arms mainnet from genesis"
+    },
+    "test/unit/activations/attest_zero_conf_activation.test.js": {
+      "ATTEST zero-conf flip: hub copy value-identity @regression assertZeroConfOrdering: the height ordering invariant (§3.2 a, D9) is a no-op wherever ATTEST_ZERO_CONF_ACTIVATION is null (unratified there)": "ATTEST zero-conf flip: hub copy value-identity @regression assertZeroConfOrdering: the height ordering invariant (§3.2 a, D9) is a no-op wherever ATTEST_ZERO_CONF_ACTIVATION is null",
+      "ATTEST zero-conf flip: hub copy value-identity @regression the null sentinel reads inert does not coerce null through >=: without the explicit test req >= null reads as req >= 0": "ATTEST zero-conf flip: hub copy value-identity @regression mainnet arming and the null sentinel does not coerce null through >=",
+      "ATTEST zero-conf flip: hub copy value-identity @regression the null sentinel reads inert fails closed on an unusable request block": "ATTEST zero-conf flip: hub copy value-identity @regression mainnet arming and the null sentinel fails closed on an unusable request block",
+      "ATTEST zero-conf flip: hub copy value-identity @regression the null sentinel reads inert mainnet is null (unratified), so nothing serves at 0 confirmations there yet": "ATTEST zero-conf flip: hub copy value-identity @regression mainnet arming and the null sentinel arms mainnet at genesis",
+      "ATTEST zero-conf flip: hub copy value-identity @regression the null sentinel reads inert reads an unknown network as inert rather than height 0": "ATTEST zero-conf flip: hub copy value-identity @regression mainnet arming and the null sentinel reads an unknown network as inert rather than height 0"
+    },
+    "test/unit/activations/mirror_admission_chain_slots.test.js": {
+      "mirror_admission_activation: chain-scoped slots keeps null and far-future LTC and DOGE slots inactive while BTC is armed": "mirror_admission_activation: chain-scoped slots arms every mainnet chain at genesis while preserving later testnet slots"
+    },
+    "test/unit/anchor/publisher/anchor_intent/state_anchor_publisher_anchor_intent_retention.test.js": {
+      "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps BOTH tables with the sent_at IS NOT NULL filter on the intent_at column": "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps settled checkpoints and sent archives on the intent_at column"
+    },
+    "test/unit/anchor/publisher/anchor_stamp_sweep/anchor_stamp_sweep.test.js": {
+      "StateAnchorPublisher anchor stamp sweep chain transaction keeps the own stamp after the burial horizon": "StateAnchorPublisher anchor stamp sweep settles a chain transaction so a second sweep does not look it up again"
+    },
+    "test/unit/anchor/publisher/flush/state_anchor_publisher_failover_wake.test.js": {
+      "StateAnchorPublisher: failover wake publisher option comments retains every binding constraint and changes no JavaScript token": "StateAnchorPublisher: failover wake publisher option comments retains every binding constraint and pins the JavaScript tokens"
+    },
+    "test/unit/anchor/publisher/reward/state_anchor_publisher_bundle_done_publisher_bind.test.js": {
+      "BUNDLE_DONE publisher binding gate is armed from regtest genesis, armed on testnet at its v0.25.0 heights, and unarmed on mainnet": "BUNDLE_DONE publisher binding gate is armed from mainnet and regtest genesis and on testnet at its v0.25.0 heights",
+      "BUNDLE_DONE publisher binding gate preserves the legacy mirror before activation on mainnet": "BUNDLE_DONE publisher binding gate enforces publisher binding on mainnet from genesis"
+    },
+    "test/unit/anchor/publisher/state_anchor_publisher_adopted_bundle_announce.test.js": {
+      "StateAnchorPublisher: adopted bundle completion announcement preserves adopted bundle announcements below the gate on mainnet": "StateAnchorPublisher: adopted bundle completion announcement suppresses adopted bundle announcements on mainnet",
+      "StateAnchorPublisher: adopted bundle completion announcement preserves adopted bundle announcements below the gate on testnet": "StateAnchorPublisher: adopted bundle completion announcement preserves adopted bundle announcements on testnet"
+    },
+    "test/unit/anchor/reorg_handler/reorg_digest_v2_gate.test.js": {
+      "reorg digest v2 gate registers a height gate armed on regtest and on testnet at its v0.25.0 heights": "reorg digest v2 gate registers a height gate armed on mainnet, regtest, and testnet at its v0.25.0 heights"
+    },
+    "test/unit/anchor/snapshot_checkpoint/engine.test.js": {
+      "SnapshotCheckpointEngine reads a BTC-height hub gate armed on regtest and on testnet at its v0.25.0 heights": "SnapshotCheckpointEngine reads a BTC-height hub gate armed on mainnet, regtest, and testnet at its v0.25.0 heights"
+    },
+    "test/unit/attestation/attest_zero_conf_round.test.js": {
+      "AttestationRound zero-confirmation flip confirmationsFor() is the operator tunable on mainnet, where the map holds the null sentinel": "AttestationRound zero-confirmation flip confirmationsFor() follows the mainnet activation height carried by the registry",
+      "AttestationRound zero-confirmation flip the poll gate reads confirmationsFor, not this.confirmations holds a mainnet request until the tip reaches block_index + 3": "AttestationRound zero-confirmation flip the poll gate reads confirmationsFor, not this.confirmations holds or admits a mainnet request according to the registry height"
+    },
+    "test/unit/attestation/publisher/attestation_publisher_mirror_gate.test.js": {
+      "AttestationPublisher: mirror-activation gate (D58) mainnet (activation entry null, unratified): NOT gated, legacy path runs even at a high block": "AttestationPublisher: mirror-activation gate (D58) mainnet follows its registry entry at a high block",
+      "AttestationPublisher: mirror-activation gate (D58) the SAME event: gated on regtest, not gated on mainnet (direct contrast)": "AttestationPublisher: mirror-activation gate (D58) the same event is gated according to each network registry entry"
+    },
+    "test/unit/attestation/publisher/batch/window/attestation_batch_publisher_000_the_window.test.js": {
+      "AttestationBatchPublisher the window schedules nothing on a network whose mirror activation entry is null": "AttestationBatchPublisher the window schedules mainnet according to its mirror registry entry"
+    },
+    "test/unit/attestation/response_mirror/attestation_response_mirror.test.js": {
+      "AttestationResponseMirror below the activation height writes nothing on mainnet, where the entry is the inert null sentinel": "AttestationResponseMirror below the activation height writes on mainnet exactly when its registry entry is active"
+    },
+    "test/unit/consensus/gate_registry.test.js": {
+      "src/consensus/gate_registry.js: the shared layout is byte-identical to the indexer twin, file for file under gate_registry/": "src/consensus/gate_registry.js: the shared layout is byte-identical to the armed indexer twin"
+    },
+    "test/unit/consensus/gate_registry/anchor_fold_registry_rows.test.js": {
+      "gate_registry: anchor fold rows keeps both rows inactive on public networks before their sentinel height": "gate_registry: anchor fold rows keeps both rows active on mainnet and inactive on testnet before its sentinel height",
+      "gate_registry: anchor fold rows ships both activation maps inert on mainnet and armed at the v0.21.3 testnet heights": "gate_registry: anchor fold rows ships both activation maps armed on mainnet and at the v0.21.3 testnet heights"
+    },
+    "test/unit/consensus/gate_registry/offer_list_enforcement_row.test.js": {
+      "cross-chain offer list enforcement registry row arms counterparty source checks by effective time on testnet and regtest only": "cross-chain offer list enforcement registry row arms counterparty source checks on mainnet from genesis and at the public test times",
+      "cross-chain offer list enforcement registry row ships as a height gate armed on testnet and unarmed on mainnet and regtest": "cross-chain offer list enforcement registry row ships as a height gate armed on mainnet and testnet but unarmed on regtest"
+    },
+    "test/unit/consensus/gate_registry/regtest_arming_at_read.test.js": {
+      "gate_registry: regtest arming is applied at READ time @regression @tier1 keeps the attest batch-head gate dark on mainnet, armed per testnet chain, and active at regtest genesis": "gate_registry: regtest arming is applied at READ time @regression @tier1 keeps the attest batch-head gate active on mainnet, armed per testnet chain, and active at regtest genesis"
+    },
+    "test/unit/cross_chain/bridge/engine/cross_chain_bridge_engine_10_snapshot_block_on_a_covering_checkpoint.test.js": {
+      "CrossChainBridgeEngine: snapshot_block proof-ready activation the flag-day row is armed on regtest and unarmed on mainnet": "CrossChainBridgeEngine: snapshot_block proof-ready activation the flag-day row is armed on regtest and follows the mainnet registry height"
+    },
+    "test/unit/cross_chain/bridge/engine/cross_chain_bridge_engine_11_snapshot_block_below_a_covering_origin_checkpoint.test.js": {
+      "CrossChainBridgeEngine: anchor proof-ready activation the flag-day row is armed on regtest and unarmed on mainnet and testnet for DOGE and LTC": "CrossChainBridgeEngine: anchor proof-ready activation the flag-day row follows mainnet and pins the testnet boundaries for DOGE and LTC"
+    },
+    "test/unit/cross_chain/bridge/engine/cross_chain_bridge_engine_chain_state.test.js": {
+      "CrossChainBridgeEngine: chain-state wiring, the truncation refusal, and the live gates the vendored flag-day twins on a regtest hub the same twins leave every family closed on mainnet": "CrossChainBridgeEngine: chain-state wiring, the truncation refusal, and the live gates the vendored flag-day twins on a regtest hub the same twins follow every mainnet registry value"
+    },
+    "test/unit/cross_chain/remote_token_admission.test.js": {
+      "remote-token admission era: stamp and signed bytes @regression stamps nothing below the era, on a regtest venue without the variable included": "remote-token admission era: stamp and signed bytes @regression stamps according to each registry entry while preserving pre-activation coverage"
+    },
+    "test/unit/oracle/consensus/count_quorum_signed_gate.test.js": {
+      "oracle count quorum signed activation is armed from regtest genesis and on testnet at its v0.25.0 heights": "oracle count quorum signed activation is armed from mainnet and regtest genesis and on testnet at its v0.25.0 heights",
+      "oracle count quorum signed activation keeps tallying the vote set below activation": "oracle count quorum signed activation keeps tallying the vote set below activation and enforces mainnet from genesis"
+    },
+    "test/unit/oracle/price/aggregator/price_v1_canonical_ingest.test.js": {
+      "PriceAggregator.receiveOraclePrice() PRICE v1 zero-padded values accepts 300-character zero-padded value and fee on mainnet": "PriceAggregator.receiveOraclePrice() PRICE v1 zero-padded values rejects 300-character zero-padded value and fee on mainnet"
+    },
+    "test/unit/oracle/price/price_admission_wire_carrier_ingest.test.js": {
+      "the admission map on the price wire (rows 17 and 14) oracle_prices.admit_block, stamped from the hub's own ingest (row 14) leaves NULL on a network whose activation is inert, at any height": "the admission map on the price wire (rows 17 and 14) oracle_prices.admit_block, stamped from the hub's own ingest (row 14) leaves NULL on an unknown network whose activation is inert, at any height"
+    },
+    "test/unit/oracle/price/price_v0_canonical_admission.test.js": {
+      "PRICE v0 canonical: the admission field across all three byte-twins below the activation: the legacy bytes are untouched a mainnet round is legacy at a height far above the armed regtest one": "PRICE v0 canonical: the admission field across all three byte-twins legacy and mainnet activation edges a mainnet round is armed from genesis",
+      "PRICE v0 canonical: the admission field across all three byte-twins below the activation: the legacy bytes are untouched all three IGNORE a map on a legacy round and sign the untouched legacy bytes": "PRICE v0 canonical: the admission field across all three byte-twins legacy and mainnet activation edges all three IGNORE a map on a legacy round and sign the untouched legacy bytes",
+      "PRICE v0 canonical: the admission field across all three byte-twins below the activation: the legacy bytes are untouched all three emit the identical canonical, with no admission field": "PRICE v0 canonical: the admission field across all three byte-twins legacy and mainnet activation edges all three emit the identical canonical, with no admission field"
+    },
+    "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": {
+      "landing watermark clear frontier registers a gate armed on regtest and per testnet chain, dark on mainnet": "landing watermark clear frontier registers a gate armed on regtest and per testnet chain, following mainnet"
+    },
+    "test/unit/shared/admission/admission_chain_margin_stamp.test.js": {
+      "admission chain margin stamp keeps the legacy LTC stamp below its testnet activation and on mainnet": "admission chain margin stamp keeps the legacy LTC stamp below testnet activation and follows mainnet"
+    },
+    "test/unit/shared/admission/admission_height.test.js": {
+      "admission_height: the era gate, INERT builds NO field below the activation, so the legacy bytes are unchanged": "admission_height: the era gate, forced inert on regtest builds NO field below the activation, so the legacy bytes are unchanged",
+      "admission_height: the era gate, INERT builds NO field for a legacy-era row that was handed a map, ignoring it": "admission_height: the era gate, forced inert on regtest builds NO field for a legacy-era row that was handed a map, ignoring it",
+      "admission_height: the era gate, INERT is keyed on the ROW's own BTC block through the producer activation map": "admission_height: the era gate, forced inert on regtest is keyed on the ROW's own BTC block through the producer activation map"
+    },
+    "test/unit/validators/governance/governance_tally_failover_gate.test.js": {
+      "governance tally failover gate arms regtest at 0 and testnet at its cut height, and leaves mainnet unpinned": "governance tally failover gate arms regtest and testnet and follows the mainnet registry value",
+      "governance tally failover gate isTallyFailoverActive is off with no tip, no network, or an unpinned network": "governance tally failover gate isTallyFailoverActive is off with no tip or network and follows mainnet"
     }
   }
 }
