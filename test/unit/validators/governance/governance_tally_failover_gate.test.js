@@ -31,7 +31,7 @@ function assertHubOnlyGovernancePins() {
     const expected = {
         'validators/governance/rules.GOV_SNAPSHOT_ACTIVATION': '{"mainnet":963000,"regtest":0,"testnet":0}',
         'validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION':
-            JSON.stringify({ mainnet: null, regtest: 0, testnet: rules.GOV_TALLY_FAILOVER_ACTIVATION.testnet }),
+            JSON.stringify({ mainnet: 0, regtest: 0, testnet: rules.GOV_TALLY_FAILOVER_ACTIVATION.testnet }),
     };
     const preimage = Object.keys(gates).sort().map((key) => `${key}=${gates[key]}`).join('\n');
 

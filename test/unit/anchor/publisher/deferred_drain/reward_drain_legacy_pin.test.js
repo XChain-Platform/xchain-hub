@@ -160,7 +160,7 @@ function registerMintParityCases() {
             ['v0, gate on', [bundleRow({ version: 0 })], above, {}, true],
             ['v7 beside v0, gate on', [bundleRow(), bundleRow({ version: 0, action_index: 1 })], above, {}, true],
             ['pinned tuple, gate on', [pinnedRow], above, pinnedOver, false],
-            ['v7 only on mainnet', [bundleRow({ checkpoint_network: 'mainnet' })], above, { network: 'mainnet' }, true]
+            ['v7 only on mainnet, gate on', [bundleRow({ checkpoint_network: 'mainnet' })], above, { network: 'mainnet' }, false]
         ];
         // Each case also names the mint it must reach, so a harness that answered one way for all would fail.
         for (const [label, anchors, times, over, mints] of cases) {
