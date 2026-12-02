@@ -59,15 +59,15 @@ describe('StateCheckpointEngine archive_publish snapshot writer', function () {
     });
 
     it('does not persist archive_publish below the gate', async function () {
-        const node = engineFor('mainnet');
+        const node = engineFor('testnet');
         const writes = [];
         sinon.stub(node.engine, 'persistCapabilitySnapshot').callsFake(async (capability, block) => {
             writes.push([capability, block]);
         });
 
-        await node.engine.acceptFinalized(checkpoint('mainnet', 961000), [], 1, false);
+        await node.engine.acceptFinalized(checkpoint('testnet', 158556), [], 1, false);
 
-        expect(writes).to.deep.equal([['oracle_publish', 961000]]);
+        expect(writes).to.deep.equal([['oracle_publish', 158556]]);
         expect(node.db.createStateCheckpoint.calledOnce).to.equal(true);
     });
 

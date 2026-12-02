@@ -49,7 +49,7 @@ const HUB_PARTS    = ['hub_rows.js'];
 // authored here, so it is the one file with no indexer twin).
 const TWINS        = ['regtest_env.js', 'shared_rows.js'].concat(PARTS);
 const INDEXER_DIR  = process.env.XCHAIN_INDEXER_DIR || path.join(SRC, '..', '..', 'xchain-indexer');
-const INDEXER_TWIN_COMMIT = '391d7588da98eab7ff98b49cba5cecaa25a83b7c';
+const INDEXER_TWIN_COMMIT = '6191489323ff898bfd7d69c2dc9263f1955a4240';
 
 function indexerGit(ctx, what, args, encoding = null) {
     if (!fs.existsSync(path.join(INDEXER_DIR, '.git'))) {
@@ -209,7 +209,6 @@ describe('src/consensus/gate_registry.js: the shared layout', function () {
             ],
             'shared_rows_5.js': [
                 'xchain_bridge_activation.XCHAIN_BRIDGE_ACTIVATION',
-                'list_share_producer_activation.LIST_SHARE_PRODUCER_ACTIVATION',
                 'list_share_consumer_activation.LIST_SHARE_CONSUMER_ACTIVATION',
                 'list_meta_activation.LIST_META_ACTIVATION',
             ],
@@ -228,10 +227,13 @@ describe('src/consensus/gate_registry.js: the shared layout', function () {
         }
     });
 
-    it('is byte-identical to the indexer twin, file for file under gate_registry/', function () {
+    it('is byte-identical to the armed indexer twin', function () {
         const what = 'the indexer registry part files twin guard';
-        const drifted = TWINS.filter((f) => !fs.readFileSync(path.join(PARTS_DIR, f))
-            .equals(indexerTwinAtCommit(this, f, what)));
+        const drifted = TWINS.filter((f) => {
+            const local = fs.readFileSync(path.join(PARTS_DIR, f));
+            const twin = indexerTwinAtCommit(this, f, what);
+            return !local.equals(twin);
+        });
         expect(drifted, 'files under src/consensus/gate_registry/ that differ from xchain-indexer/src/protocol_changes/').to.deep.equal([]);
     });
 
@@ -277,8 +279,12 @@ describe('src/consensus/gate_registry.js: the readers', function () {
     it('judges activeAt by the unit, the coin key before the network key, and fails closed', function () {
         const bridge = 'xchain_bridge_activation.XCHAIN_BRIDGE_ACTIVATION';
         expect(registry.activeAt(bridge, 'regtest', 'BTC', 0, 0), 'regtest at genesis').to.equal(true);
-        expect(registry.activeAt(bridge, 'mainnet', 'BTC', 9999999998, 0), 'BTC:mainnet below UNARMED').to.equal(false);
-        expect(registry.activeAt(bridge, 'mainnet', 'BTC', 9999999999, 0), 'BTC:mainnet at UNARMED').to.equal(true);
+        expect(registry.activeAt(bridge, 'mainnet', 'BTC', 0, 0), 'BTC:mainnet before activation').to.equal(false);
+        const btcMainnet = registry.get(bridge)['BTC:mainnet'];
+        expect(registry.activeAt(bridge, 'mainnet', 'BTC', btcMainnet, 0), 'BTC:mainnet at activation').to.equal(true);
+        const btcTestnet = registry.get(bridge)['BTC:testnet'];
+        expect(registry.activeAt(bridge, 'testnet', 'BTC', btcTestnet - 1, 0), 'BTC:testnet before activation').to.equal(false);
+        expect(registry.activeAt(bridge, 'testnet', 'BTC', btcTestnet, 0), 'BTC:testnet at activation').to.equal(true);
         expect(registry.activeAt(bridge, 'devnet', 'BTC', 9999999999, 0), 'an unknown network').to.equal(false);
         expect(registry.activeAt(bridge, 'regtest', null, 'abc', 0), 'an unparseable height').to.equal(false);
         const rollcall = 'rollcall_activation.ROLLCALL_ACTIVATION';

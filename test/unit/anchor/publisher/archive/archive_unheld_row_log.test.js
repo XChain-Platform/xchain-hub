@@ -347,12 +347,12 @@ describe('archive verifiers shape-check unheld checkpoint and price rows', () =>
 
     it('returns refusal when inactive supersede fields make checkpoint canonicalization throw', async () => {
         const row = Object.assign(checkpointRow(), {
-            network: 'mainnet', supersedes_from: 1, rules_digest: 'c'.repeat(64)
+            network: 'testnet', supersedes_from: 1, rules_digest: 'c'.repeat(64)
         });
         for(const held of [{}, { checkpoint: row }]){
             const pub = buildPub(held);
             const archived = pub.serializeStateCheckpoint(row);
-            expect(await pub.verifyArchivedStateCheckpoint(archived, { network: 'mainnet' })).to.equal(false);
+            expect(await pub.verifyArchivedStateCheckpoint(archived, { network: 'testnet' })).to.equal(false);
         }
     });
 

@@ -35,10 +35,10 @@ function context(network) {
 }
 
 describe('oracle count quorum signed activation', function () {
-    it('is armed from regtest genesis and on testnet at its v0.25.0 heights', function () {
+    it('is armed from mainnet and regtest genesis and on testnet at its v0.25.0 heights', function () {
         // The v0.25.0 cut arms BTC:testnet 157073, LTC:testnet 4928460, DOGE:testnet 68009330.
         expect(registry.get(KEY)).to.deep.equal({
-            mainnet: registry.UNARMED,
+            mainnet: 0,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
@@ -52,9 +52,9 @@ describe('oracle count quorum signed activation', function () {
         expect(commit.quorumMet.call(context('regtest'), pending(['a', 'b']), VOTES)).to.equal(true);
     });
 
-    it('keeps tallying the vote set below activation', function () {
+    it('keeps tallying the vote set below activation and enforces mainnet from genesis', function () {
         expect(commit.quorumMet.call(context('regtest'), pending(['a', 'outside'], -1), VOTES)).to.equal(true);
-        expect(commit.quorumMet.call(context('mainnet'), pending(['a', 'outside']), VOTES)).to.equal(true);
+        expect(commit.quorumMet.call(context('mainnet'), pending(['a', 'outside']), VOTES)).to.equal(false);
         expect(commit.quorumMet.call(context('testnet'), pending([]), VOTES)).to.equal(true);
     });
 

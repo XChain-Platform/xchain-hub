@@ -111,7 +111,7 @@ function registerPinnedDigestTest() {
             for (const [p] of saved) delete require.cache[p];
             const fresh = require('../../../../src/consensus_rules_digest.js');
             expect(fresh.computeConsensusRulesDigest().digest)
-                .to.equal('12b5e800eb989e2d02e25475775c2ffa8a904c7acbb1719894a2bab7bc09d393',
+                .to.equal('7fa713cb166f5ede4a1a78a2d57a0cbd6b413ba65c0d43d6c3eb35d0fc0d0ee0',
                     'the consensus rules digest moved; a gate was added, removed, reordered or re-armed');
         } finally {
             for (const [p, mod] of saved) { if (mod === undefined) delete require.cache[p]; else require.cache[p] = mod; }
@@ -188,10 +188,20 @@ function registerActiveGateBasics() {
         ]);
     });
 
-    it('excludes a null (unratified) entry at any height', function () {
-        // ATTEST_ZERO_CONF_ACTIVATION.mainnet is null (unratified) today.
-        for (const h of [0, 1000000, crd.FAR_FUTURE_HEIGHT_SENTINEL - 1]) {
-            expect(crd.activeGatesAt(h, 'mainnet')).to.not.include('attest_zero_conf_activation.ATTEST_ZERO_CONF_ACTIVATION');
+    it('excludes a synthetic null entry at any height', function () {
+        const KEY = 'attest_zero_conf_activation.ATTEST_ZERO_CONF_ACTIVATION';
+        const CRD = require.resolve('../../../../src/consensus_rules_digest.js');
+        const realCrd = require.cache[CRD];
+        const restore = stubRegistryRow(KEY, { mainnet: null, testnet: 151800, regtest: 0 });
+        try {
+            delete require.cache[CRD];
+            const fresh = require('../../../../src/consensus_rules_digest.js');
+            for (const h of [0, 1000000, crd.FAR_FUTURE_HEIGHT_SENTINEL - 1]) {
+                expect(fresh.activeGatesAt(h, 'mainnet')).to.not.include(KEY);
+            }
+        } finally {
+            restore();
+            require.cache[CRD] = realCrd;
         }
     });
 
@@ -225,13 +235,15 @@ function registerCoinKeyedGateTest() {
     it('resolves the coin-keyed bridge gate per coin, and network-wide from the earliest armed chain', function () {
         const KEY = 'xchain_bridge_activation.XCHAIN_BRIDGE_ACTIVATION';
         expect(crd.knownGateKeys()).to.include(KEY);
-        // As shipped since the v0.19.0 cut: regtest 0 on every chain, mainnet on the far-future
-        // sentinel, and one sized testnet height per chain read from the map itself so this
-        // grades the resolver against whatever the train wrote.
+        // As shipped: regtest is 0, mainnet uses each chain's genesis height, and testnet uses one sized height per chain.
         const shipped = JSON.parse(crd.computeConsensusRulesDigest().gates[KEY]);
+        expect(crd.activeGatesAt(0, 'mainnet')).to.include(KEY);
         for (const coin of ['BTC', 'LTC', 'DOGE']) {
             expect(crd.activeGatesAt(0, 'regtest', coin)).to.include(KEY);
-            expect(crd.activeGatesAt(crd.FAR_FUTURE_HEIGHT_SENTINEL, 'mainnet', coin)).to.not.include(KEY);
+            const mainnet = shipped[coin + ':mainnet'];
+            expect(mainnet, coin + ':mainnet is a genesis height').to.be.a('number').above(0);
+            expect(crd.activeGatesAt(mainnet - 1, 'mainnet', coin)).to.not.include(KEY);
+            expect(crd.activeGatesAt(mainnet, 'mainnet', coin)).to.include(KEY);
             const h = shipped[coin + ':testnet'];
             expect(h, coin + ':testnet is a sized height').to.be.a('number').below(crd.FAR_FUTURE_HEIGHT_SENTINEL);
             expect(crd.activeGatesAt(h - 1, 'testnet', coin)).to.not.include(KEY);

@@ -54,7 +54,7 @@ describe('offer list enforcement regtest switch', function () {
         withEnv('armed', () => {
             const row = registry.get(KEY);
             for (const k of Object.keys(bare)) if (k !== 'regtest') assert.strictEqual(row[k], bare[k], k);
-            assert.strictEqual(registry.activeAt(KEY, 'mainnet', null, 1e6, 0), false);
+            assert.strictEqual(registry.activeAt(KEY, 'mainnet', null, 0, 0), true);
         });
     });
 
@@ -64,8 +64,8 @@ describe('offer list enforcement regtest switch', function () {
 
     it('does not arm any other row', function () {
         withEnv('armed', () => {
-            assert.strictEqual(registry.get('validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION').mainnet, registry.UNPINNED);
-            assert.strictEqual(registry.get('anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION').mainnet, registry.UNARMED);
+            assert.strictEqual(registry.get('validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION').mainnet, 0);
+            assert.strictEqual(registry.get('anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION').mainnet, 0);
         });
     });
 });

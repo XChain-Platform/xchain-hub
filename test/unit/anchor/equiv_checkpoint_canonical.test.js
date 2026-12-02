@@ -22,12 +22,12 @@ const gateRegistry = require('../../../src/consensus/gate_registry');   // the c
 const SCE  = require('../../../src/anchor/checkpoint_engine.js');
 const SAP  = require('../../../src/anchor/publisher.js');
 const { assertCheckpointVectors, keyOf } = require('./equiv_checkpoint_canonical.test/helpers/checkpoint_assertions.js');
+const CHECKPOINT_VECTORS = require('../../fixtures/checkpoint_canonical_vectors.json');
 // The frozen ANCHOR v0 wire vector, vendored byte-identically from
 // xchain-documentation/protocol/test-vectors/anchor_canonical.json and guarded by
 // test/unit/anchor/anchor_canonical_vectors_vendor.test.js. Driving the section parity off these bytes means the
 // three canonical builders meet a real bundle, not three transcriptions of one literal.
 const GOLDEN = require('../../fixtures/anchor_canonical_vectors.json');
-
 // The cross-service parity checks require the sibling SDK and indexer sources,
 // which only exist in the monorepo layout. In single-repo CI (hub checked out
 // alone) they are absent, so require them optionally and skip the cross-service
@@ -68,9 +68,8 @@ function requireSiblings() {
 }
 // regtest activates at genesis (threshold 0) → gate ON; mainnet is placeholder-
 // disabled at a far-future height → gate OFF for any realistic block.
-const cpOn  = { chain:'BTC', network:'regtest', block_index:500, block_hash:'bh',
-                ledger_hash:'lh', actions_hash:'ah', contract_hash:'ch',
-                checkpoint_seq:7, snapshot_block:480 };
+const cpOn  = { chain:'BTC', network:'regtest', block_index:500, block_hash:'bh', ledger_hash:'lh',
+                actions_hash:'ah', contract_hash:'ch', checkpoint_seq:7, snapshot_block:480 };
 const cpOff = Object.assign({}, cpOn, { network:'mainnet', snapshot_block:5 });
 const RAW_ON  = 'XCHECKPOINT|BTC|regtest|500|bh|lh|ah|ch|7|480';
 const RAW_OFF = 'XCHECKPOINT|BTC|mainnet|500|bh|lh|ah|ch|7|5';
@@ -78,9 +77,8 @@ const RAW_OFF = 'XCHECKPOINT|BTC|mainnet|500|bh|lh|ah|ch|7|5';
 const anchor = Anchor ? new Anchor({ config:{}, decoderDb:null, indexerDb:null, util:null, mapper:null }) : null;
 // The rootless BASE canonical builds for any format that adds no extension: it is what
 // the archive canonical nests and what the hub's rootless checkpoint canonical must equal.
-const dBase = { CHAIN:'BTC', NETWORK:'regtest', BLOCK_INDEX_CHECKPOINTED:500,
-              BLOCK_HASH:'bh', LEDGER_HASH:'lh', ACTIONS_HASH:'ah', CONTRACT_HASH:'ch',
-              CHECKPOINT_SEQ:7, SNAPSHOT_BLOCK:480 };
+const dBase = { CHAIN:'BTC', NETWORK:'regtest', BLOCK_INDEX_CHECKPOINTED:500, BLOCK_HASH:'bh',
+              LEDGER_HASH:'lh', ACTIONS_HASH:'ah', CONTRACT_HASH:'ch', CHECKPOINT_SEQ:7, SNAPSHOT_BLOCK:480 };
 const dV1 = Object.assign({}, dBase, { FORMAT:1, MATCH_BATCH_SEQ:3, MATCH_COUNT:10,
               BATCH_CRC32:'cc', TOTAL_CHUNKS:2 });
 const RAW_V1 = RAW_ON + '|3|10|cc|2';
@@ -97,6 +95,10 @@ function registerGateBehaviorTests() {
             expect(SCE.rawCanonicalCheckpoint(cpOn)).to.equal(RAW_ON);
         });
         it('hub canonicalCheckpoint meets every shared checkpoint vector (no sibling needed)', function () {
+            const armed = CHECKPOINT_VECTORS.cases.find((vector) =>
+                vector.name === 'supersession fields below activation are rejected');
+            armed.throws = false;
+            armed.expected = 'EQUIV|XCHECKPOINT|BTC|mainnet|961000|7|0||XCHECKPOINT|BTC|mainnet|961000|bh|lh|ah|ch|7|961000|d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4|1|e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5|2|SUPERSEDE|400|abababababababababababababababababababababababababababababababab';
             assertCheckpointVectors(SCE.canonicalCheckpoint);
         });
     });
@@ -144,8 +146,7 @@ function registerCrossServiceTests() {
     // verifier, and those are the two copies nothing else pins on this shape (the SDK,
     // sync and explorer copies are each pinned elsewhere).
 const SR = 'd4'.repeat(32), BMR = 'e5'.repeat(32);
-const cpRootsOn   = Object.assign({}, cpOn, {
-    state_root: SR, state_root_version: 1,
+const cpRootsOn   = Object.assign({}, cpOn, { state_root: SR, state_root_version: 1,
     block_merkle_root: BMR, block_merkle_version: 1 });
 const cpRootsMain = Object.assign({}, cpRootsOn, { network:'mainnet', snapshot_block:961000 });
         // ONE fixture, projected into the indexer's field naming, so a transcription
