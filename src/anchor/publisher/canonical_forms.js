@@ -160,7 +160,9 @@ const foldPublisherMethods = {
         };
     },
 
-    // Never checks the sender's election, so it claims the wrapper slot only once `admitted` (this envelope's bundle verdict) is true.
+    // The bundle verdict supplies the sender election check. Observe its signed archive
+    // request before a higher seq declines co-signing, but claim the wrapper slot only
+    // after every archive check succeeds.
     async coSignFoldArchiveRequest(envelope, admitted){
         let d = envelope && envelope.data;
         let a = d && d.archive;
@@ -184,16 +186,24 @@ const foldPublisherMethods = {
         let local = await this.db.getStateCheckpointByChain(
             String(cp.chain), String(d.network), Number(cp.block_index), Number(cp.checkpoint_seq));
         let mine = this.ownArchiveWrapper(local, cp);
-        if(!mine || Number(await this.getNextBatchSeq()) !== Number(a.batch_seq)) return null;
-        let canonical = foldArchiveCanonical(local[0], Number(a.batch_seq), Number(a.match_count),
+        let batchSeq = Number(a.batch_seq);
+        if(!mine || !Number.isSafeInteger(batchSeq)) return null;
+        let nextSeq = Number(await this.getNextBatchSeq());
+        if(batchSeq < nextSeq) return null;
+        let canonical = foldArchiveCanonical(local[0], batchSeq, Number(a.match_count),
                                              String(a.batch_crc32), Number(a.total_chunks));
         if(!ValidatorIdentity.verify(canonical, String(a.sig || ''), sender)) return null;
+        // Await admission before signing-set and body verification because this
+        // observation also serves hubs that cannot co-sign or reject the body bytes.
+        if((await admitted) !== true) return null;
+        this.recordObservedArchiveLeader(batchSeq, sender, cp);
+        if(nextSeq !== batchSeq) return null;
         let signingSet = await this.archiveSigningSet(mine);
         if(!signingSet.some(v => String(v.pubkey).toLowerCase() === myPubkey)) return null;
         let archive = this.decodeArchiveProposal(a);
         if(!archive || !(await this.verifyArchiveAgainstLocal(
             archive, Number(mine.snapshot_block), mine.network))) return null;
-        if((await admitted) !== true || !(await this.claimArchiveWrapperSlot(canonical))) return null;
+        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
         return {
             batchSeq: Number(a.batch_seq), sender, cp, archive, batchCrc32: String(a.batch_crc32).toLowerCase(),
             matchCount: Number(a.match_count), totalChunks: Number(a.total_chunks),
@@ -311,7 +321,8 @@ const foldPublisherMethods = {
                                                            broadcaster, archiveSection.cp);
         // Count a partial archive's seq as consumed, as followers do from our FINALIZED: its
         // rows may stamp nothing, and the fold co-sign needs every hub to draw the same next seq
-        if(lostChunks > 0) this.noteConsumedBatchSeq(archiveSection.batchSeq, 'own partial fold archive ' + txid);
+        if(lostChunks > 0) this.noteConsumedBatchSeq(archiveSection.batchSeq, 'own partial fold archive ' + txid,
+                                                    'own-partial-fold');
         let ids = this.archiveBackfillIds(archiveSection, lostChunks, true, false);
         let backfillArgs = [archiveSection.batchSeq, ids.matchIds, txid, ids.callIds, ids.rewardIds,
                             ids.bridgeIds, ids.policyIds, ids.checkpointIds,

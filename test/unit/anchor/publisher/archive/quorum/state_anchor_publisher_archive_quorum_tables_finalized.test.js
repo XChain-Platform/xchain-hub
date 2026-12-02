@@ -228,6 +228,27 @@ describe('archive quorum-table deferred FINALIZED staging', function () {
 });
 
 describe('archive quorum-table received FINALIZED handling', function () {
+    it('learns the seq only from the archive leader observed for that batch', async function () {
+        const leader = new ValidatorIdentity('33'.repeat(32));
+        const sender = leader.getPubkeyHex().toLowerCase();
+        const { pub } = publisher();
+        const learned = [];
+        let observed = false;
+        pub.getActiveOraclePublishPubkeys = async () => [sender];
+        pub.isObservedArchiveLeader = () => observed;
+        pub.noteConsumedBatchSeq = (seq) => learned.push(seq);
+        pub.verifyFinalizedAgainstLocal = async () => false;
+        const d = { batch_seq: 7, txid: null, matches: [], sig_pubkey: sender };
+        d.sig = leader.sign(pub.finalizedCanonical(7, null, 0));
+
+        await pub.handleFinalized({ data: d });
+        expect(learned, 'an unobserved member moves no floor').to.deep.equal([]);
+
+        observed = true;
+        await pub.handleFinalized({ data: d });
+        expect(learned, 'the observed leader teaches its batch seq').to.deep.equal([7]);
+    });
+
     it('treats missing optional fields as empty and stamps none of them', async function () {
         const leader = new ValidatorIdentity('22'.repeat(32));
         const sender = leader.getPubkeyHex().toLowerCase();

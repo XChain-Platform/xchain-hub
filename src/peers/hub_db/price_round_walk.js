@@ -9,13 +9,14 @@ const { groupKey } = require('./price_round_groups.js');
 
 // A producer round's pair rows are not always served together: a pair that was a skipped placeholder keeps its
 // earlier id when the round finalizes, so one round can start on one page and finish many pages later. A
-// round that fails its check from the rows seen so far is therefore held back until the walk ends. It is
-// checked once more after all pages arrive, rather than after every fragment. Only a round still failing
-// at the end is counted, logged and remembered. The caps bound round keys, rows and retained wire bytes.
+// round that fails its check from the rows seen so far is therefore held back until the walk ends. The
+// group buffer flushes at its byte cap, and pooled failures have separate key, row and byte caps. An
+// aborted walk stores complete verified rounds but does not remember failures or replace split retries.
 const MAX_POOLED_ROUNDS = 256;
 const MAX_POOLED_ROWS_PER_ROUND = 256;
 const MAX_POOLED_BYTES_PER_ROUND = 2 * 1024 * 1024;
 const MAX_POOLED_BYTES_PER_WALK = 32 * 1024 * 1024;
+const MAX_BUFFERED_BYTES_PER_WALK = 32 * 1024 * 1024;
 const MAX_SPLIT_RETRY_ROUNDS = 64;
 // Consecutive walks a table may be held behind only because each one queued a new split round.
 const MAX_SPLIT_RETRY_HOLDS = 3;
@@ -195,8 +196,8 @@ function settleRound(catchup, walk, entry) {
     if (unheld.length === 0) return;
     const logged = entry.capacityReason ? { ok: false, reason: refusalReason(entry.verdict) +
         ' (not joined: ' + entry.capacityReason + ')' } : entry.verdict;
-    logRefusal(catchup, walk, unheld[0], logged);
-    if (entry.verdict !== KNOWN_REFUSAL && !entry.skipMemo) {
+    if (entry.verdict !== KNOWN_REFUSAL) logRefusal(catchup, walk, unheld[0], logged);
+    if (!walk.aborted && entry.verdict !== KNOWN_REFUSAL && !entry.skipMemo) {
         const identity = walk.peerIdentity || walk.peer;
         const rows = entry.verificationRows || entryRows(entry);
         catchup.refusals.remember(catchup.refusals.keyForGroup(identity, walk.table, rows));
@@ -282,6 +283,10 @@ async function finishEntry(catchup, walk, key, entry) {
             return;
         }
     }
+    if (walk.aborted) {
+        forgetEntry(walk, key, entry);
+        return;
+    }
     const lasting = entry.verdict === KNOWN_REFUSAL || Boolean(entry.verdict && entry.verdict.deferred === true);
     settleSplitRetry(catchup, walk, key, entry, lasting);
     forgetEntry(walk, key, entry);
@@ -293,6 +298,7 @@ async function settlePooledRounds(catchup, walk) {
     for (const [key, entry] of walk.pool ? Array.from(walk.pool.entries()) : []) {
         await finishEntry(catchup, walk, key, entry);
     }
+    if (walk.aborted) return;
     if (!catchup.splitRetryRounds) catchup.splitRetryRounds = new Map();
     const previous = retryRounds(catchup, walk.table);
     const queued = queuedSplitRetries(catchup, walk);
@@ -311,7 +317,8 @@ async function settlePooledRounds(catchup, walk) {
 }
 
 module.exports = {
-    processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal,
+    processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal, rowBytes,
     KNOWN_REFUSAL, MAX_POOLED_ROUNDS, MAX_POOLED_ROWS_PER_ROUND,
-    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK, MAX_SPLIT_RETRY_ROUNDS
+    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK, MAX_BUFFERED_BYTES_PER_WALK,
+    MAX_SPLIT_RETRY_ROUNDS
 };

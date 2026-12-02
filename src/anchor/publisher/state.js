@@ -171,24 +171,15 @@ module.exports = {
         // checkpoint row exists even when no archive section rode the transaction, so
         // FINALIZED must also bind the co-signed archive content before stamping rows.
         this._observedFoldArchiveKeys = new Map();
-        // Highest batch_seq this hub has learned the FEDERATION already consumed, from
-        // evidence other than its own rows: an authenticated XANC_FINALIZED, a co-sign
-        // refusal naming the refuser's own consumed seq, or an archive head resolved
-        // on-chain. -1 means "nothing beyond what our tables show".
-        //
-        // getNextBatchSeq is MAX(batch_seq)+1 over THIS hub's rows, which equals the
-        // federation's next seq only while every back-fill has landed. A hub that missed
-        // one (a withheld/dropped XANC_FINALIZED) draws a seq the federation already
-        // spent and rebuilds rows it already archived. This floor carries that knowledge
-        // until the missed back-fill actually arrives, so the stale hub converges on the
-        // leader's seq without a schema change (there is no table to persist it in, so it
-        // is deliberately process-local and re-learned after a restart from the next
-        // FINALIZED, refusal or on-chain adopt).
+        // Highest batch_seq seen across all consumed-seq evidence, retained for
+        // diagnostics and compatibility with callers that inspect the scalar.
         this._observedConsumedBatchSeq = -1;
-        // Sanity bound on that floor. A Byzantine (but signature-verified) member could
-        // otherwise announce an absurd seq and permanently skip the numbering; a jump
-        // wider than this is logged and ignored, and the honest floor arrives with the
-        // next announcement.
+        // Keep each authenticated peer or local evidence source independent. An
+        // implausible claim spoils only its own slot, while another source can still
+        // teach an honest floor and a skipped claim becomes usable after rows catch up.
+        this._consumedSeqBySource = new Map();
+        this._consumedSeqImplausibleWarned = new Map();
+        // Bound every source at read time against the caller's row-derived base.
         this._archiveSeqFloorMaxJump = 1024;
         // Highest batch seq THIS hub's own DOGE address spent (its own heads, never peer
         // input), so the v1 leader draw honours it without the jump cap. -1 means none known.
@@ -264,7 +255,7 @@ module.exports = {
                 logger.warn('StateAnchorPublisher: archive batch-seq floor was not seeded at boot because the DOGE indexer returned an invalid seq ' + String(outcome.raw));
                 return;
             }
-            this.noteConsumedBatchSeq(outcome.seq, 'boot-time floor seed from the DOGE indexer');
+            this.noteConsumedBatchSeq(outcome.seq, 'boot-time floor seed from the DOGE indexer', 'doge-boot-seed');
             // Also hold it as our own floor, which the jump cap never discards and a later failed read keeps
             this.noteOwnArchiveSeq(outcome.seq);
             this._ownArchiveSeqFloorKnown = true;

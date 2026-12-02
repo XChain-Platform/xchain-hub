@@ -121,7 +121,8 @@ module.exports = {
         for(let rr of (archive.rewards || [])){
             if(!(await this.verifyArchivedReward(rr, archive))) return false;
         }
-        let groups = this.archivedSnapshotGroups(archive);
+        const groups = this.archivedSnapshotGroups(archive);
+        if(!groups) return false;
         if(!this.seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock)) return false;
         return this.verifyArchivedSnapshotGroups(groups, archive);
     },
@@ -317,27 +318,26 @@ module.exports = {
         }
         return true;
     },
-
-        // Key the inner map on `pubkey|source`, NOT pubkey alone. At/above
-        // STAKE_WEIGHTED_QUORUM the snapshot is one row per (source, pubkey), so a key
-        // delegated by two sources contributes TWO rows; a pubkey-only map collapsed
-        // them to one, making archived.size < resolved.length so `resolved.length !==
-        // archived.size` rejected every archive containing a multi-source key (the
-        // co-sign stall). The builder (buildArchive) already emits both rows, so the
-        // verifier is the odd one out. Inert below SWQ, where source='' and there is one
-        // row per pubkey (key becomes `pubkey|`).
+        // Key rows on `pubkey|source` so distinct delegations remain distinct.
+        // Reject repeated keys because recovery retains both rows and uses the first
+        // source weight, while overwriting here would verify the last row.
     archivedSnapshotGroups(archive){
-    let groups = new Map();              // block|capability -> Map<pubkey|source, {amount, source}>
-    for(let s of (archive.capability_snapshots || [])){
-        let key = Number(s.snapshot_block) + '|' + String(s.capability);
+    const groups = new Map();            // block|capability -> Map<pubkey|source, {amount, source}>
+    for(const s of (archive.capability_snapshots || [])){
+        const key = Number(s.snapshot_block) + '|' + String(s.capability);
         if(!groups.has(key)) groups.set(key, new Map());
-        let sSource = String(s.source != null ? s.source : '');
-        groups.get(key).set(String(s.signing_pubkey).toLowerCase() + '|' + sSource,
-                            { amount: String(s.amount), source: sSource });
+        const sSource = String(s.source != null ? s.source : '');
+        const rowKey = String(s.signing_pubkey).toLowerCase() + '|' + sSource;
+        const group = groups.get(key);
+        if(group.has(rowKey)){
+            logger.warn('StateAnchorPublisher: archive capability_snapshots repeats row ' + key + '|' +
+                        String(s.signing_pubkey).substring(0, 12) + '...|' + sSource + '; NOT signing');
+            return null;
+        }
+        group.set(rowKey, { amount: String(s.amount), source: sSource });
     }
         return groups;
     },
-
         // COMPLETENESS. `groups` is derived from archive.capability_snapshots, which is
         // ATTACKER-SUPPLIED, so iterating it alone only proves the groups the leader chose
         // to include are honest. A Byzantine elected leader that DROPS a whole

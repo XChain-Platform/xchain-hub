@@ -29,6 +29,7 @@ const COUNTERS = [
     ['takeoverPublished', 'xchain_oracle_publisher_takeover_published_total', 3],
     ['takeoverDeclinedUnproven', 'xchain_oracle_publisher_takeover_declined_unproven_total', 7],
     ['takeoverDeclinedReadError', 'xchain_oracle_publisher_takeover_declined_read_error_total', 8],
+    ['takeoverReadRetryExhausted', 'xchain_oracle_publisher_takeover_read_retry_exhausted_total', 9],
     ['takeoverDeferred', 'xchain_oracle_publisher_takeover_deferred_total', 4],
     ['snapshotDarkSpells', 'xchain_oracle_publisher_set_unresolved_spells_total', 3]
 ];

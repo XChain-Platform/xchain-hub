@@ -39,13 +39,6 @@ module.exports = {
         if(pubkeys.length === 0 || !pubkeys.includes(sender)) return;
         if(!ValidatorIdentity.verify(this.finalizedCanonical(Number(d.batch_seq), d.txid, d.matches.length),
                                      String(d.sig || ''), sender)) return;
-        // batch_seq is bound into the canonical just verified and the sender is
-        // an oracle_publish member, so this is authenticated evidence that the seq is
-        // spent. Learn it HERE, ahead of the observed-leader gate below: a hub that
-        // missed the SIGN_REQ (the very hub most likely to be behind) is rejected by that
-        // gate and would otherwise learn nothing, then draw the taken seq on its own next
-        // round. Recording the floor stamps no rows, so it cannot suppress anything.
-        this.noteConsumedBatchSeq(Number(d.batch_seq), 'XANC_FINALIZED from ' + sender.substring(0, 12) + '...');
         // Authenticate the FINALIZED sender as an archive leader we actually
         // observed getting elected for THIS batch_seq (via handleSignReq). The
         // archive election is keyed on election_block, which the FINALIZED
@@ -62,6 +55,11 @@ module.exports = {
         // IGNORE-deduped). A Byzantine ELECTED leader announcing a never-published
         // txid is the residual, closable only by on-chain DOGE txid verification.
         if(!this.isObservedArchiveLeader(Number(d.batch_seq), sender)) return;
+        // Only the archive leader observed for this batch may teach its consumed seq.
+        // Fold followers record an admitted, signature-verified leader before a higher
+        // seq makes them decline the archive co-sign, preserving stale-hub catch-up.
+        this.noteConsumedBatchSeq(Number(d.batch_seq), 'XANC_FINALIZED from ' + sender.substring(0, 12) + '...',
+                                  'peer:' + sender);
         // XANC-FINALIZED-CONTENT-1: the signed canonical binds only (batch_seq,
         // txid, match COUNT); the match/call/reward id+status lists are UNSIGNED
         // wire fields. The observed-leader gate above bounds WHO may send this,

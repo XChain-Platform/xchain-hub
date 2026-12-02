@@ -202,7 +202,8 @@ module.exports = {
             // one our rows produced, which is the on-chain form of "we are behind on the
             // back-fill". Strongest evidence available (no peer asserted it), so feed the
             // floor and stop the next round from re-drawing a seq DOGE already carries.
-            this.noteConsumedBatchSeq(chunkSeq, 'archive head found on DOGE under batch ' + chunkSeq);
+            this.noteConsumedBatchSeq(chunkSeq, 'archive head found on DOGE under batch ' + chunkSeq,
+                                      'doge-adopted-head');
         }
         return chunkSeq;
     },

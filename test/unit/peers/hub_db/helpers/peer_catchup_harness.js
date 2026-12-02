@@ -64,6 +64,7 @@ function makeCatchup(overrides) {
         maxPooledRowsPerRound: opts.maxPooledRowsPerRound,
         maxPooledBytesPerRound: opts.maxPooledBytesPerRound,
         maxPooledBytesPerWalk: opts.maxPooledBytesPerWalk,
+        maxBufferedBytesPerWalk: opts.maxBufferedBytesPerWalk,
         warnIntervalMs: 60000,
         retryIntervalMs: opts.retryIntervalMs,
         maxRetryIntervalMs: opts.maxRetryIntervalMs,

@@ -120,7 +120,11 @@ async function authenticatesConsumedSeqRefusalMembership(){
         batchSeq: 7,
         done: false,
         electionBlock: 500,
-        cp: checkpoint({ network: 'roundnet' })
+        cp: checkpoint({ network: 'roundnet' }),
+        validators: [{ pubkey: leader.pubkey }, { pubkey: outsider.pubkey }],
+        quorum: 2,
+        weighted: false,
+        signatures: new Map([[leader.pubkey, 'leader']])
     };
     Reflect.set(leader.pub, '_archiveRound', round);
     let followerSet = [leader.pubkey];
@@ -152,6 +156,71 @@ async function authenticatesConsumedSeqRefusalMembership(){
     await leader.pub.handleSign(refusal);
     expect(learned).to.deep.equal([7]);
     expect(round.done).to.equal(true);
+}
+
+function refusalEnvelope(leader, node, consumedSeq){
+    return { data: {
+        batch_seq: 7, sig_pubkey: node.pubkey, sig: '', consumed_seq: consumedSeq,
+        refusal_sig: node.identity.sign(leader.pub.seqRefusalCanonical(7, consumedSeq))
+    }};
+}
+
+function prepareRefusalRound(bus, weighted, weights){
+    const leader = bus.nodes[0];
+    const validators = bus.nodes.slice(0, 4).map((node, i) => ({
+        pubkey: node.pubkey, source: 'source-' + i, weight: String(weights ? weights[i] : 1)
+    }));
+    const round = {
+        batchSeq: 7, done: false, electionBlock: 500, cp: checkpoint({ network: 'roundnet' }),
+        validators, quorum: 3, weighted, signatures: new Map([[leader.pubkey, 'leader']]), timer: null
+    };
+    const learned = [];
+    Reflect.set(leader.pub, '_archiveRound', round);
+    leader.pub.archiveFollowerPubkeys = async () => bus.nodes.map(node => node.pubkey);
+    leader.pub.noteConsumedBatchSeq = (seq) => learned.push(seq);
+    return { leader, round, learned };
+}
+
+async function waitsUntilCountQuorumIsUnreachable(){
+    const bus = buildMesh(5);
+    const { leader, round, learned } = prepareRefusalRound(bus, false);
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[4], 20));
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[1], 12));
+    expect(round.done, 'an outsider and one signing member cannot block quorum').to.equal(false);
+    expect(learned).to.deep.equal([]);
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[2], 9));
+    expect(round.done).to.equal(true);
+    expect(learned, 'the blocking set advances only to its minimum claim').to.deep.equal([9]);
+}
+
+async function countsDuplicateAndAlreadySignedRefusalsOnce(){
+    const bus = buildMesh(4);
+    const { leader, round, learned } = prepareRefusalRound(bus, false);
+    round.signatures.set(bus.nodes[1].pubkey, 'signed');
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[1], 30));
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[2], 12));
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[2], 10));
+    expect(round.done, 'a signer and one distinct refuser leave quorum reachable').to.equal(false);
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[3], 9));
+    expect(round.done).to.equal(true);
+    expect(learned).to.deep.equal([9]);
+}
+
+async function usesStakeThresholdForRefusalReachability(){
+    const bus = buildMesh(4);
+    const { leader, round, learned } = prepareRefusalRound(bus, true, [40, 30, 20, 10]);
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[3], 12));
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[2], 11));
+    expect(round.done, 'seventy percent remaining stake can still reach quorum').to.equal(false);
+
+    await leader.pub.handleSign(refusalEnvelope(leader, bus.nodes[1], 9));
+    expect(round.done).to.equal(true);
+    expect(learned).to.deep.equal([9]);
 }
 
 async function checksFinalizedRewardMirrorMembership(){
@@ -214,6 +283,9 @@ function archiveFollowerSetSeamTests(){
     it('handleSignReq resolves election and snapshot checks on the checkpoint network, with hub fallback', resolvesFollowerChecksOnCheckpointNetwork);
     it('handleSignReq preserves sender_not_elected_or_unlocked and signer_not_in_snapshot_set refusals', preservesSignRequestRefusals);
     it('handleSign authenticates consumed_seq refusal membership on the open round checkpoint network', authenticatesConsumedSeqRefusalMembership);
+    it('handleSign waits until count quorum is unreachable before abandoning', waitsUntilCountQuorumIsUnreachable);
+    it('handleSign counts duplicate and already signed refusals once', countsDuplicateAndAlreadySignedRefusalsOnce);
+    it('handleSign uses stake threshold for refusal reachability', usesStakeThresholdForRefusalReachability);
     it('applyFinalized checks reward-mirror membership on the observed checkpoint network', checksFinalizedRewardMirrorMembership);
     it('archiveFollowerPubkeys returns exactly what getActiveOraclePublishPubkeys returns today', delegatesToActiveOraclePublishPubkeys);
 }

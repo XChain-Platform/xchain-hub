@@ -50,8 +50,9 @@ function installFoldAttestHooks(){
     attestRoundMethods.handleAttestSignReq = async function(envelope){
         // Gate the archive co-sign on THIS request's own verdict, never on a flag set by
         // patching the shared broadcast, which overlapping requests would trip for each other.
-        // Verification runs alongside the bundle handler, but the durable wrapper slot is
-        // claimed only once that verdict is true, so a declined sender cannot burn it.
+        // Start request validation alongside the bundle handler. Archive admission is
+        // awaited before signing-set and body verification so a declined sender cannot
+        // become an observed archive leader or burn the durable wrapper slot.
         let verdict = handleReq.call(this, envelope).then(v => v === true);
         let archiveReply = this.coSignFoldArchiveRequest(envelope, verdict).catch(() => null);
         let peerManager = this.peerManager;

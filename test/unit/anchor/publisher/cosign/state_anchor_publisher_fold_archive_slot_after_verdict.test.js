@@ -38,6 +38,7 @@ function setup() {
     let pub      = follower.pub;
     let claims   = [];
     let sent     = [];
+    let realGetNextBatchSeq = pub.getNextBatchSeq.bind(pub);
     pub.peerManager.broadcast = (type, data) => { sent.push({ type, data }); };
     pub.coSignFoldArchiveRequest = realCoSign;
     pub.hub.resolveDogeLatestBlock = async () => 100;
@@ -47,7 +48,6 @@ function setup() {
     pub.decodeArchiveProposal = () => ({ network: row.network, matches: [] });
     pub.verifyArchiveAgainstLocal = async () => true;
     pub.claimArchiveWrapperSlot = async (canonical) => { claims.push(String(canonical)); return true; };
-    pub.recordObservedArchiveLeader = () => {};
     pub.recordObservedArchiveContent = () => {};
     function reqFrom(node, matchCount) {
         let cp = node.pub.cpFromRow(row);
@@ -62,52 +62,98 @@ function setup() {
                        batch_crc32: '0000000' + matchCount, total_chunks: 1, sig: node.identity.sign(canonical) }
         }};
     }
-    return { leader, rogue, follower, reqFrom, claims, sent };
+    return { leader, rogue, follower, reqFrom, claims, sent, realGetNextBatchSeq };
 }
 
 const archiveSigs = (sent) => sent.filter(s => s.type === XANCPUB_SIGN && s.data && s.data.archive_sig);
+
+function registerWrapperSlotTests() {
+    beforeEach(function () { arMod.ANCHOR_REWARD_ACTIVATION.regtest = 0; });
+
+    it('never claims the wrapper slot for a rank-locked sender, then co-signs the elected leader', async function () {
+        let { leader, rogue, follower, reqFrom, claims, sent } = setup();
+        await follower.pub.handleAttestSignReq(reqFrom(rogue, 1));
+        expect(claims, 'a declined request must not latch the slot').to.deep.equal([]);
+        expect(sent.length, 'nothing broadcast for a rank-locked proposer').to.equal(0);
+
+        await follower.pub.handleAttestSignReq(reqFrom(leader, 2));
+        expect(claims.length, 'the elected leader claims the slot').to.equal(1);
+        expect(archiveSigs(sent).length, 'archive co-signed for the leader').to.equal(1);
+    });
+
+    it('leaves the real slot latch free for the leader after a rank-locked request', async function () {
+        let { leader, rogue, follower, reqFrom, sent } = setup();
+        let pub = follower.pub;
+        delete pub.claimArchiveWrapperSlot;   // back to the durable first-writer-wins latch
+        let canonical = (n) => forms.foldArchiveCanonical(follower.db.checkpoints[0], 7, n, '0000000' + n, 1);
+        expect(pub.attestSlotOf(canonical(1)), 'the canonical carries an EQUIV slot').to.not.equal(null);
+        await pub.handleAttestSignReq(reqFrom(rogue, 1));
+        expect(pub.archiveWrapperSlotHeld(canonical(1)), 'declined request holds no slot').to.equal(false);
+        await pub.handleAttestSignReq(reqFrom(leader, 2));
+        expect(pub.archiveWrapperSlotHeld(canonical(2))).to.equal(true);
+        expect(pub._archiveWrapperSlotRefusals || 0, 'no second-payload refusal').to.equal(0);
+        expect(archiveSigs(sent).length).to.equal(1);
+    });
+
+    it('claims nothing without a true verdict when called directly', async function () {
+        let { leader, follower, reqFrom, claims } = setup();
+        let env = reqFrom(leader, 3);
+        for (let verdict of [undefined, false, Promise.resolve(false), 'true']) {
+            expect(await follower.pub.coSignFoldArchiveRequest(env, verdict)).to.equal(null);
+        }
+        expect(claims).to.deep.equal([]);
+        let signed = await follower.pub.coSignFoldArchiveRequest(env, Promise.resolve(true));
+        expect(signed).to.not.equal(null);
+        expect(claims.length).to.equal(1);
+    });
+}
+
+function registerObservedFloorTests() {
+    it('observes only an admitted signed leader before declining a higher seq', async function () {
+        let { leader, follower, reqFrom, claims } = setup();
+        let valid = reqFrom(leader, 4);
+        follower.pub.getNextBatchSeq = async () => 5;
+        expect(await follower.pub.coSignFoldArchiveRequest(valid, true)).to.equal(null);
+        expect(follower.pub.isObservedArchiveLeader(7, leader.pubkey)).to.equal(true);
+        expect(follower.pub.observedArchiveCheckpoint(7)).to.deep.include({
+            chain: valid.data.archive.checkpoint.chain,
+            checkpoint_seq: valid.data.archive.checkpoint.checkpoint_seq
+        });
+        expect(claims).to.deep.equal([]);
+
+        for (let kind of ['declined', 'unsigned', 'stale']) {
+            let current = setup();
+            let request = current.reqFrom(current.leader, 5);
+            current.follower.pub.getNextBatchSeq = async () => kind === 'stale' ? 8 : 5;
+            if(kind === 'unsigned') request.data.archive.sig = 'invalid';
+            let admitted = kind !== 'declined';
+            expect(await current.follower.pub.coSignFoldArchiveRequest(request, admitted)).to.equal(null);
+            expect(current.follower.pub.isObservedArchiveLeader(7, current.leader.pubkey), kind).to.equal(false);
+        }
+    });
+
+    it('converges the real follower floor after a higher-seq decline and FINALIZED', async function () {
+        let { leader, follower, reqFrom, realGetNextBatchSeq } = setup();
+        follower.pub.getNextBatchSeq = realGetNextBatchSeq;
+        expect(await follower.pub.getNextBatchSeq()).to.equal(0);
+        expect(await follower.pub.coSignFoldArchiveRequest(reqFrom(leader, 6), true)).to.equal(null);
+        expect(follower.pub.isObservedArchiveLeader(7, leader.pubkey)).to.equal(true);
+
+        let d = { batch_seq: 7, txid: null, matches: [], sig_pubkey: leader.pubkey };
+        d.sig = leader.identity.sign(follower.pub.finalizedCanonical(7, null, 0));
+        await follower.pub.handleFinalized({ data: d });
+        leader.pub.noteConsumedBatchSeq(7, 'own finalized archive', 'own-finalized');
+
+        expect(await follower.pub.getNextBatchSeq()).to.equal(8);
+        expect(await follower.pub.getNextBatchSeq()).to.equal(await leader.pub.getNextBatchSeq());
+    });
+}
 
 describe('StateAnchorPublisher', function () {
     registerMeshHooks();
 
     describe('fold-archive wrapper slot claimed only after the bundle verdict', function () {
-        beforeEach(function () { arMod.ANCHOR_REWARD_ACTIVATION.regtest = 0; });
-
-        it('never claims the wrapper slot for a rank-locked sender, then co-signs the elected leader', async function () {
-            let { leader, rogue, follower, reqFrom, claims, sent } = setup();
-            await follower.pub.handleAttestSignReq(reqFrom(rogue, 1));
-            expect(claims, 'a declined request must not latch the slot').to.deep.equal([]);
-            expect(sent.length, 'nothing broadcast for a rank-locked proposer').to.equal(0);
-
-            await follower.pub.handleAttestSignReq(reqFrom(leader, 2));
-            expect(claims.length, 'the elected leader claims the slot').to.equal(1);
-            expect(archiveSigs(sent).length, 'archive co-signed for the leader').to.equal(1);
-        });
-
-        it('leaves the real slot latch free for the leader after a rank-locked request', async function () {
-            let { leader, rogue, follower, reqFrom, sent } = setup();
-            let pub = follower.pub;
-            delete pub.claimArchiveWrapperSlot;   // back to the durable first-writer-wins latch
-            let canonical = (n) => forms.foldArchiveCanonical(follower.db.checkpoints[0], 7, n, '0000000' + n, 1);
-            expect(pub.attestSlotOf(canonical(1)), 'the canonical carries an EQUIV slot').to.not.equal(null);
-            await pub.handleAttestSignReq(reqFrom(rogue, 1));
-            expect(pub.archiveWrapperSlotHeld(canonical(1)), 'declined request holds no slot').to.equal(false);
-            await pub.handleAttestSignReq(reqFrom(leader, 2));
-            expect(pub.archiveWrapperSlotHeld(canonical(2))).to.equal(true);
-            expect(pub._archiveWrapperSlotRefusals || 0, 'no second-payload refusal').to.equal(0);
-            expect(archiveSigs(sent).length).to.equal(1);
-        });
-
-        it('claims nothing without a true verdict when called directly', async function () {
-            let { leader, follower, reqFrom, claims } = setup();
-            let env = reqFrom(leader, 3);
-            for (let verdict of [undefined, false, Promise.resolve(false), 'true']) {
-                expect(await follower.pub.coSignFoldArchiveRequest(env, verdict)).to.equal(null);
-            }
-            expect(claims).to.deep.equal([]);
-            let signed = await follower.pub.coSignFoldArchiveRequest(env, Promise.resolve(true));
-            expect(signed).to.not.equal(null);
-            expect(claims.length).to.equal(1);
-        });
+        registerWrapperSlotTests();
+        registerObservedFloorTests();
     });
 });

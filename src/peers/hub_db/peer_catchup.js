@@ -11,9 +11,10 @@ const { advanceCursor, groupKey } = require('./price_round_groups.js');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version.js');
 const { withoutWireId, verifiedRowOr, notMirrored, rowAlreadyHeld, storeVerifiedRow,
     storeVerifiedRound, localRoundRows } = require('./catchup_rows.js');
-const { processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal,
+const { processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal, rowBytes,
     KNOWN_REFUSAL, MAX_POOLED_ROUNDS, MAX_POOLED_ROWS_PER_ROUND,
-    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK } = require('./price_round_walk.js');
+    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK, MAX_BUFFERED_BYTES_PER_WALK
+} = require('./price_round_walk.js');
 const { connectedSignerPeers } = require('./signer_peers.js');
 const { peerFeedUrl, requestJson, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE } = require('./peer_feed_http.js');
 
@@ -46,6 +47,7 @@ class HubDbPeerCatchup {
         this.maxPooledRowsPerRound = positiveOr(opts.maxPooledRowsPerRound, MAX_POOLED_ROWS_PER_ROUND);
         this.maxPooledBytesPerRound = positiveOr(opts.maxPooledBytesPerRound, MAX_POOLED_BYTES_PER_ROUND);
         this.maxPooledBytesPerWalk = positiveOr(opts.maxPooledBytesPerWalk, MAX_POOLED_BYTES_PER_WALK);
+        this.maxBufferedBytesPerWalk = positiveOr(opts.maxBufferedBytesPerWalk, MAX_BUFFERED_BYTES_PER_WALK);
         this.warnIntervalMs = positiveOr(opts.warnIntervalMs, DEFAULT_WARN_INTERVAL_MS);
         this.retryIntervalMs = positiveOr(opts.retryIntervalMs, DEFAULT_RETRY_INTERVAL_MS);
         this.maxRetryIntervalMs = positiveOr(opts.maxRetryIntervalMs, DEFAULT_MAX_RETRY_INTERVAL_MS);
@@ -275,7 +277,7 @@ class HubDbPeerCatchup {
 
     async catchUpTable(peer, table, verifier, peerIdentity, reads) {
         const walk = { peer, table, verifier, peerIdentity, reads, cursor: 0, leftBehind: false,
-            roundGroups: new Map(),
+            roundGroups: new Map(), roundGroupBytes: 0,
             refused: 0, knownRefused: 0, refusalLines: 0,
             limit: this.pageLimits.get(peer + '\u0000' + table) || this.pageSize };
         try {
@@ -294,9 +296,22 @@ class HubDbPeerCatchup {
                 if (!full) return this.endWalk(walk);
             }
         } catch (error) {
-            await settlePooledRounds(this, walk);
+            walk.aborted = true;
+            await this.salvageAbortedWalk(walk);
             this.refusals.flush();
             throw error;
+        }
+    }
+    async salvageAbortedWalk(walk) {
+        try { await this.flushRoundGroups(walk); }
+        catch (error) {
+            this.logger.warn(nodeUtil.format('Hub DB peer catch-up abort salvage failed while flushing groups:',
+                error && error.message ? error.message : error));
+        }
+        try { await settlePooledRounds(this, walk); }
+        catch (error) {
+            this.logger.warn(nodeUtil.format('Hub DB peer catch-up abort salvage failed while settling rounds:',
+                error && error.message ? error.message : error));
         }
     }
     async fetchPageWithResize(walk) {
@@ -316,7 +331,7 @@ class HubDbPeerCatchup {
         }
     }
     async endWalk(walk) {
-        for (const [key, group] of walk.roundGroups) await processRoundGroup(this, walk, key, group);
+        await this.flushRoundGroups(walk);
         await settlePooledRounds(this, walk);
         if (walk.refused > 0) this.logger.warn('Hub DB peer catch-up: ' + walk.refused + ' ' + walk.table +
             ' row(s) from ' + walk.peer + ' refused (' + walk.knownRefused + ' already known)' +
@@ -325,12 +340,27 @@ class HubDbPeerCatchup {
         this.refusals.flush();
         return walk.leftBehind;
     }
+    async flushRoundGroups(walk) {
+        for (const [key, group] of walk.roundGroups) {
+            await processRoundGroup(this, walk, key, group);
+            walk.roundGroups.delete(key);
+            if (walk.roundGroups.size === 0) walk.roundGroupBytes = 0;
+            else walk.roundGroupBytes = Math.max(0,
+                walk.roundGroupBytes - group.reduce((sum, row) => sum + rowBytes(row), 0));
+        }
+    }
     async processBatch(walk, rows) {
         for (const row of rows) {
             const key = groupKey(row);
             if (key !== null) {
+                const bytes = rowBytes(row);
+                if (walk.roundGroupBytes > 0 &&
+                    walk.roundGroupBytes + bytes > this.maxBufferedBytesPerWalk) {
+                    await this.flushRoundGroups(walk);
+                }
                 if (!walk.roundGroups.has(key)) walk.roundGroups.set(key, []);
                 walk.roundGroups.get(key).push(row);
+                walk.roundGroupBytes += bytes;
                 continue;
             }
             const localRow = withoutWireId(row);
@@ -340,7 +370,6 @@ class HubDbPeerCatchup {
             else if (!notMirrored(verdict)) countRefusal(walk, verdict);
         }
     }
-
     // A retryable or failed-read refusal is not remembered because a later walk may accept it. With
     // deferLasting a lasting refusal is returned unlogged and unremembered, for the walk to settle once
     // the rest of a producer round (the rows of priceRoundRows) has had every chance to arrive.

@@ -125,4 +125,26 @@ describe('archive capability groups: builder and follower agree per kind', funct
             expect(await pub.verifyArchivedSnapshotGroups(groups, stripped), key).to.equal(false);
         }
     });
+
+    it('refuses repeated capability rows without collapsing distinct sources', async function () {
+        const pub = buildPub();
+        const base = {
+            snapshot_block: WRAPPER_BLOCK, capability: 'archive_publish',
+            signing_pubkey: 'aa'.repeat(32), amount: '1', source: ''
+        };
+        const distinctSource = Object.assign({}, base, { source: 'src-b' });
+        const distinct = pub.archivedSnapshotGroups({ capability_snapshots: [base, distinctSource] });
+        expect(distinct).to.be.instanceof(Map);
+        expect(distinct.get(WRAPPER_BLOCK + '|archive_publish').size).to.equal(2);
+
+        for(const duplicate of [
+            Object.assign({}, base, { amount: '999' }),
+            Object.assign({}, base),
+            Object.assign({}, base, { signing_pubkey: base.signing_pubkey.toUpperCase() })
+        ]){
+            const archive = { network: 'regtest', matches: [], capability_snapshots: [duplicate, base] };
+            expect(pub.archivedSnapshotGroups(archive)).to.equal(null);
+            expect(await pub.verifyArchiveAgainstLocal(archive, WRAPPER_BLOCK, 'regtest')).to.equal(false);
+        }
+    });
 });

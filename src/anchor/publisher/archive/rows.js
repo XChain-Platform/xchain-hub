@@ -203,21 +203,30 @@ module.exports = {
         let local = (r && r.length > 0) ? Number(r[0].next_seq) : 0;
         // Start the leader's draw at its own floor, and measure the peer cap below from there
         if(Number.isSafeInteger(leaderMin) && leaderMin > local) local = leaderMin;
-        // The rows above are consensus-uniform only once every back-fill has
-        // landed. _observedConsumedBatchSeq carries the seqs the federation demonstrably
-        // spent while this hub was missing one, so the stale hub converges on the
-        // leader's numbering instead of re-proposing a taken seq until the withheld
-        // XANC_FINALIZED (which re-stamps the real rows) finally arrives.
-        let floor = this._observedConsumedBatchSeq + 1;
-        if(!(floor > local)) return local;
-        if(floor - local > this._archiveSeqFloorMaxJump){
-            logger.warn('StateAnchorPublisher: observed consumed batch seq ' + this._observedConsumedBatchSeq +
-                         ' is more than ' + this._archiveSeqFloorMaxJump + ' above our own next seq ' + local +
-                         '; ignoring it as implausible and keeping the row-derived seq');
-            return local;
+        // Evaluate sources independently so one implausible claim cannot mask a
+        // lower honest floor. Fall back to the scalar for old hand-built fixtures.
+        let sources = this._consumedSeqBySource instanceof Map && this._consumedSeqBySource.size > 0
+            ? this._consumedSeqBySource : new Map([['legacy', this._observedConsumedBatchSeq]]);
+        if(!(this._consumedSeqImplausibleWarned instanceof Map)) this._consumedSeqImplausibleWarned = new Map();
+        let consumed = -1;
+        for(let [source, seq] of sources){
+            let floor = Number(seq) + 1;
+            if(!(floor > local)) continue;
+            if(!Number.isSafeInteger(floor) || floor - local > this._archiveSeqFloorMaxJump){
+                if(this._consumedSeqImplausibleWarned.get(source) !== seq){
+                    this._consumedSeqImplausibleWarned.set(source, seq);
+                    logger.warn('StateAnchorPublisher: consumed batch seq ' + seq + ' from ' + source +
+                                 ' is more than ' + this._archiveSeqFloorMaxJump + ' above our own next seq ' +
+                                 local + '; ignoring that source as implausible');
+                }
+                continue;
+            }
+            if(Number(seq) > consumed) consumed = Number(seq);
         }
+        if(consumed < 0) return local;
+        let floor = consumed + 1;
         logger.warn('StateAnchorPublisher: own rows give next batch seq ' + local + ' but the federation has ' +
-                     'already consumed ' + this._observedConsumedBatchSeq + '; drawing ' + floor +
+                     'already consumed ' + consumed + '; drawing ' + floor +
                      ' (this hub is behind on an archive back-fill)');
         return floor;
     },
