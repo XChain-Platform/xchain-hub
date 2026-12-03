@@ -314,42 +314,44 @@ function responseDeadlineSuite() {
         expect((await get(server, '/hub-db/snapshot/price_snapshots').done).status).to.equal(200);
     });
 
-    it('does not start the response deadline while the database query is running', async function () {
-        const query = deferred();
-        let calls = 0;
-        const db = { async findPriceSnapshotsById() { calls++; await query.promise; return []; } };
-        const app = express();
-        mountSnapshotRoutes(app, snapshotCtx(db, {
-            HUB_SNAPSHOT_MAX_INFLIGHT: '1', HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '30'
-        }));
-        server = await listen(app);
+    it('does not start the response deadline while the database query is running', deadlineWaitsForQuery);
+}
 
-        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        let slow;
-        try {
-            slow = get(server, '/hub-db/snapshot/price_snapshots');
-            const enteredBy = Date.now() + 2000;
-            while (calls !== 1) {
-                if (Date.now() > enteredBy) throw new Error('database query was not reached in time');
-                await new Promise((resolve) => setImmediate(resolve));
-            }
-            await clock.tickAsync(80);
-            let refusedResult;
-            get(server, '/hub-db/snapshot/price_snapshots').done.then((result) => { refusedResult = result; });
-            const refusedBy = Date.now() + 2000;
-            while (!refusedResult && calls === 1) {
-                if (Date.now() > refusedBy) throw new Error('second request did not finish in time');
-                await new Promise((resolve) => setImmediate(resolve));
-            }
-            expect(calls, 'the second request must not reach the database').to.equal(1);
-            expect(refusedResult.status).to.equal(429);
-            query.resolve();
-            expect((await slow.done).status).to.equal(200);
-        } finally {
-            query.resolve();
-            clock.restore();
-        }
-    });
+// Spin on setImmediate (real, unfaked) until the predicate holds or two seconds pass.
+async function untilImmediate(predicate, label) {
+    const by = Date.now() + 2000;
+    while (!predicate()) {
+        if (Date.now() > by) throw new Error(label);
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+async function deadlineWaitsForQuery() {
+    const query = deferred();
+    let calls = 0;
+    const db = { async findPriceSnapshotsById() { calls++; await query.promise; return []; } };
+    const app = express();
+    mountSnapshotRoutes(app, snapshotCtx(db, {
+        HUB_SNAPSHOT_MAX_INFLIGHT: '1', HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '30'
+    }));
+    server = await listen(app);
+
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+        const slow = get(server, '/hub-db/snapshot/price_snapshots');
+        await untilImmediate(() => calls === 1, 'database query was not reached in time');
+        await clock.tickAsync(80);
+        let refusedResult;
+        get(server, '/hub-db/snapshot/price_snapshots').done.then((result) => { refusedResult = result; });
+        await untilImmediate(() => refusedResult || calls !== 1, 'second request did not finish in time');
+        expect(calls, 'the second request must not reach the database').to.equal(1);
+        expect(refusedResult.status).to.equal(429);
+        query.resolve();
+        expect((await slow.done).status).to.equal(200);
+    } finally {
+        query.resolve();
+        clock.restore();
+    }
 }
 
 describe('hub DB snapshot concurrency bound', function () {
