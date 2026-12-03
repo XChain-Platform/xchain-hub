@@ -25,7 +25,6 @@ const DEFAULT_INDEXER_READ_INTERVAL_MS = 200;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000, DEFAULT_BOOT_GRACE_MS = 30000;
 // How a table walk ended: complete, served with a failed indexer read, or served by no peer.
 const WALK_COMPLETE = 'complete', WALK_LEFT_BEHIND = 'left_behind', WALK_UNSERVED = 'unserved';
-
 function positiveOr(value, fallback) {
     return Number(value) > 0 ? Number(value) : fallback;
 }

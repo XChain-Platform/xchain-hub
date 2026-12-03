@@ -8,9 +8,9 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
 const crypto = require('crypto');
-const ValidatorIdentity = require('../../../../src/validators/identity.js');
-const canonicalForms = require('../../../../src/anchor/checkpoint_engine/canonical_forms.js');
-const finalizeMethods = require('../../../../src/anchor/checkpoint_engine/finalize.js');
+const ValidatorIdentity = require('../../../../../src/validators/identity.js');
+const canonicalForms = require('../../../../../src/anchor/checkpoint_engine/canonical_forms.js');
+const finalizeMethods = require('../../../../../src/anchor/checkpoint_engine/finalize.js');
 
 function checkpoint(snapshotBlock){
     return {

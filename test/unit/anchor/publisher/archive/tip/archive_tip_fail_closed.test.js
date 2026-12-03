@@ -5,7 +5,7 @@
 
 const { expect } = require('chai');
 const sinon = require('sinon');
-const archiveSign = require('../../../../../src/anchor/publisher/archive/sign.js');
+const archiveSign = require('../../../../../../src/anchor/publisher/archive/sign.js');
 
 function publisherWithTip(tip){
     const electionLookups = sinon.stub().resolves([]);

@@ -46,7 +46,6 @@
  *
  ********************************************************************/
 
-
 const axios             = require('axios');
 const ValidatorIdentity = require('../validators/identity.js');
 const { isAmbiguousSendError, markNeverSent } = require('../lib/guards/idempotent_broadcast.js');

@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const { expect } = require('chai');
-const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
+const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 
 function publisher(consulted, db){
     const pub = new StateAnchorPublisher({
