@@ -1,5 +1,5 @@
 {
-  "consensus_rules_digest": "7fa713cb166f5ede4a1a78a2d57a0cbd6b413ba65c0d43d6c3eb35d0fc0d0ee0",
+  "consensus_rules_digest": "3028963a33eb8401c4d507191138711c05907d323c6b9c8e7fb701a0ef98585a",
   "consensus_rules_gates": {
     "anchor_reward_activation.ANCHOR_REWARD_ACTIVATION": "{\"mainnet\":961000,\"regtest\":0,\"testnet\":0}",
     "anchor_reward_activation.ARCHIVE_REWARD_ACTIVATION": "{\"mainnet\":963000,\"regtest\":0,\"testnet\":0}",
@@ -34,7 +34,7 @@
     "mirror_admission_activation.decodeAdmitBlocks": "<function>",
     "mirror_admission_activation.isAdmissionEra": "<function>",
     "mirror_admission_activation.admissionCanonicalField": "<function>",
-    "token_bridge_activation.TOKEN_BRIDGE_ACTIVATION": "{\"BTC:testnet\":154567,\"DOGE:testnet\":67951140,\"LTC:testnet\":4903068,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
+    "token_bridge_activation.TOKEN_BRIDGE_ACTIVATION": "{\"BTC:mainnet\":950001,\"BTC:testnet\":154567,\"DOGE:mainnet\":6240001,\"DOGE:testnet\":67951140,\"LTC:mainnet\":3120001,\"LTC:testnet\":4903068,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
     "anchor_bundle_order_activation.ANCHOR_BUNDLE_ORDER_ACTIVATION": "{\"BTC:testnet\":155001,\"DOGE:testnet\":67962387,\"LTC:testnet\":4906040,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
     "oracle_price_age_hourly_activation.ORACLE_PRICE_AGE_HOURLY_ACTIVATION": "{\"BTC:testnet\":154778,\"DOGE:testnet\":67956923,\"LTC:testnet\":4905005,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
     "oracle_hourly_window_activation.ORACLE_HOURLY_WINDOW_FIRST_ROUND": "{\"mainnet\":0,\"regtest\":0,\"testnet\":5082}",
