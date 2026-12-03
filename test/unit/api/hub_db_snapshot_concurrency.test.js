@@ -30,6 +30,7 @@
  */
 
 const { expect } = require('chai');
+const sinon = require('sinon');
 const http = require('http');
 const net = require('net');
 const express = require('express');
@@ -323,12 +324,31 @@ function responseDeadlineSuite() {
         }));
         server = await listen(app);
 
-        const slow = get(server, '/hub-db/snapshot/price_snapshots');
-        await waitFor(() => calls === 1);
-        await tick(80);
-        expect((await get(server, '/hub-db/snapshot/price_snapshots').done).status).to.equal(429);
-        query.resolve();
-        expect((await slow.done).status).to.equal(200);
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        let slow;
+        try {
+            slow = get(server, '/hub-db/snapshot/price_snapshots');
+            const enteredBy = Date.now() + 2000;
+            while (calls !== 1) {
+                if (Date.now() > enteredBy) throw new Error('database query was not reached in time');
+                await new Promise((resolve) => setImmediate(resolve));
+            }
+            await clock.tickAsync(80);
+            let refusedResult;
+            get(server, '/hub-db/snapshot/price_snapshots').done.then((result) => { refusedResult = result; });
+            const refusedBy = Date.now() + 2000;
+            while (!refusedResult && calls === 1) {
+                if (Date.now() > refusedBy) throw new Error('second request did not finish in time');
+                await new Promise((resolve) => setImmediate(resolve));
+            }
+            expect(calls, 'the second request must not reach the database').to.equal(1);
+            expect(refusedResult.status).to.equal(429);
+            query.resolve();
+            expect((await slow.done).status).to.equal(200);
+        } finally {
+            query.resolve();
+            clock.restore();
+        }
     });
 }
 
