@@ -43,11 +43,11 @@ const INDEXER_DIR = process.env.XCHAIN_INDEXER_DIR || path.resolve(__dirname, '.
 const INDEXER_SHARED_ROWS_DIR = path.join(INDEXER_DIR, 'src', 'protocol_changes');
 const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
     'shared_rows.js': 'a834741de0cc8e04350fcc0ecd1b8376ede2cc5c730a486ee56ce9067d573f71',
-    'shared_rows_1.js': 'f1c289c7c66baa1a93112993103945e6021733cbb756962b9be14dab79029b9c',
-    'shared_rows_2.js': 'f26cf83f287e693f91a716f6db9af49b4df99a93c3ef054b26338252f21a69d3',
-    'shared_rows_3.js': 'b2ad3a5c7e8fd648f4870ddfd4385847f834aada7999bf8807d3def7ae8ddd06',
-    'shared_rows_4.js': '6950f75a8f8689bfa664a93cb4285ef7281d3b5232c072db45de27f321e1395f',
-    'shared_rows_5.js': '6474143db2aff11397013fd82ed8ccb12ca234e04a57bcecbb736bb2f680dd89',
+    'shared_rows_1.js': '9f5e50407eb9e3a13785c7f15e716e50849fdff1be853ed3080904e1d90e7267',
+    'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
+    'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
+    'shared_rows_4.js': 'a823697aafacd3134a5a5d8f81dd91284eb403fb42db35c7f995d221943d04e9',
+    'shared_rows_5.js': 'c9113ed3e109109a51b95d923d03843823c87e3daacc1830a8ee164b22a61f19',
 });
 
 function sha256(bytes) {
@@ -79,10 +79,16 @@ function rowOf(key) {
 function assertAttestBatchHeadRow() {
     const row = registry.get(ATTEST_BATCH_HEAD_KEY);
 
-    assert.strictEqual(row.mainnet, 0);
+    // Mainnet arms per chain above its genesis dump block, with no bare fallback.
+    assert.strictEqual(row.mainnet, undefined);
+    for (const [coin, height] of Object.entries({ BTC: 961000, LTC: 3154250, DOGE: 6319000 })) {
+        assert.strictEqual(row[coin + ':mainnet'], height, coin);
+        assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height - 1, 0), false, coin);
+        assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height, 0), true, coin);
+    }
     assert.strictEqual(row.testnet, registry.UNARMED);
     assert.strictEqual(row.regtest, 0);
-    assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', null, 0, 0), true);
+    assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', null, 0, 0), false);
     assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'testnet', null, 0, 0), false);
     assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'regtest', null, 0, 0), true);
     for (const coin of ['BTC', 'LTC', 'DOGE']) {
