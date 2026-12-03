@@ -37,7 +37,7 @@ const suppressedNote = w => (w.refused - w.knownRefused - w.refusalLines > 0
 class HubDbPeerCatchup {
     constructor(options) {
         const opts = options || {};
-        this.db = opts.db;
+        this.db = opts.db; this.hub = opts.hub || null;
         this.peerManager = opts.peerManager;
         this.feedKey = opts.feedKey || '';
         this.network = opts.network != null ? String(opts.network) : '';
@@ -382,7 +382,8 @@ class HubDbPeerCatchup {
         const failedBefore = reads ? reads.failedServes : 0;
         const verdict = await this.verifyRow(walk.verifier, row, {
             table, peer, peerIdentity: walk.peerIdentity, db: this.db, authenticated: true, signerSetPeer: true,
-            network: this.network, readCapabilitySnapshot: reads ? reads.read : undefined, priceRoundRows
+            network: this.network, hub: this.hub,
+            readCapabilitySnapshot: reads ? reads.read : undefined, priceRoundRows
         });
         if (verifierAccepted(verdict) || notMirrored(verdict)) return verdict;
         const retry = Boolean(verdict && (verdict.retry === true || verdict.retryable === true)) ||

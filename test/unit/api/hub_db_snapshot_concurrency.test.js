@@ -31,6 +31,7 @@
 
 const { expect } = require('chai');
 const http = require('http');
+const net = require('net');
 const express = require('express');
 const { mountSnapshotRoutes } = require('../../../src/api/rest/hub_db_snapshot');
 const { buildSystemRpc } = require('../../../src/api/rpc/system.js');
@@ -133,6 +134,17 @@ function get(server, path) {
         request.on('error', (err) => resolve({ status: 0, error: err }));
     });
     return { done, request };
+}
+
+function stalledGet(server, path) {
+    const { port } = server.address();
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    const closed = new Promise((resolve) => socket.once('close', resolve));
+    socket.once('connect', () => {
+        socket.write('GET ' + path + ' HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n\r\n');
+        socket.pause();
+    });
+    return { socket, closed };
 }
 
 // Requests answered so far. With the reads still held this accounts for every
@@ -273,12 +285,60 @@ function headroomSuite() {
     });
 }
 
+function responseDeadlineSuite() {
+    it('closes a stalled response and admits a fresh snapshot read', async function () {
+        let calls = 0;
+        const db = {
+            async findPriceSnapshotsById() {
+                calls++;
+                return calls === 1 ? [{ padding: 'x'.repeat(12 * 1024 * 1024) }] : [];
+            }
+        };
+        const app = express();
+        let warnings = 0;
+        const logger = { error() {}, info() {}, warn() { warnings++; } };
+        const ctx = snapshotCtx(db, {
+            HUB_SNAPSHOT_MAX_INFLIGHT: '1', HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '200'
+        });
+        ctx.logger = logger;
+        mountSnapshotRoutes(app, ctx);
+        server = await listen(app);
+
+        const stalled = stalledGet(server, '/hub-db/snapshot/price_snapshots');
+        await waitFor(() => calls === 1);
+        expect((await get(server, '/hub-db/snapshot/price_snapshots').done).status).to.equal(429);
+        await waitFor(() => warnings === 1);
+        stalled.socket.resume();
+        await stalled.closed;
+        expect((await get(server, '/hub-db/snapshot/price_snapshots').done).status).to.equal(200);
+    });
+
+    it('does not start the response deadline while the database query is running', async function () {
+        const query = deferred();
+        let calls = 0;
+        const db = { async findPriceSnapshotsById() { calls++; await query.promise; return []; } };
+        const app = express();
+        mountSnapshotRoutes(app, snapshotCtx(db, {
+            HUB_SNAPSHOT_MAX_INFLIGHT: '1', HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '30'
+        }));
+        server = await listen(app);
+
+        const slow = get(server, '/hub-db/snapshot/price_snapshots');
+        await waitFor(() => calls === 1);
+        await tick(80);
+        expect((await get(server, '/hub-db/snapshot/price_snapshots').done).status).to.equal(429);
+        query.resolve();
+        expect((await slow.done).status).to.equal(200);
+    });
+}
+
 describe('hub DB snapshot concurrency bound', function () {
     this.timeout(10000);
     afterEach(stopServer);
     capSuite();
     releaseSuite();
     headroomSuite();
+    responseDeadlineSuite();
 });
 
 describe('hub DB liveness probe single-flight', function () {

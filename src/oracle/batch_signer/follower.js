@@ -80,8 +80,10 @@ module.exports = {
         this.signIfReproduced(d, first, last, mine, myAnchor, me);
     },
 
-    // Answer a leader's fill request with this hub's own finalized, locally derived
-    // rounds of the window. Rounds ingested from an already-landed batch are neither
+    // Answer a price-capable leader's fill request with this hub's own finalized,
+    // locally derived rounds of the window. Bound each sender before the DB read.
+    // Empty replies remain available because they prove absence to the leader.
+    // Rounds ingested from an already-landed batch are neither
     // sent nor listed in `held`: their anchor is no longer recoverable here and they are
     // already on chain, and `held` means "finalized here and sent in `rounds`", so
     // listing one would read to the leader as a round this hub holds back.
@@ -95,6 +97,7 @@ module.exports = {
         let last  = parseInt(d.last_round);
         if(!Number.isFinite(first) || !Number.isFinite(last) || first < 0 || last < first) return;
         if((last - first + 1) > PRICE_BATCH_MAX_ROUND_COUNT) return;
+        if(!sender || !this.consumeFillAnswerBudget(sender)) return;
 
         let mine;
         try {
@@ -107,12 +110,40 @@ module.exports = {
             let { batchSourced, ...rest } = r;
             return rest;
         });
+        if(sendable.length > 0){
+            const anchor = parseInt(sendable[sendable.length - 1].btcBlockHeight);
+            if(!Number.isFinite(anchor)) return;
+            let priceSet;
+            try {
+                priceSet = await this.resolvePriceSet(anchor);
+            } catch(e){
+                return;
+            }
+            if(this._stopped) return;
+            const me = this.identity.getPubkeyHex().toLowerCase();
+            if(!priceSet.some(v => v.pubkey === sender) || !priceSet.some(v => v.pubkey === me)) return;
+        }
         this.peerManager.broadcast(this.constructor.XPRICEB_FILL, {
             first_round: first,
             last_round:  last,
             held:        sendable.map(r => parseInt(r.round)),
             rounds:      sendable
         });
+    },
+
+    consumeFillAnswerBudget(sender){
+        const now = Date.now();
+        for(const [key, state] of this.fillAnswerBudget){
+            if(now - state.startedAt >= this.fillTimeoutMs) this.fillAnswerBudget.delete(key);
+        }
+        const state = this.fillAnswerBudget.get(sender);
+        if(!state){
+            this.fillAnswerBudget.set(sender, { startedAt: now, count: 1 });
+            return true;
+        }
+        if(state.count >= this.fillAnswerBurst) return false;
+        state.count++;
+        return true;
     },
 
     // The anchor this window would be signed under, or null when it is not signable

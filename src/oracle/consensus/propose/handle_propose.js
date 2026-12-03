@@ -31,6 +31,7 @@ const { bindAndCoSign } = require('../follower_round.js');
 const { nominalRoundSeconds, roundTimeMatches } = require('../round_time/round_time.js');
 const { roundTimeGateActive } = require('../round_time_gate.js');
 const { roundIsFederated, tipAnchoredFederation } = require('../../../consensus/federation.js');
+const { isRoundImplausible, describeImplausibleRound } = require('../../oracle_round_band.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -46,6 +47,14 @@ function proposalAdmissible(envelope, proposal) {
     // ORACLE_EPOCH_START); guard on integer/non-negative, not falsiness, so a
     // genesis round-0 PROPOSE is not silently dropped as malformed.
     if (!Number.isInteger(round) || round < 0 || !prices || !digest) return false;
+    let band = this.oracleRoundBand();
+    if (isRoundImplausible(round, band)) {
+        this.implausibleProposeRounds = (this.implausibleProposeRounds || 0) + 1;
+        this.lastImplausibleProposeRound = round;
+        logger.warn('Oracle: dropping PROPOSE from ' + envelope.sender + ': ' +
+            describeImplausibleRound(round, band));
+        return false;
+    }
     if (this.finalized.has(round)) return false;
 
     // Discard proposals from senders that are not registered validators

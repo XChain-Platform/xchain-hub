@@ -28,6 +28,8 @@ const logger = getLogger();
 // re-gossip every activation on each recheck tick, so an indexer outage would flood the log.
 const UNVERIFIED_LOG_WINDOW_MS = 60000;
 const UNVERIFIED_LOG_MAX_KEYS  = 1000;
+const CAPABILITY_CLAIM_TOLERANCE_BLOCKS = 144;
+const CAPABILITY_GOSSIP_TIP_CACHE_MS = 15000;
 
 // Count activations accepted without a stake check; built at first use, once per process.
 let _unverifiedCounter = null;
@@ -40,6 +42,18 @@ function unverifiedCounter(){
         });
     }
     return _unverifiedCounter;
+}
+
+let _droppedClaimCounter = null;
+function droppedClaimCounter(){
+    if(!_droppedClaimCounter){
+        _droppedClaimCounter = getRegistry().counter({
+            name: 'xchain_capability_claim_dropped_total',
+            help: 'Capability activation claims dropped before state changes, by reason',
+            labelNames: ['reason']
+        });
+    }
+    return _droppedClaimCounter;
 }
 
 class CapabilityGossip {
@@ -189,42 +203,89 @@ class CapabilityGossip {
         if(envelope.type === 'CAPABILITY_SELF_TEST'){
             await this.capabilityRegistry.setSelfTestResult(data.pubkey, data.capability, !!data.ok, data.reason || null);
         } else if(envelope.type === 'CAPABILITY_ACTIVATED'){
-            // The self-test is a local-readiness claim and only matters alongside
-            // qualification, so it is accepted as-is. The qualification claim is stake-backed,
-            // so verify it against the indexer's authoritative snapshot at the claimed block;
-            // a peer must not be able to advertise a capability it is not actually staked for.
-            // When the indexer cannot be consulted, meaning no block in the message or an
-            // unreachable indexer, accept the claim to preserve liveness; slashing-for-failure
-            // stays the backstop. Every such unchecked acceptance is counted and logged.
-            await this.capabilityRegistry.setSelfTestResult(data.pubkey, data.capability, true, null);
-            let qualified = true;
-            let unverified = null;
-            let error = null;
-            try {
-                if(!this.capabilitySnapshot) unverified = 'no_snapshot_service';
-                else if(data.block_at === undefined || data.block_at === null) unverified = 'no_block';
-                else {
-                    let snap = await this.capabilitySnapshot.getSnapshot(data.capability, data.block_at);
-                    // getSnapshot answers null, rather than throwing, when the indexer is down or refuses.
-                    if(!snap) unverified = 'snapshot_unavailable';
-                    else if(!this.capabilitySnapshot.isInSnapshot(snap, data.pubkey)){
-                        logger.warn('Capability activation from ' + envelope.sender + ' for "' + data.capability +
-                            '" rejected: pubkey ' + data.pubkey + ' is not in the indexer stake snapshot at block ' +
-                            data.block_at + ' (claimed qualification it is not staked for).');
-                        qualified = false;
-                    }
-                }
-            } catch(e){
-                unverified = 'snapshot_error';
-                error = e;
-            }
-            if(unverified) this.noteUnverifiedQualification(envelope, data, unverified, error);
-            await this.capabilityRegistry.setQualification(data.pubkey, data.capability, qualified, data.block_at || null);
-            await this.capabilityRegistry.setEnabled(data.pubkey, data.capability, true);
+            await this.handleActivatedCapability(envelope, data);
         } else if(envelope.type === 'CAPABILITY_DEACTIVATED'){
             // Failing the peer's self-test is what routes work away from it.
             await this.capabilityRegistry.setSelfTestResult(data.pubkey, data.capability, false, data.reason || 'peer reported deactivation');
         }
+    }
+
+    async handleActivatedCapability(envelope, data){
+        const claim = await this.validateActivatedClaim(data);
+        if(claim.drop){ this.noteDroppedCapabilityClaim(envelope, data, claim.drop); return; }
+        await this.capabilityRegistry.setSelfTestResult(data.pubkey, data.capability, true, null);
+        let qualified = true;
+        let unverified = null;
+        let error = null;
+        let verifiedAt = data.block_at || null;
+        try {
+            if(!this.capabilitySnapshot) unverified = 'no_snapshot_service';
+            else if(data.block_at === undefined || data.block_at === null) unverified = 'no_block';
+            else if(claim.tip === null){ unverified = 'no_tip'; verifiedAt = null; }
+            else {
+                verifiedAt = claim.tip;
+                let snap = await this.capabilitySnapshot.getSnapshot(data.capability, claim.tip);
+                if(!snap) unverified = 'snapshot_unavailable';
+                else if(!this.capabilitySnapshot.isInSnapshot(snap, data.pubkey)){
+                    logger.warn('Capability activation from ' + envelope.sender + ' for "' + data.capability +
+                        '" rejected: pubkey ' + data.pubkey + ' is not in the local-tip stake snapshot at block ' +
+                        claim.tip + '.');
+                    qualified = false;
+                }
+            }
+        } catch(e){ unverified = 'snapshot_error'; error = e; }
+        if(unverified) this.noteUnverifiedQualification(envelope, data, unverified, error);
+        await this.capabilityRegistry.setQualification(data.pubkey, data.capability, qualified, verifiedAt);
+        await this.capabilityRegistry.setEnabled(data.pubkey, data.capability, true);
+    }
+
+    async validateActivatedClaim(data){
+        const known = this.capabilityRegistry.getCapabilities ? this.capabilityRegistry.getCapabilities() : [];
+        if(known.indexOf(data.capability) === -1) return { drop: 'unknown_capability', tip: null };
+        if(data.block_at === undefined || data.block_at === null) return { drop: null, tip: null };
+        const block = Number(data.block_at);
+        if(!Number.isSafeInteger(block) || block <= 0) return { drop: 'bad_height', tip: null };
+        if(!this.capabilitySnapshot) return { drop: null, tip: null };
+        const tip = await this.ownTipForGossip();
+        if(tip !== null && Math.abs(tip - block) > CAPABILITY_CLAIM_TOLERANCE_BLOCKS)
+            return { drop: 'out_of_range', tip };
+        return { drop: null, tip };
+    }
+
+    async ownTipForGossip(){
+        const now = Date.now();
+        if(this._capabilityGossipTipCachedAt !== undefined &&
+           now - this._capabilityGossipTipCachedAt < CAPABILITY_GOSSIP_TIP_CACHE_MS)
+            return this._capabilityGossipTip;
+        if(this._capabilityGossipTipPending) return this._capabilityGossipTipPending;
+        const pending = Promise.resolve().then(async () => {
+            if(typeof this.resolveBtcLatestBlock !== 'function') return null;
+            const raw = await this.resolveBtcLatestBlock();
+            if(raw == null || !Number.isFinite(Number(raw))) return null;
+            return Number(raw);
+        }).catch(() => null);
+        this._capabilityGossipTipPending = pending;
+        try {
+            this._capabilityGossipTip = await pending;
+            this._capabilityGossipTipCachedAt = Date.now();
+            return this._capabilityGossipTip;
+        } finally {
+            if(this._capabilityGossipTipPending === pending) this._capabilityGossipTipPending = null;
+        }
+    }
+
+    noteDroppedCapabilityClaim(envelope, data, reason){
+        droppedClaimCounter().inc({ reason });
+        let log = this._droppedCapabilityClaimLog || (this._droppedCapabilityClaimLog = new Map());
+        let key = String(data.pubkey).toLowerCase() + '|' + reason;
+        let now = Date.now();
+        let last = log.get(key);
+        if(last !== undefined && now - last < UNVERIFIED_LOG_WINDOW_MS) return;
+        log.delete(key);
+        log.set(key, now);
+        while(log.size > UNVERIFIED_LOG_MAX_KEYS) log.delete(log.keys().next().value);
+        logger.warn('Capability activation from ' + (envelope && envelope.sender) + ' dropped (' + reason +
+            '): capability ' + data.capability + ', block_at ' + data.block_at);
     }
 
     // Record a stake-backed claim accepted without a snapshot check. The counter moves on

@@ -130,8 +130,9 @@ class ConsensusInputMonitor {
     // explanation (what to check), appended to the standard line.
     // `throttleKey` sub-keys the per-reason window: two capabilities missing a
     // MIN_STAKE threshold are two distinct misconfigurations, and one must not
-    // swallow the other's only line for a whole window.
-    recordFailure(method, reason, detail, throttleKey) {
+    // swallow the other's only line for a whole window. `logDetail` replaces
+    // `detail` on the private log line only, for text the public snapshot omits.
+    recordFailure(method, reason, detail, throttleKey, logDetail) {
         reason = reason || REASONS.UNREACHABLE;
         let warnKey = throttleKey ? reason + ':' + throttleKey : reason;
         let now = this._now();
@@ -146,7 +147,7 @@ class ConsensusInputMonitor {
             this._warnAt[warnKey] = now;
             this._log('CONSENSUS-INPUT FETCH FAILED (' + reason + '): ' + (method || 'fetch') +
                 ' could not be read from the BTC indexer, so the round FAILS CLOSED (this hub declines to vote ' +
-                'and finalizes nothing) until it recovers.' + (detail ? ' ' + detail : ''));
+                'and finalizes nothing) until it recovers.' + ((logDetail || detail) ? ' ' + (logDetail || detail) : ''));
         }
 
         // Escalate once per streak. Deliberately separate from the throttled

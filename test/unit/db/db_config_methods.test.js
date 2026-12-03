@@ -121,6 +121,18 @@ function registerGetConfigTests() {
             let config = await db.getConfig('BTC', 'mainnet', 'encoder');
             expect(config).to.deep.equal({});
         });
+
+        it('skips prototype setter parameter names', async function () {
+            mockConn.query.resolves([
+                { param_name: '__proto__', param_value: 'bad' },
+                { param_name: 'constructor', param_value: 'bad' },
+                { param_name: 'prototype', param_value: 'bad' },
+                { param_name: 'host', param_value: 'safe' }
+            ]);
+            let config = await db.getConfig('BTC', 'mainnet', 'indexer');
+            expect(config).to.deep.equal({ host: 'safe' });
+            expect(Object.getPrototypeOf(config)).to.equal(Object.prototype);
+        });
     });
 }
 
@@ -146,6 +158,37 @@ function registerGetAllConfigsTests() {
             mockConn.query.resolves([]);
             let configs = await db.getAllConfigs();
             expect(configs).to.deep.equal({});
+        });
+
+        it('skips forbidden path rows without polluting object prototypes', async function () {
+            mockConn.query.resolves([
+                { coin: 'bitcoin', network: '__proto__', module: '__proto__', param_name: 'host', param_value: 'bad' },
+                { coin: 'constructor', network: 'prototype', module: 'x', param_name: 'host', param_value: 'bad' },
+                { coin: 'bitcoin', network: 'mainnet', module: 'toString', param_name: 'host', param_value: 'safe' }
+            ]);
+            let configs = await db.getAllConfigs();
+            expect(configs).to.deep.equal({ bitcoin: { mainnet: { toString: { host: 'safe' } } } });
+            expect(({}).host).to.equal(undefined);
+        });
+    });
+}
+
+function registerAdmissionFloorTests() {
+    describe('getAdmissionWatermarkFloor()', function () {
+        it('skips prototype keys in a stored table or chain name', async function () {
+            let db = new Database('h', 3306, 'db', 'u', 'p');
+            mockConn.query.resolves([
+                { param_name: '__proto__.btc', param_value: '5' },
+                { param_name: 'price_snapshots.constructor', param_value: '6' },
+                { param_name: 'price_snapshots.BTC', param_value: '7' }
+            ]);
+            try {
+                let floor = await db.getAdmissionWatermarkFloor('regtest');
+                expect(({}).btc).to.equal(undefined);
+                expect(floor).to.deep.equal({ price_snapshots: { BTC: 7 } });
+            } finally {
+                delete Object.prototype.btc;
+            }
         });
     });
 }
@@ -181,6 +224,7 @@ describe('Database', function () {
     registerSetParamsTests();
     registerGetConfigTests();
     registerGetAllConfigsTests();
+    registerAdmissionFloorTests();
     registerGetLastSeqTests();
 });
 

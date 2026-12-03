@@ -177,6 +177,8 @@ module.exports = {
 
         let row = d.row;
         if(!row || String(row[this.idField]).toLowerCase() !== rid) return;
+        if(typeof this.engine.signedFieldTypesOk === 'function' &&
+           !this.engine.signedFieldTypesOk(row)) return;
         let syncView  = Number(d.view) || 0;                                    // the view the offered proof was signed at
         let canonical = this.engine.canonicalMatch(row, syncView);   // sigs were taken at the finalizing view
 

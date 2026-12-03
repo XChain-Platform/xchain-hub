@@ -106,11 +106,16 @@ module.exports = {
         let key = [e.rewardType, String(e.roundReference), String(e.snapshotBlock),
                    String(e.publisher), String(e.txid)].join('|');
         if(this._deferredRewardAttest.has(key)) return;
-        // Bounded: drop the OLDEST entry rather than the new one (Map preserves insertion
-        // order), matching the two announcement queues. Dropping only ever forfeits this
-        // hub's own reward; it can never write one.
+        // A peer relay can never evict a local publish reward. When a local entry needs
+        // room, prefer the oldest relay and retain the prior local-only fallback.
         if(this._deferredRewardAttest.size >= this.announceQueueMax){
-            let oldest = this._deferredRewardAttest.keys().next().value;
+            if(!e.federate){
+                logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' +
+                            this.announceQueueMax + '); refused relayed entry ' + key);
+                return;
+            }
+            let oldest = [...this._deferredRewardAttest].find(([, entry]) => !entry.federate);
+            oldest = oldest ? oldest[0] : this._deferredRewardAttest.keys().next().value;
             this.dropDeferredRewardAttest(oldest);
             logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' + this.announceQueueMax +
                          '); dropped the oldest entry ' + oldest);

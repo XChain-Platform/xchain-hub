@@ -26,6 +26,8 @@ const PRICE_STATUSES = ['finalized', 'skipped', 'disputed'];
 const INTEGER_COLUMNS = ['id', 'round_number', 'reference_block', 'block_timestamp',
     'validator_count', 'consensus_round'];
 const NULLABLE_INTEGER_COLUMNS = ['admit_block_btc', 'admit_block_ltc', 'admit_block_doge'];
+const INT_MAX = 2147483647;
+const TEXT_MAX_BYTES = 65535;
 
 function nonEmptyText(value){
     return typeof value === 'string' && value.length > 0;
@@ -53,6 +55,9 @@ function validBatchProof(proof){
 // The columns the held compare leaves out and the signature leaves uncovered. Quorum counting
 // skips malformed signature entries, so the proof's own shape needs a check of its own.
 function proofRefusal(row){
+    if(typeof row.consensus_proof !== 'string' ||
+       Buffer.byteLength(row.consensus_proof, 'utf8') > TEXT_MAX_BYTES ||
+       /[^\x20-\x7e]/.test(row.consensus_proof)) return 'has malformed consensus_proof';
     const proof = parseProof(row.consensus_proof);
     if(proof === undefined || proof === null) return 'has malformed consensus_proof';
     if(Array.isArray(proof)){
@@ -72,6 +77,8 @@ function priceRecoveryRefusal(row){
     if(!row || typeof row !== 'object' || Array.isArray(row)) return 'has malformed shape';
     for(const name of INTEGER_COLUMNS)
         if(!archivedInteger(row[name])) return 'has malformed ' + name;
+    for(const name of ['validator_count', 'consensus_round'])
+        if(row[name] > INT_MAX) return 'has malformed ' + name;
     for(const name of NULLABLE_INTEGER_COLUMNS)
         if(row[name] !== null && !archivedInteger(row[name])) return 'has malformed ' + name;
     for(const name of ['coin_pair', 'reference_chain'])

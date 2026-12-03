@@ -33,7 +33,7 @@ const mirroredTableSet = new Set(MIRRORED_TABLES);
 const verifiers = new Map();
 const { verifyStateCheckpointCatchupRow } = require('../../anchor/checkpoint_engine/catchup_verifier.js');
 const { verifyAnchorRewardCatchupRow } = require('../../anchor/publisher/reward_catchup_verifier.js');
-const ValidatorIdentity = require('../../validators/identity.js');
+const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 const { refusal, validatorLookupFailure } = require('./catchup_verdicts.js');
@@ -92,18 +92,8 @@ async function resolveRemoteTokenValidators(row, context, weighted) {
 
 function validRemoteTokenSigners(validators, signatures, canonical) {
     const allowed = new Set(validators.map(validator => validator.pubkey));
-    const valid = [];
-    const seen = new Set();
-    for (const item of signatures) {
-        const pubkey = String(item && item.pubkey || '').toLowerCase();
-        const signature = String(item && item.sig || '').toLowerCase();
-        if (seen.has(pubkey) || !allowed.has(pubkey)) continue;
-        if (!/^[0-9a-f]{64}$/.test(pubkey) || !/^[0-9a-f]{128}$/.test(signature)) continue;
-        if (!ValidatorIdentity.verify(canonical, signature, pubkey)) continue;
-        seen.add(pubkey);
-        valid.push(pubkey);
-    }
-    return valid;
+    const verified = boundedMemberSignatures(signatures, allowed, canonical, { requireHexShape: true });
+    return verified && verified.map(entry => entry.pubkey);
 }
 
 async function verifyRemoteTokenSnapshotCatchupRow(row, context) {
@@ -123,6 +113,7 @@ async function verifyRemoteTokenSnapshotCatchupRow(row, context) {
         const canonical = canonicalRemoteTokenSnapshot(
             row, row.finalizing_view != null ? row.finalizing_view : 0);
         const valid = validRemoteTokenSigners(validators, signatures, canonical);
+        if(valid === null) return false;
         return weighted
             ? swq.meetsStakeThreshold(validators, valid)
             : valid.length >= bftQuorumOrSingle(validators.length, 1);

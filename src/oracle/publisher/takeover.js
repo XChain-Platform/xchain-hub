@@ -144,10 +144,23 @@ module.exports = {
     takeoverDeferredForAmbiguity(windowIndex, first, last) {
         let ambiguousAt = this.takeoverAmbiguityAt(windowIndex, first, last);
         if (ambiguousAt !== null && this.takeoverAmbiguousCooldownMs > 0) {
-            let waited = Date.now() - ambiguousAt;
-            if (waited < this.takeoverAmbiguousCooldownMs) {
+            let firstSeen = this.ambiguityFirstSeen.get(windowIndex);
+            if (!Number.isFinite(firstSeen) || ambiguousAt < firstSeen) {
+                firstSeen = ambiguousAt;
+                this.ambiguityFirstSeen.delete(windowIndex);
+                this.ambiguityFirstSeen.set(windowIndex, firstSeen);
+                while (this.ambiguityFirstSeen.size > AMBIGUOUS_WINDOW_MEMO_MAX) {
+                    this.ambiguityFirstSeen.delete(this.ambiguityFirstSeen.keys().next().value);
+                }
+            }
+            const waited = Date.now() - ambiguousAt;
+            const sinceFirst = Date.now() - firstSeen;
+            if (waited < this.takeoverAmbiguousCooldownMs &&
+                sinceFirst < this.takeoverAmbiguousMaxDeferMs) {
                 this.takeoverDeferred++;
-                let remaining = this.takeoverAmbiguousCooldownMs - waited;
+                const remaining = Math.min(
+                    this.takeoverAmbiguousCooldownMs - waited,
+                    this.takeoverAmbiguousMaxDeferMs - sinceFirst);
                 logger.warn('OraclePublisher: deferring takeover of window ' + windowIndex +
                     ' for ~' + Math.ceil(remaining / 1000) + 's: a batch covering rounds ' + first +
                     '..' + last + ' may already be in flight (evidence ~' + Math.round(waited / 1000) +
@@ -158,9 +171,16 @@ module.exports = {
                 this.rearmTakeover(windowIndex, remaining);
                 return true;
             }
+            if (waited < this.takeoverAmbiguousCooldownMs) {
+                this.takeoverDeferralCapped++;
+                logger.warn('OraclePublisher: ambiguity deferral ceiling reached for window ' + windowIndex +
+                    ' covering rounds ' + first + '..' + last + ' after ~' +
+                    Math.round(sinceFirst / 1000) + 's because evidence kept being refreshed; taking over');
+            }
             // Cooldown spent with the window still off chain: whatever was in flight
             // never mined. Drop the mark so a later pass does not re-derive it.
             this._ambiguousWindows.delete(windowIndex);
+            this.ambiguityFirstSeen.delete(windowIndex);
         }
         return false;
     },

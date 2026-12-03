@@ -59,6 +59,13 @@ function mutations(){
         }],
         ['a negative validator count', rows => rows.forEach(row => { row.validator_count = -1; })],
         ['a fractional validator count', rows => rows.forEach(row => { row.validator_count = 1.5; })],
+        ['an oversized validator count', rows => rows.forEach(row => { row.validator_count = 2147483648; })],
+        ['an oversized consensus proof', rows => {
+            const proof = JSON.parse(rows[0].consensus_proof);
+            const padding = { pubkey: 'ab'.repeat(32), sig: 'cd'.repeat(64) };
+            while(Buffer.byteLength(JSON.stringify(proof), 'utf8') <= 65535) proof.push(padding);
+            rows.forEach(row => { row.consensus_proof = JSON.stringify(proof); });
+        }],
         ['a string id', rows => rows.forEach(row => { row.id = '7'; })],
         ['a missing id', rows => rows.forEach(row => { delete row.id; })],
         ['a negative id', rows => rows.forEach(row => { row.id = -1; })]
@@ -153,6 +160,9 @@ describe('archive price row recovery shape', () => {
             expect(priceRecoveryRefusal(Object.assign(copy(row), { [key]: value })), key).to.equal(reason);
         expect(priceRecoveryRefusal(Object.assign(copy(row), { consensus_proof: '[]' })))
             .to.equal('has empty finalized proof');
+        expect(priceRecoveryRefusal(Object.assign(copy(row), { validator_count: 2147483647 }))).to.equal(null);
+        expect(priceRecoveryRefusal(Object.assign(copy(row), { validator_count: 2147483648 })))
+            .to.equal('has malformed validator_count');
         expect(priceRecoveryRefusal(null)).to.equal('has malformed shape');
     });
 });

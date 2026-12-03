@@ -61,7 +61,7 @@ const sdk = {
 };
 
 function mkPub() {
-    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: 'Dpub1' } });
+    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH' } });
     pub.chunkRetryDelayMs = 0;
     pub.rateLimitMaxWaitMs = 60000;
     pub.ambiguousPollAttempts = 1;
@@ -147,7 +147,9 @@ function pipelineSigner(stage, value) {
         walletSignFn: stage === 'sign' ? thrower : async () => 'signed-hex',
         encoder: {
             getUtxos: stage === 'getUtxos' ? thrower : async () => [utxo],
-            createTx: stage === 'createTx' ? thrower : async () => ({ psbt: 'psbt-1', encoding: 'OP_RETURN' }),
+            createTx: stage === 'createTx' ? thrower : async args => ({
+                psbt: require('../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+            }),
             broadcastTx: async () => ({ txid: 'tx-ok' })
         }
     };

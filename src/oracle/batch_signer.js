@@ -85,6 +85,17 @@ function initialBatchSignerStats() {
     };
 }
 
+function initFillAnswerBudget(signer, cfg) {
+    signer.fillTimeoutMs = positiveIntConfig(cfg.ORACLE_BATCH_FILL_TIMEOUT_MS, 15000,
+        'ORACLE_BATCH_FILL_TIMEOUT_MS');
+    // One shipped six-round window can ask once for its bounds and then shrink
+    // and re-sign each tail, so seven honest fills may arrive in one timeout.
+    signer.fillAnswerBurst = positiveIntConfig(
+        hubConfig.ORACLE_BATCH_FILL_ANSWER_BURST || cfg.ORACLE_BATCH_FILL_ANSWER_BURST,
+        8, 'ORACLE_BATCH_FILL_ANSWER_BURST');
+    signer.fillAnswerBudget = new Map();
+}
+
 class OracleBatchSigner {
 
     constructor(hub){
@@ -119,8 +130,7 @@ class OracleBatchSigner {
             hubConfig.ORACLE_BATCH_SIGN_TIMEOUT_MS || cfg.ORACLE_BATCH_SIGN_TIMEOUT_MS, 60000,
             'ORACLE_BATCH_SIGN_TIMEOUT_MS');
 
-        this.fillTimeoutMs = positiveIntConfig(cfg.ORACLE_BATCH_FILL_TIMEOUT_MS, 15000,
-            'ORACLE_BATCH_FILL_TIMEOUT_MS');
+        initFillAnswerBudget(this, cfg);
         this._fillRound = null;
         // At most one signing round is in flight, mirroring StateAnchorPublisher's
         // single _attestRound. Windows are assembled serially by the publisher's
@@ -158,6 +168,7 @@ class OracleBatchSigner {
             this._messageHandler = null;
         }
         if(this._fillRound) this._fillRound.finish();
+        this.fillAnswerBudget.clear();
         if(this._signRound){
             if(this._signRound.timer){ clearTimeout(this._signRound.timer); this._signRound.timer = null; }
             if(!this._signRound.done){

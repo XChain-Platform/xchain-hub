@@ -148,3 +148,24 @@ describe('archive capability groups: builder and follower agree per kind', funct
         }
     });
 });
+
+describe('archive capability group boundary validation', function () {
+    it('refuses an extra group whose delimiter hides a different capability', async function () {
+        const pub = buildPub();
+        const archive = await buildAllKinds(pub);
+        const row = archive.capability_snapshots.find(item => item.capability === 'cross_chain');
+        archive.capability_snapshots.push(Object.assign(copy(row), { capability: 'cross_chain|x' }));
+        const groups = pub.archivedSnapshotGroups(archive);
+        expect(groups).to.be.instanceof(Map);
+        expect(pub.seedRequiredSnapshotGroups(groups, archive, WRAPPER_BLOCK)).to.equal(false);
+    });
+
+    it('refuses non-integer snapshot group blocks at the archive boundary', async function () {
+        for(const block of ['1001', 1001.5, -1, null]){
+            const pub = buildPub();
+            const archive = await buildAllKinds(pub);
+            archive.capability_snapshots[0].snapshot_block = block;
+            expect(pub.archivedSnapshotGroups(archive), String(block)).to.equal(null);
+        }
+    });
+});

@@ -194,6 +194,7 @@ module.exports = {
         this._takeoverTimers.clear();
         this._takeoverReadRetries.clear();
         this._takeoverUnlanded.clear();
+        this.ambiguityFirstSeen.clear();
         if (this._catchupTimer) { clearTimeout(this._catchupTimer); this._catchupTimer = null; }
         if (this._catchupSweepTimer) { clearTimeout(this._catchupSweepTimer); this._catchupSweepTimer = null; }
         if (this._queueRetryTimer) { clearTimeout(this._queueRetryTimer); this._queueRetryTimer = null; }

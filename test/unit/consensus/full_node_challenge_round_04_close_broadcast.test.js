@@ -103,7 +103,9 @@ function makeMockEncoder() {
             return {
                 createTxArgs: null,
                 getUtxos:    sinon.stub().resolves([{ txid: 'a'.repeat(64), vout: 0, value: 1 }]),
-                createTx:    function (args) { this.createTxArgs = args; return Promise.resolve({ psbt: 'deadbeef' }); },
+                createTx:    function (args) { this.createTxArgs = args; return Promise.resolve({
+                    psbt: require('../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+                }); },
                 broadcastTx: sinon.stub().resolves({ txid: 'verdict-txid' })
             };
         }
@@ -112,7 +114,7 @@ function wireEncoder(eng, encoder) {
             eng.broadcastFn  = null;
             eng.encoder      = encoder;
             eng.walletSignFn = sinon.stub().resolves('00'.repeat(32));
-            eng.btcAddress   = '1AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+            eng.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         }
 
 // ── chain-anchored collection close (the keystone: all hubs close a round at
@@ -216,7 +218,9 @@ it('fetches UTXOs and calls createTx with the encoder contract, not { source }',
             expect(encoder.createTxArgs.change).to.equal(eng.btcAddress);
             expect(encoder.createTxArgs.encoding).to.equal('P2SH');
             expect(encoder.createTxArgs.utxos).to.have.lengthOf(1);
-            expect(eng.walletSignFn.calledOnceWith('deadbeef'), 'signs the returned .psbt').to.equal(true);
+            expect(eng.walletSignFn.calledOnceWith(require('../../helpers/valid_psbt.js').psbtForAction(
+                'NODEPROOF|0|cid|288|0|0')),
+                'signs the returned .psbt').to.equal(true);
             expect(res.txid).to.equal('verdict-txid');
         });
 it('throws before signing when the encoder returns no psbt', async function () {

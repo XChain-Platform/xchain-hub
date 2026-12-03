@@ -90,12 +90,35 @@ function signaturePrices(){
 }
 
 describe('archive checkpoint signature set against our held row', () => {
+    it('bounds unheld checkpoint signatures before quorum work', async () => {
+        const pub = buildPub();
+        const row = signCheckpoint(pub, checkpoint());
+        const signatures = JSON.parse(row.validator_signatures);
+        signatures[0].sig += 'zz';
+        row.validator_signatures = JSON.stringify(signatures);
+        expect(await pub.verifyArchivedStateCheckpoint(row, { network: 'regtest' })).to.equal(true);
+
+        let resolutions = 0;
+        pub.resolveCapabilitySet = async () => { resolutions++; return SET; };
+        while (row.validator_signatures.length <= 65535) {
+            signatures.push({ pubkey: 'ef'.repeat(32), sig: '00' });
+            row.validator_signatures = JSON.stringify(signatures);
+        }
+        expect(await pub.verifyArchivedStateCheckpoint(row, { network: 'regtest' })).to.equal(false);
+        expect(resolutions).to.equal(0);
+        for (const bad of ['', '{}', 'null', '[']) {
+            row.validator_signatures = bad;
+            expect(await pub.verifyArchivedStateCheckpoint(row, { network: 'regtest' })).to.equal(false);
+        }
+    });
+
     it('accepts an archived checkpoint equal to our held row', async () => {
         const held = signCheckpoint(buildPub(), checkpoint());
         const pub = buildPub({ checkpoint: copy(held) });
         expect(await pub.verifyArchiveAgainstLocal(archive({
-            state_checkpoints: [pub.serializeStateCheckpoint(held)]
-        }), null, 'regtest')).to.equal(true);
+            state_checkpoints: [pub.serializeStateCheckpoint(held)],
+            capability_snapshots: snapshots().filter(row => row.capability === 'oracle_publish')
+        }), CHECKPOINT_BLOCK, 'regtest')).to.equal(true);
     });
 
     it('refuses a checkpoint whose signature set differs from our held row, as the anchor body requires', async () => {
@@ -203,8 +226,9 @@ describe('archive checkpoint and price follower verification', () => {
         }), null, 'regtest')).to.equal(false);
         expect(await unheld.verifyArchiveAgainstLocal(archive({
             price_snapshots: prices,
-            price_tombstones: [{ round_number: prices[0].round_number, coin_pair: 'XCP/USD' }]
-        }), null, 'regtest')).to.equal(true);
+            price_tombstones: [{ round_number: prices[0].round_number, coin_pair: 'XCP/USD' }],
+            capability_snapshots: snapshots().filter(row => row.capability === 'price')
+        }), CHECKPOINT_BLOCK, 'regtest')).to.equal(true);
     });
 
     it('refuses a tombstone whose pair differs from an archived price row only by case or padding', async () => {

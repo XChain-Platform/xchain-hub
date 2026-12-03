@@ -44,6 +44,26 @@ module.exports = {
         return this.getActiveOraclePublishPubkeys(blockIndex);
     },
 
+    async resolveArchiveElectionBlock(d, sender){
+        const electionBlock = Number(d.election_block);
+        if(!Number.isFinite(electionBlock)){
+            this.noteArchiveSignReqRefusal('election_block_invalid', d, sender);
+            return null;
+        }
+        let myBtc = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
+        myBtc = myBtc == null ? NaN : Number(myBtc);
+        if(!Number.isFinite(myBtc)){
+            this.noteArchiveSignReqRefusal('own_tip_unresolved', d, sender);
+            return null;
+        }
+        if(Math.abs(myBtc - electionBlock) > this.electionToleranceBlocks){
+            this.noteArchiveSignReqRefusal('election_block_out_of_tolerance', d, sender,
+                'election_block=' + electionBlock + ' local_tip=' + myBtc);
+            return null;
+        }
+        return electionBlock;
+    },
+
     // Follower: co-sign ONLY an archive that byte-matches our own DB state.
     async handleSignReq(envelope){
         let d = envelope.data;
@@ -59,12 +79,8 @@ module.exports = {
         // possibly hours-old snapshot_block). The REQ carries its election block;
         // we verify the SENDER's rank against it, bounded to our own view of the
         // BTC tip (anti-spam; the security property is the DB byte-match below).
-        let electionBlock = Number(d.election_block);
-        if(!Number.isFinite(electionBlock)) return this.noteArchiveSignReqRefusal('election_block_invalid', d, sender);
-        let myBtc = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
-        if(Number.isFinite(myBtc) && Math.abs(myBtc - electionBlock) > this.electionToleranceBlocks)
-            return this.noteArchiveSignReqRefusal('election_block_out_of_tolerance', d, sender,
-                'election_block=' + electionBlock + ' local_tip=' + myBtc);
+        const electionBlock = await this.resolveArchiveElectionBlock(d, sender);
+        if(electionBlock === null) return;
         let cpNet = resolveQuorumNetwork(cp, this.network);
         let electionPubkeys = await this.archiveFollowerPubkeys(electionBlock, cpNet, 'archive_publish');
         if(!electionPubkeys.includes(sender)) return this.noteArchiveSignReqRefusal('sender_not_elected_or_unlocked', d, sender);

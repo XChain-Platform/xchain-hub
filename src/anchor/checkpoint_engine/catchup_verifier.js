@@ -3,15 +3,16 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-const ValidatorIdentity = require('../../validators/identity.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
+const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
 const canonicalForms = require('./canonical_forms.js');
 const checkpointMethods = require('./sign.js');
-const { refusal, validatorLookupFailure } = require('../../peers/hub_db/catchup_verdicts.js');
+const { refusal, retryableRefusal, validatorLookupFailure } = require('../../peers/hub_db/catchup_verdicts.js');
 const {
     authoritativeCapabilitySnapshot,
-    rememberAuthoritativeCapabilitySnapshot
+    rememberAuthoritativeCapabilitySnapshot,
+    catchupHub
 } = require('../../peers/hub_db/catchup_context.js');
 
 function parseSignatures(value){
@@ -23,22 +24,6 @@ function parseSignatures(value){
     } catch(_e){
         return null;
     }
-}
-
-// The verified, deduplicated member signatures in wire order, shaped exactly as the
-// finalize path persists them.
-function verifiedSignatures(signatures, validators, canonical){
-    const members = new Set(validators.map(v => String(v.pubkey).toLowerCase()));
-    const seen = new Set();
-    const verified = [];
-    for(const signature of signatures){
-        const pubkey = String(signature && signature.pubkey || '').toLowerCase();
-        if(!pubkey || seen.has(pubkey) || !members.has(pubkey)) continue;
-        if(!ValidatorIdentity.verify(canonical, String(signature.sig || ''), pubkey)) continue;
-        seen.add(pubkey);
-        verified.push({ pubkey, sig: String(signature.sig) });
-    }
-    return verified;
 }
 
 // The row to persist uses the normalized checkpoint and only verified signatures.
@@ -56,7 +41,8 @@ function canonicalRow(row, checkpoint, verified){
 function hubFromContext(context){
     if(!context) return null;
     if(context.hub) return context.hub;
-    return context.stateCheckpoints ? context : null;
+    if(context.stateCheckpoints) return context;
+    return catchupHub(context);
 }
 
 function checkpointEngine(context){
@@ -78,6 +64,45 @@ function normalizeSnapshot(snapshot){
     const validators = normalizeValidators(snapshot && snapshot.validators);
     if(snapshot && snapshot.truncated === true) validators.truncated = true;
     return validators;
+}
+
+function canonicalFromLocalBlock(checkpoint, block){
+    return canonicalForms.canonicalCheckpoint({
+        chain: checkpoint.chain,
+        network: String(block.network || ''),
+        block_index: Number(block.block_index),
+        block_hash: String(block.block_hash || '').toLowerCase(),
+        ledger_hash: String(block.ledger_hash || '').toLowerCase(),
+        actions_hash: String(block.actions_hash || '').toLowerCase(),
+        contract_hash: String(block.contract_hash || '').toLowerCase(),
+        checkpoint_seq: checkpoint.checkpoint_seq,
+        snapshot_block: checkpoint.snapshot_block,
+        state_root: block.state_root == null ? null : String(block.state_root).toLowerCase(),
+        state_root_version: block.state_root_version == null ? null : Number(block.state_root_version),
+        block_merkle_root: block.block_merkle_root == null ? null : String(block.block_merkle_root).toLowerCase(),
+        block_merkle_version: block.block_merkle_version == null ? null : Number(block.block_merkle_version),
+        supersedes_from: checkpoint.supersedes_from,
+        rules_digest: checkpoint.rules_digest
+    });
+}
+
+async function corroborateAuthenticatedRow(checkpoint, context, engine){
+    if(!context || context.authenticated !== true) return { ok: true };
+    if(!engine || typeof engine.indexerCall !== 'function')
+        return retryableRefusal('local checkpoint verifier is unavailable');
+    let block;
+    try {
+        block = await engine.indexerCall(
+            checkpoint.chain, 'getblockhashes', { block_index: checkpoint.block_index });
+    } catch(error){
+        return retryableRefusal('local checkpoint read failed: ' +
+            String(error && error.message ? error.message : error));
+    }
+    if(!block || block.error || block.block_index == null)
+        return retryableRefusal('local checkpoint block is unavailable');
+    if(canonicalFromLocalBlock(checkpoint, block) !== canonicalForms.canonicalCheckpoint(checkpoint))
+        return refusal('checkpoint does not match the local indexed block');
+    return { ok: true };
 }
 
 async function resolveValidators(context, engine, snapshotBlock, weighted){
@@ -129,6 +154,8 @@ async function verifyStateCheckpointCatchupRow(row, context){
             return refusal('checkpoint sequence does not match snapshot block');
         if(canonicalForms.isRootless(checkpoint))
             return refusal('checkpoint has no required light-client roots');
+        const corroborated = await corroborateAuthenticatedRow(checkpoint, context, engine);
+        if(!corroborated.ok) return corroborated;
         let validators;
         const quorumNetwork = (engine ? String(engine.network || '') : deploymentNetwork) || checkpoint.network;
         const weighted = swq.isStakeWeightedQuorumActive(checkpoint.snapshot_block, quorumNetwork);
@@ -145,7 +172,10 @@ async function verifyStateCheckpointCatchupRow(row, context){
         }
         if(validators.truncated === true)
             return refusal('authoritative validator set is truncated');
-        const verified = verifiedSignatures(signatures, validators, canonicalForms.canonicalCheckpoint(checkpoint));
+        const members = new Set(validators.map(v => String(v.pubkey).toLowerCase()));
+        const verified = boundedMemberSignatures(
+            signatures, members, canonicalForms.canonicalCheckpoint(checkpoint));
+        if(verified === null) return refusal('checkpoint signature list exceeds member bound');
         const signers = new Set(verified.map(entry => entry.pubkey));
         // Catch-up gates quorum on the record's network when the hub has none, the rule the indexer
         // applies; the engine only supplies the network guard and the validator set here.
@@ -158,4 +188,4 @@ async function verifyStateCheckpointCatchupRow(row, context){
     }
 }
 
-module.exports = { verifyStateCheckpointCatchupRow };
+module.exports = { verifyStateCheckpointCatchupRow, canonicalFromLocalBlock, corroborateAuthenticatedRow };

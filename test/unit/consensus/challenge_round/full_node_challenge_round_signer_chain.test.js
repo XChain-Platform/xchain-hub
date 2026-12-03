@@ -55,12 +55,20 @@ function loadTemplate(spies) {
         parsed: {}
       })
     };
-    if (id === 'xchain-sdk') return {
+    if (id === '@dankest-llc/xchain-sdk') return {
       XChainSDK: function () {
         this.requireEncoder = () => spies.encoder;
         this.wallet = spies.wallet;
       }
     };
+    if (id.endsWith('/src/carrier/reconcile_encoded.js'))
+      return { reconcileEncoded: () => ({ phaseFunding: [] }) };
+    if (id.endsWith('/src/carrier/bind_action_carrier.js'))
+      return { assertCarrierBinding: () => undefined,
+        assertPhaseFundingBound: () => undefined };
+    if (id.endsWith('/src/carrier/bind_reveal_inputs.js'))
+      return { assertRevealInputsBound: () => undefined };
+    if (id.endsWith('/src/protocol/networks.js')) return { getNetwork: () => ({}) };
     throw new Error('unexpected require in the reference signer: ' + id);
   };
   vm.runInNewContext(source, {
@@ -74,7 +82,9 @@ function loadTemplate(spies) {
         DOGE_NETWORK: 'dogecoin-testnet',
         DOGE_WIF: 'test-wif',
         DOGE_ADDRESS: 'test-address',
-        DOGE_ENCODER_URL: 'http://encoder.invalid'
+        DOGE_ENCODER_URL: 'http://encoder.invalid',
+        DOGE_MAX_PUBLISH_FEE_SATS: '100000000',
+        DOGE_MAX_PHASE_FUNDING_SATS: '100000000'
       }
     },
     Number,

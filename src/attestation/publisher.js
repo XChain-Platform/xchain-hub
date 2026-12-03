@@ -82,7 +82,7 @@ const retention   = require('./publisher/retention.js');
 const responsible = require('./publisher/responsible.js');
 const sweep       = require('./publisher/sweep.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
 const { abandonBuild } = require('../lib/encoder/encoder_reservation.js');
 const hubConfig = require('../config');
@@ -219,7 +219,8 @@ class AttestationPublisher {
             pubkey:   this.btcAddress,
             data:     payload,
             change:   this.btcAddress,
-            encoding: 'P2SH'  // response payloads can exceed 80-byte OP_RETURN
+            encoding: 'P2SH',  // response payloads can exceed 80-byte OP_RETURN
+            attachPrevTx: true
         })).catch(e => { throw markNeverSent(e); });
         // Hand back the inputs a successful create_tx reserved on any abandon below, and
         // only here: past broadcast_tx, holding them is what stops a double-spend
@@ -230,8 +231,10 @@ class AttestationPublisher {
             // Refuse phase 1 of a two-transaction encoding before anything is signed: this
             // pipeline has no reveal, so broadcasting the P2SH funding tx would publish an
             // ATTEST no indexer can decode and strand the carrier value (lib/guards/two_phase_guard.js).
-            assertSingleTxEncoding(psbtResult, 'AttestationPublisher');
-            txHex = await this.walletSignFn(psbtResult.psbt);
+            txHex = await signReconciled(this.walletSignFn, psbtResult, {
+                coin: 'BTC', network: this.hub && this.hub.network,
+                address: this.btcAddress, payload, who: 'AttestationPublisher'
+            });
             if (!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch (e) {
             await abandonBuild(this.encoder, psbtResult, 'AttestationPublisher');

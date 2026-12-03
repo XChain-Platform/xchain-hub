@@ -38,7 +38,7 @@ function stringField(value){
 }
 
 function canonicalInteger(value){
-    if(value === null || value === undefined || value === '') return null;
+    if(value === null || value === undefined || value === '' || typeof value === 'object') return null;
     const number = Number(value);
     return Number.isSafeInteger(number) && number >= 0 && String(number) === String(value)
         ? number : null;
@@ -124,6 +124,9 @@ function remoteTokenAdmissionScope(row){
 
 function remoteTokenRowShapeOk(row){
     if(!row || typeof row !== 'object') return false;
+    for(const field of ['snapshot_id', 'network', 'coin', 'tick', 'owner']) {
+        if(typeof row[field] !== 'string') return false;
+    }
     if(!/^[0-9a-f]{64}$/.test(stringField(row.snapshot_id))) return false;
     if(!stringField(row.network) || !stringField(row.coin) ||
        !stringField(row.tick) || !stringField(row.owner)) return false;
@@ -186,6 +189,7 @@ function createRemoteTokenConsensus(parent, Consensus){
         identity: parent.identity,
         capSnapshot: parent.capSnapshot,
         canonicalMatch: (row, view) => canonicalRemoteTokenSnapshot(row, view),
+        signedFieldTypesOk: row => remoteTokenRowShapeOk(row),
         validateProposedMatch: row => parent.validateRemoteTokenSnapshot(row),
         admissionScope: row => remoteTokenAdmissionScope(row),
         persistCapabilitySnapshot: (...args) => parent.persistCapabilitySnapshot(...args)

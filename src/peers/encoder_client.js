@@ -101,6 +101,24 @@ function unwrapTransportError(err) {
     return err;
 }
 
+// Remove request credentials before callers inspect or serialize the same error.
+function stripTransportSecrets(err) {
+    if (!err || typeof err !== 'object') return err;
+    let headers = err.config && err.config.headers;
+    if (headers && typeof headers === 'object') {
+        if (typeof headers.delete === 'function') headers.delete('x-api-key');
+        for (let key of Object.keys(headers)) {
+            if (key.toLowerCase() === 'x-api-key') delete headers[key];
+        }
+    }
+    delete err.request;
+    if (err.response && typeof err.response === 'object') {
+        delete err.response.config;
+        delete err.response.request;
+    }
+    return err;
+}
+
 // The JSON-RPC result of an answered call, or a thrown 'Encoder RPC error' when the
 // 2xx body carries an error.
 function resultOrRpcError(response) {
@@ -146,6 +164,7 @@ class EncoderClient {
         try {
             response = await axios.post(this.encoderUrl, body, { headers: headers, timeout: this.timeout });
         } catch (err) {
+            stripTransportSecrets(err);
             let unwrapped = unwrapTransportError(err);
             unwrapped.rpcMethod = method;
             throw unwrapped;

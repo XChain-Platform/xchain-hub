@@ -28,9 +28,7 @@ const { resolveBtcChainId } = require('../../anchor/snapshot_checkpoint/chain_id
 const { validateLimit, validateSince } = require('../validate');
 const { mountSnapshotQueryValidation } = require('./hub_db_snapshot_query');
 const { mountCapabilitySnapshotProof } = require('./capability_snapshot_proof');
-const { RATE_LIMIT_RPC_ERROR_CODE } = require('../rate_limit_policy');
-const { resolveRestSnapshotCap } = require('../snapshot_read_caps');   // HUB_SNAPSHOT_MAX_INFLIGHT, of the ten pooled connections
-const SNAPSHOT_BUSY_RETRY_AFTER_S = 1;
+const { mountSnapshotConcurrencyGate } = require('./snapshot_concurrency_gate');
 
 function mountSnapshotRoutes(app, ctx) {
     const helpers = snapshotHelpers(ctx);
@@ -111,27 +109,6 @@ function mountSnapshotAuth(app, { HUB_API_KEY, HUB_API_KEY_PREVIOUS, HUB_FEED_AP
         if (!matches) {
             return res.status(401).json({ error: 'Unauthorized' });
         }
-        next();
-    });
-}
-
-// One bound on the snapshot reads in flight, whoever sends them. The per-IP limiter
-// exempts loopback and private-range callers and a re-bootstrapping fleet stays under
-// each source's budget, so unbounded a page flood fills the shared pool and the health
-// probe's SELECT 1 starves. Excess is shed with the limiter's 429 shape and Retry-After,
-// which the indexer bootstrap retries; finish or close frees the slot (error, abort).
-function mountSnapshotConcurrencyGate(app, { hubConfig }) {
-    const cap = resolveRestSnapshotCap(hubConfig);
-    let inFlight = 0;
-    app.use('/hub-db/snapshot', (req, res, next) => {
-        if (inFlight >= cap) {
-            res.setHeader('Retry-After', String(SNAPSHOT_BUSY_RETRY_AFTER_S));
-            return res.status(429).json({ error: 'snapshot reads at capacity', code: RATE_LIMIT_RPC_ERROR_CODE,
-                data: { limit: cap, policy: 'global-inflight', retryAfterSeconds: SNAPSHOT_BUSY_RETRY_AFTER_S } });
-        }
-        let released = false; inFlight++;
-        const release = () => { if (!released) { released = true; inFlight--; } };
-        res.on('finish', release).on('close', release);
         next();
     });
 }

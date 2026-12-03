@@ -66,6 +66,11 @@ function registerAgreementTests(){
         assert.strictEqual(
             remote.remoteTokenProposalAgrees(leader, offer({ action_index: 92 })),
             false);
+
+        const wrappedCoin = Object.assign({}, leader, { coin: [leader.coin] });
+        assert.strictEqual(
+            remote.deriveRemoteTokenSnapshotId(wrappedCoin), leader.snapshot_id);
+        assert.strictEqual(remote.remoteTokenRowShapeOk(wrappedCoin), false);
     });
 
     it('binds view, chain, token precision, owner and observation to the signed bytes', function(){

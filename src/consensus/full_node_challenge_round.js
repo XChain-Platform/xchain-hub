@@ -51,7 +51,7 @@ const axios             = require('axios');
 const ValidatorIdentity = require('../validators/identity.js');
 const { isAmbiguousSendError, markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild } = require('../lib/encoder/encoder_reservation.js');
 const activation        = require('../lib/fullnode_activation.js');
 const hubConfig = require('../config');
@@ -103,7 +103,8 @@ async function buildVerdictPsbt(round, wire){
         pubkey:   round.btcAddress,
         data:     wire,
         change:   round.btcAddress,
-        encoding: 'P2SH'
+        encoding: 'P2SH',
+        attachPrevTx: true
     })).catch(e => { throw markNeverSent(e); });
 }
 
@@ -357,8 +358,10 @@ class FullNodeChallengeRound {
                 // pipeline has no reveal, so broadcasting the P2SH funding tx would publish a
                 // NODEPROOF verdict no indexer can decode and strand the carrier value
                 // (lib/guards/two_phase_guard.js).
-                assertSingleTxEncoding(built, 'FullNodeChallengeRound');
-                txHex = await this.walletSignFn(built.psbt);
+                txHex = await signReconciled(this.walletSignFn, built, {
+                    coin: 'BTC', network: this.network, address: this.btcAddress,
+                    payload: wire, who: 'FullNodeChallengeRound'
+                });
                 if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
             } catch(e){
                 await abandonBuild(this.encoder, built, 'FullNodeChallengeRound');

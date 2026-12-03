@@ -21,13 +21,21 @@
  ********************************************************************/
 
 const { RELAY_MIN_FUTURE_S } = require('../../lib/relay_margin.js');
-const { allCanonicalInts } = require('../../lib/canonical_int.js');
+const { allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
+    noObjectFields } = require('../../lib/canonical_int.js');
 const { DEX_CANONICAL_INT_FIELDS } = require('./constants.js');
 const offerLists = require('./offer_lists.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
 module.exports = {
+    signedFieldTypesOk(row){
+        return allCanonicalStrings(row, ['match_id', 'network', 'a_chain', 'a_amount',
+            'a_payout_addr', 'b_chain', 'b_amount', 'b_payout_addr', 'a_kind', 'b_kind']) &&
+            allCanonicalStringsOrNull(row, ['a_tick', 'b_tick', 'a_payout_legs', 'b_payout_legs']) &&
+            noObjectFields(row, DEX_CANONICAL_INT_FIELDS.concat(['a_filled_before', 'b_filled_before']));
+    },
+
     // Independent confirmation a peer runs before signing a leader's proposed match:
     // re-fetch both chains' open cross-chain orders, confirm each leg is still open +
     // escrowed + at least minConfirmations deep, and that the pair re-derives to the
@@ -85,6 +93,7 @@ module.exports = {
             return false;
         }
         if(!row || row.a_chain === row.b_chain) return false;
+        if(!this.signedFieldTypesOk(row)) return false;
         // Canonical integer spellings. These fields are signed verbatim but the
         // indexer's settlement pass rebuilds the canonical from the mirrored BIGINT row,
         // so a leader-supplied '041' for an action index passes every Number()-based

@@ -208,9 +208,9 @@ function authGate(ctx) {
 // governance, slashing, swaps, anchor flush, effector spend, and every other read)
 // stays reachable only on the private API port.
 //
-// These are the whole indexer->hub vocabulary. Each has cleared its read-only,
-// bulk or reorg key tier exactly as it would on the private port, and every write
-// payload is validated before anything is stored. Refusing them would leave a validator unable to learn that
+// These are the whole indexer->hub vocabulary. Reads remain available with the
+// feed tier, while writes require their bulk or reorg tier to be configured.
+// Refusing an unkeyed write leaves a validator unable to learn that
 // its own published batch landed, which is what stops its publisher pruning and
 // keeps the takeover rail disarmed.
 //
@@ -218,7 +218,8 @@ function authGate(ctx) {
 // 401 it would get anywhere, so this port answers "not available" only to a
 // caller already holding the key, and does not become an oracle for which
 // methods a hub implements.
-function feedPortAllowlist() {
+function feedPortAllowlist(ctx) {
+    ctx = ctx || {};
     return function feedPortAllowlistMiddleware(req, res, next) {
         if (!req.xchainFeedOrigin) return next();
         // Only a bodyless snapshot page read bypasses the RPC method check. The root
@@ -237,6 +238,19 @@ function feedPortAllowlist() {
             return res.status(404).json({
                 jsonrpc: '2.0', id: requestId(req.body),
                 error: { code: -32601, message: 'Method not available on this port' }
+            });
+        }
+        let reorgMethods = ctx.REORG_WRITE_METHODS || new Set();
+        let keyed = calls.every((call) => {
+            let method = methodName(call);
+            if (FEED_READ_METHODS.has(method)) return true;
+            if (reorgMethods.has(method)) return Boolean(ctx.HUB_REORG_API_KEY || ctx.HUB_API_KEY);
+            return Boolean(ctx.HUB_API_KEY);
+        });
+        if (!keyed) {
+            return res.status(401).json({
+                jsonrpc: '2.0', id: requestId(req.body),
+                error: { code: -32001, message: 'Unauthorized' }
             });
         }
         next();

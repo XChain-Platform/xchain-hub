@@ -23,11 +23,24 @@
 
 const http = require('http');
 const WebSocket = require('ws');
+const { CappedWebSocket } = require('../capped_websocket.js');
 const nodeUtil = require('node:util');
 const hubVersion = require('../../../package.json').version;
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const OUTBOUND_HANDSHAKE_TIMEOUT_MS = 10000;
+
+// The socket-level send ceiling sits above the per-send close in messages.js,
+// so it only stops a send path that bypasses that check.
+function createGossipWss(config) {
+    const maxPayload = parseInt(config.P2P_MAX_PAYLOAD, 10) || 1048576;
+    return new WebSocket.Server({
+        noServer: true,
+        maxPayload: config.P2P_MAX_PAYLOAD || 1048576,
+        WebSocket: CappedWebSocket,
+        maxBufferedBytes: Math.max(16 * 1024 * 1024, 4 * maxPayload)
+    });
+}
 
 // What the P2P port answers over plain HTTP: the mirror-snapshot reads api.js
 // wired, and 404 for everything else.
@@ -134,8 +147,12 @@ class PeerConnections {
         // once api.js has wired them. Everything else gets 404 rather than being
         // left to hang on an open socket (the pre-feed behaviour of a handler-less
         // server), so a stray probe cannot hold a connection open.
-        this.httpServer = http.createServer((req, res) => serveFeedRequest(this, req, res));
-        this.wss = new WebSocket.Server({ noServer: true, maxPayload: this.config.P2P_MAX_PAYLOAD || 1048576 });
+        this.httpServer = http.createServer({
+            requestTimeout: 30 * 1000,
+            headersTimeout: 15 * 1000,
+            connectionsCheckingInterval: 1000
+        }, (req, res) => serveFeedRequest(this, req, res));
+        this.wss = createGossipWss(this.config);
 
         // Every raw socket, so stop() can destroy the ones httpServer.close() cannot
         // see: a WebSocket upgrade leaves the HTTP connection list but still counts

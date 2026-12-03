@@ -149,6 +149,11 @@ module.exports = {
         let id        = this.roundId(canonical);
         if(this.finalized.has(id)) return;                         // already streamed (we initiated it)
 
+        // Fail closed before the peer-selected height can choose a stale validator set.
+        let myBlock = await this.resolveSnapshotBlock();
+        if(myBlock == null || !Number.isFinite(Number(myBlock))) return;
+        if(Math.abs(Number(evt.snapshot_block) - Number(myBlock)) > SNAPSHOT_DRIFT_BLOCKS) return;
+
         let validators = await this.resolveCapabilityValidators('cross_chain', evt.snapshot_block, this.network);
         let pubkeys    = new Set(validators.map(v => String(v.pubkey).toLowerCase()));
         let snapCount  = pubkeys.size;

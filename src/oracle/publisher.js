@@ -87,7 +87,7 @@ const EncoderClient = require('../peers/encoder_client.js');
 const OracleBatchSigner = require('./batch_signer.js');
 const ah            = require('../lib/admission_height.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild }           = require('../lib/encoder/encoder_reservation.js');
 const { rewriteFileAtomically }  = require('../lib/fs/durable_file.js');
 const hubConfig = require('../config');
@@ -255,6 +255,7 @@ class OraclePublisher {
             data:     payload,
             change:   this.dogeAddress,
             encoding: 'P2SH',
+            attachPrevTx: true,
             // CONFIRMED INPUTS ONLY. Spending our own unconfirmed change chains every
             // batch onto the one before it, and miners score a transaction by its whole
             // ancestor package: one cheap early transaction then holds down every batch
@@ -272,7 +273,7 @@ class OraclePublisher {
         if (!psbtResult || !psbtResult.psbt) {
             throw new Error('encoder returned no PSBT');
         }
-        return await this.signBuiltTx(psbtResult);
+        return await this.signBuiltTx(psbtResult, payload);
     }
 
     // Step 3 of the default pipeline: refuse a two-phase encoding, then sign.
@@ -287,17 +288,18 @@ class OraclePublisher {
     // The release is deliberately confined to this pre-broadcast section: past the
     // send, holding the inputs is what stops a second build double-spending a
     // transaction that may already have landed.
-    async signBuiltTx(psbtResult) {
+    async signBuiltTx(psbtResult, payload) {
         try {
             // 2b. Refuse phase 1 of a two-transaction encoding. P2SH answers a FUNDING tx
             // whose payload only becomes readable when a reveal spends it, and this pipeline
             // has no reveal: broadcasting it publishes an undecodable PRICE and strands the
             // carrier value. Thrown BEFORE the wallet hook, so nothing is signed and no fee
             // is spent. See lib/guards/two_phase_guard.js.
-            assertSingleTxEncoding(psbtResult, 'OraclePublisher');
-
             // 3. Sign the PSBT via the operator-provided wallet hook
-            let txHex = await this.walletSignFn(psbtResult.psbt);
+            let txHex = await signReconciled(this.walletSignFn, psbtResult, {
+                coin: 'DOGE', network: this.hub && this.hub.network,
+                address: this.dogeAddress, payload, who: 'OraclePublisher'
+            });
             if (!txHex || typeof txHex !== 'string') {
                 throw new Error('wallet sign hook returned invalid tx hex');
             }

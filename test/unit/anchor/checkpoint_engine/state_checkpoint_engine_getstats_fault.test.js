@@ -15,7 +15,8 @@ const stats = require('../../../../src/anchor/checkpoint_engine/stats');
 
 function mkEngine(db) {
     return Object.assign({ db, network: 'regtest' }, stats, {
-        _roundTimeouts: 0, _malformedFinalized: 0, _subQuorumFinalized: 0, _seqConflicts: 0,
+        _roundTimeouts: 0, _malformedFinalized: 0, _subQuorumFinalized: 0,
+        _staleFinalized: 0, _finalizedTipUnresolved: 0, _seqConflicts: 0,
         _seqDoubleSignRefusals: 0, _observerIdle: false, _cadenceStalls: 0,
         _cadenceStallReason: null, _cadenceStallBlock: null,
         _notMySlotTicks: 0, _notMySlotBlock: null, _frozenTipTicks: 0

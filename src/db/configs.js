@@ -39,7 +39,10 @@ const ADMISSION_WATERMARK_COIN = 'xchain';
 // cannot map to a coin and crashes on (configs/undefined.js). Normalize
 // the coin to its full name so chain_tips co-locate under the canonical key.
 const coins = require('../coins');
+const { getLogger } = require('../observability');
 const COIN_FULL_NAME = { ...coins.COIN_FULL_NAME };
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const logger = getLogger();
 
 function normalizeCoin(coin) {
     if (typeof coin !== 'string') return coin;
@@ -103,7 +106,8 @@ module.exports = {
             if(!/^(?:0|[1-9][0-9]*)$/.test(raw)) continue;
             let h = Number(raw);
             if(!Number.isSafeInteger(h)) continue;
-            if(!out[table]) out[table] = {};
+            if(FORBIDDEN_KEYS.has(table) || FORBIDDEN_KEYS.has(chain)) continue;
+            if(!Object.hasOwn(out, table)) out[table] = {};
             out[table][chain] = h;
         }
         return out;
@@ -149,6 +153,10 @@ module.exports = {
         let rows  = await this.doQuery(query, [coin, network, module]);
         let config = {};
         for(let row of rows){
+            if (FORBIDDEN_KEYS.has(row.param_name)) {
+                logger.warn('Database.getConfig: skipping forbidden config key');
+                continue;
+            }
             config[row.param_name] = row.param_value;
         }
         return config;
@@ -253,9 +261,13 @@ module.exports = {
             let coin    = row.coin;
             let network = row.network;
             let module  = row.module;
-            if(!configs[coin]) configs[coin] = {};
-            if(!configs[coin][network]) configs[coin][network] = {};
-            if(!configs[coin][network][module]) configs[coin][network][module] = {};
+            if ([coin, network, module, row.param_name].some(key => FORBIDDEN_KEYS.has(key))) {
+                logger.warn('Database.getAllConfigs: skipping forbidden config key');
+                continue;
+            }
+            if(!Object.hasOwn(configs, coin)) configs[coin] = {};
+            if(!Object.hasOwn(configs[coin], network)) configs[coin][network] = {};
+            if(!Object.hasOwn(configs[coin][network], module)) configs[coin][network][module] = {};
             configs[coin][network][module][row.param_name] = row.param_value;
         }
         return configs;

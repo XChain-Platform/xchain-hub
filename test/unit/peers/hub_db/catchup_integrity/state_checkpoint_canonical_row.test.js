@@ -42,6 +42,25 @@ function contextFor(keys){
     })) };
 }
 
+function authenticatedContext(keys, localBlock){
+    const engine = {
+        network: 'mainnet',
+        normalizeCheckpoint: checkpointMethods.normalizeCheckpoint,
+        assertCheckpointNetwork: checkpointMethods.assertCheckpointNetwork,
+        indexerCall: sinon.stub().resolves(localBlock)
+    };
+    return {
+        authenticated: true,
+        network: 'mainnet',
+        stateCheckpoints: engine,
+        readCapabilitySnapshot: async () => ({
+            validators: keys.map((key, index) => ({
+                pubkey: key.getPubkeyHex(), source: 'source-' + index, weight: '1'
+            }))
+        })
+    };
+}
+
 function upperHashes(cp){
     return Object.assign({}, cp, {
         block_hash: cp.block_hash.toUpperCase(), ledger_hash: cp.ledger_hash.toUpperCase(),
@@ -112,6 +131,37 @@ describe('state checkpoint catch-up stores the verified canonical row', function
         const wire = Object.assign({}, cp, { validator_signatures: JSON.stringify([...one, ...one, ...one]) });
         expect(await verifyStateCheckpointCatchupRow(wire, contextFor(keys)))
             .to.deep.include({ ok: false, reason: 'checkpoint signatures do not meet quorum' });
+    });
+});
+
+describe('authenticated state checkpoint catch-up', function () {
+    afterEach(function () { sinon.restore(); });
+
+    it('requires an authenticated peer row to match the local indexed checkpoint block', async function () {
+        const keys = identities(4);
+        const local = Object.assign({}, checkpoint());
+        const forged = Object.assign({}, local, { block_hash: '99'.repeat(32) });
+        forged.validator_signatures = JSON.stringify(sign(keys.slice(0, 3), forged));
+        const context = authenticatedContext(keys, local);
+
+        expect(await verifyStateCheckpointCatchupRow(forged, context)).to.deep.equal({
+            ok: false, reason: 'checkpoint does not match the local indexed block'
+        });
+        expect(context.stateCheckpoints.indexerCall.calledOnceWith(
+            'BTC', 'getblockhashes', { block_index: local.block_index })).to.equal(true);
+
+        local.validator_signatures = JSON.stringify(sign(keys.slice(0, 3), local));
+        expect(await verifyStateCheckpointCatchupRow(local, context)).to.deep.include({ ok: true });
+    });
+
+    it('keeps authenticated catch-up retryable while the local checkpoint block is unavailable', async function () {
+        const keys = identities(4);
+        const row = checkpoint();
+        row.validator_signatures = JSON.stringify(sign(keys.slice(0, 3), row));
+        const context = authenticatedContext(keys, null);
+        expect(await verifyStateCheckpointCatchupRow(row, context)).to.deep.equal({
+            ok: false, reason: 'local checkpoint block is unavailable', retry: true
+        });
     });
 });
 

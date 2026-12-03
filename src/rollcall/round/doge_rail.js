@@ -26,7 +26,7 @@
 'use strict';
 
 const { forwardableUtxos }       = require('../../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../../lib/guards/two_phase_guard.js');
+const { signReconciled }         = require('../../lib/guards/psbt_intent_guard.js');
 const { abandonBuild }           = require('../../lib/encoder/encoder_reservation.js');
 const { markNeverSent }          = require('../../lib/guards/idempotent_broadcast.js');
 const { getLogger } = require('../../observability');
@@ -87,15 +87,17 @@ module.exports = {
             throw markNeverSent(new Error('no UTXOs available for ' + this.dogeAddress));
         let built = await Promise.resolve().then(() => signer.encoder.createTx({
             utxos: forwardableUtxos(utxos, 'RollcallRound'), pubkey: this.dogeAddress,
-            data: payload, change: this.dogeAddress, encoding: 'P2SH'
+            data: payload, change: this.dogeAddress, encoding: 'P2SH', attachPrevTx: true
         })).catch(e => { throw markNeverSent(e); });
         // Every abandon below hands the reserved inputs back; the send stays outside
         // (lib/encoder/encoder_reservation.js).
         let txHex;
         try {
             if(!built || !built.psbt) throw new Error('encoder returned no PSBT');
-            assertSingleTxEncoding(built, 'RollcallRound');
-            txHex = await signer.walletSignFn(built.psbt);
+            txHex = await signReconciled(signer.walletSignFn, built, {
+                coin: 'DOGE', network: this.network, address: this.dogeAddress,
+                payload, who: 'RollcallRound'
+            });
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch(e){
             await abandonBuild(signer.encoder, built, 'RollcallRound');

@@ -91,7 +91,7 @@ function installMiddleware(app, ctx) {
     installTransportMiddleware(app, ctx);
     const observability = installMetrics(app, ctx);
     app.use(authGate(ctx));
-    app.use(feedPortAllowlist());
+    app.use(feedPortAllowlist(ctx));
     return observability;
 }
 

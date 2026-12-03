@@ -24,6 +24,8 @@ const COUNTERS = [
     ['_roundTimeouts', 'xchain_checkpoint_round_timeouts_total', 7],
     ['_subQuorumFinalized', 'xchain_checkpoint_sub_quorum_finalized_total', 4],
     ['_malformedFinalized', 'xchain_checkpoint_malformed_finalized_total', 1],
+    ['_staleFinalized', 'xchain_checkpoint_stale_finalized_total', 11],
+    ['_finalizedTipUnresolved', 'xchain_checkpoint_finalized_tip_unresolved_total', 12],
     ['_seqConflicts', 'xchain_checkpoint_seq_conflicts_total', 2],
     ['_seqDoubleSignRefusals', 'xchain_checkpoint_seq_double_sign_refusals_total', 3],
     ['_cadenceStalls', 'xchain_checkpoint_cadence_stalls_total', 9],

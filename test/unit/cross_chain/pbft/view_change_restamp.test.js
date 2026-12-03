@@ -96,7 +96,12 @@ describe('PBFT view-change effective-time restamping', function(){
             snapshot_block: 100,
             network: 'regtest',
             effective_time: CURRENT_SECOND,
-            dest_chain: 'DOGE'
+            src_chain: 'BTC',
+            src_address: 'source-address',
+            dest_chain: 'DOGE',
+            dest_address: 'destination-address',
+            tick: 'XCP',
+            amount: '1'
         };
         let margin = relayMarginFloorS(row.dest_chain);
         let { consensus, pending, proposed, clock, engine } = buildConsensus(row);

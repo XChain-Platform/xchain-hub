@@ -71,4 +71,33 @@ function allCanonicalInts(row, fields){
     return true;
 }
 
-module.exports = { isCanonicalInt, allCanonicalInts };
+// True iff every named raw field is already a string. A one-element array must
+// not inherit the same canonical bytes through String() and then persist as JSON.
+function allCanonicalStrings(row, fields){
+    if(!row) return false;
+    for(let f of fields){
+        if(typeof row[f] !== 'string') return false;
+    }
+    return true;
+}
+
+function allCanonicalStringsOrNull(row, fields){
+    if(!row) return false;
+    for(let f of fields){
+        if(row[f] != null && typeof row[f] !== 'string') return false;
+    }
+    return true;
+}
+
+// True iff no named raw field holds an object or array. Adoption paths that skip the
+// integer spelling check still must not let String() fold an array into a signed scalar.
+function noObjectFields(row, fields){
+    if(!row) return false;
+    for(let f of fields){
+        if(row[f] !== null && typeof row[f] === 'object') return false;
+    }
+    return true;
+}
+
+module.exports = { isCanonicalInt, allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
+    noObjectFields };

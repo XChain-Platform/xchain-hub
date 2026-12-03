@@ -95,7 +95,7 @@ const { resolveQuorumNetwork } = require('./quorum_network.js');
 const { isAmbiguousSendError } = require('../lib/guards/idempotent_broadcast.js');
 const { sumUtxosCoins, summarizeUtxoConfirmations } = require('../lib/utxo_balance.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled }         = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild }           = require('../lib/encoder/encoder_reservation.js');
 const { resolveCheckpointIntervalBlocks } = require('./checkpoint_cadence.js');
 const ValidatorIdentity = require('../validators/identity.js');
@@ -263,6 +263,7 @@ class StateAnchorPublisher {
         // its own uncapped fetch of this same address (lib/encoder/encoder_utxo_forward.js).
         let psbtResult = await signer.encoder.createTx({
             utxos: forwardableUtxos(utxos, 'StateAnchorPublisher'), pubkey: this.dogeAddress, data: payload, change: this.dogeAddress, encoding: 'P2SH',
+            attachPrevTx: true,
             // See allowUnconfirmedInputs in the constructor: each anchor stands on its
             // own fee rate, so the encoder must not fund it from mempool change.
             unconfirmed: allowUnconfirmed
@@ -279,8 +280,10 @@ class StateAnchorPublisher {
             // Refuse phase 1 of a two-transaction encoding before anything is signed: this
             // pipeline has no reveal, so broadcasting the P2SH funding tx would publish an
             // ANCHOR no indexer can decode and strand the carrier value (lib/guards/two_phase_guard.js).
-            assertSingleTxEncoding(psbtResult, 'StateAnchorPublisher');
-            txHex = await signer.walletSignFn(psbtResult.psbt);
+            txHex = await signReconciled(signer.walletSignFn, psbtResult, {
+                coin: 'DOGE', network: this.network, address: this.dogeAddress,
+                payload, who: 'StateAnchorPublisher'
+            });
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch(e){
             await abandonBuild(signer.encoder, psbtResult, 'StateAnchorPublisher');

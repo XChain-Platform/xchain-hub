@@ -23,12 +23,11 @@
 
 'use strict';
 
-const crypto = require('crypto');
 const swq    = require('../../consensus/stake_weighted_quorum.js');
 const wid    = require('../../consensus/gates/attest_responsible_widening_gate.js');
 const ah     = require('../../lib/admission_height.js');
 const ValidatorIdentity = require('../../validators/identity.js');
-const { ATTEST_RESPONSE_BODY_MAX_BYTES } = require('../attest_response_body_cap.js');
+const { storedBodyVerdict } = require('./body_check.js');
 
 module.exports = {
 
@@ -53,12 +52,9 @@ module.exports = {
         // re-encoding is all that is available; the echo check is what turns a body
         // that is not UTF-8 round-trippable into a named rejection instead of an
         // opaque signature failure. Byte-identical reasoning to the indexer applier.
-        let bodyBytes = Buffer.from(String(row.response_payload == null ? '' : row.response_payload), 'utf8');
-        if(bodyBytes.length > ATTEST_RESPONSE_BODY_MAX_BYTES)
-            return { ok: false, error: 'body ' + bodyBytes.length + ' bytes over the ' + ATTEST_RESPONSE_BODY_MAX_BYTES + '-byte cap' };
-        let echoHash = crypto.createHash('sha256').update(bodyBytes).digest('hex');
-        if(echoHash !== row.response_hash)
-            return { ok: false, error: 'response_hash does not match the stored body' };
+        const bodyVerdict = storedBodyVerdict(row);
+        if(!bodyVerdict.ok) return { ok: false, error: bodyVerdict.error };
+        const bodyBytes = bodyVerdict.bodyBytes;
 
         // The capability snapshot at the request's own declared height. The BURIAL is
         // applied inside CapabilitySnapshot (buriedBlockIndex subtracts

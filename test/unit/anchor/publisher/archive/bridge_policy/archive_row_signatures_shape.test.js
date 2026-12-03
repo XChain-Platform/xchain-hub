@@ -246,7 +246,97 @@ describe('archive validator signature field shape', function () {
         }
         expect(archivedSignaturesRefusal(null)).to.equal('has malformed validator_signatures');
     });
+});
 
+describe('archive validator signature field bounds', function () {
+    it('refuses a signature list wider than the TEXT column or not a JSON array', function () {
+        const atWidth = '[' + ' '.repeat(65533) + ']';
+        expect(Buffer.byteLength(atWidth, 'utf8')).to.equal(65535);
+        expect(archivedSignaturesRefusal({ validator_signatures: atWidth })).to.equal(null);
+        expect(archivedSignaturesRefusal({ validator_signatures: '[' + ' '.repeat(65534) + ']' }))
+            .to.equal('has malformed validator_signatures');
+        expect(archivedSignaturesRefusal({ validator_signatures: '[' + 'é'.repeat(32767) + ']' }))
+            .to.equal('has malformed validator_signatures');
+        for (const bad of ['', '{}', 'null', '7', '[', '"[]"']) {
+            expect(archivedSignaturesRefusal({ validator_signatures: bad }))
+                .to.equal('has malformed validator_signatures');
+        }
+    });
+
+    it('leaves duplicate, junk and non-member entries to the quorum check', async function () {
+        const local = match();
+        const pub = buildPub({ match: local });
+        const row = canonicalForms.serializeMatch(local);
+        sign(pub, row, pub.matchCanonical(row));
+        const [first, second, third] = JSON.parse(row.validator_signatures);
+        row.validator_signatures = JSON.stringify([
+            { pubkey: first.pubkey, sig: 'ab'.repeat(64) },
+            { pubkey: first.pubkey.toUpperCase(), sig: first.sig },
+            { pubkey: 'ef'.repeat(32), sig: 'junk' },
+            null,
+            { pubkey: 'zz', sig: 'zz' },
+            second, second, third,
+        ]);
+        expect(archivedSignaturesRefusal(row)).to.equal(null);
+        expect(await pub.verifyArchivedMatch(row)).to.equal(true);
+    });
+});
+
+describe('archive validator signature list bounds by kind', function () {
+    for (const kind of KINDS) {
+        for (const held of [false, true]) {
+            it('refuses a quorum-signed ' + (held ? 'held ' : 'unheld ') + kind.name +
+               ' padded past the column width without verifying', async function () {
+                const local = kind.raw();
+                const pub = buildPub(held ? { [kind.key]: local } : {});
+                const row = kind.serialize(pub, local);
+                sign(pub, row, kind.canonical(pub, row));
+                const padded = JSON.parse(row.validator_signatures);
+                while (JSON.stringify(padded).length <= 65535) padded.push({ pubkey: 'ef'.repeat(32), sig: '00' });
+                const original = ValidatorIdentity.verify;
+                let verifies = 0;
+                ValidatorIdentity.verify = (...args) => { verifies++; return original(...args); };
+                try {
+                    expect(await kind.verify(pub, row)).to.equal(true);
+                    verifies = 0;
+                    expect(await kind.verify(pub, { ...row, validator_signatures: JSON.stringify(padded) }))
+                        .to.equal(false);
+                    expect(verifies).to.equal(0);
+                } finally {
+                    ValidatorIdentity.verify = original;
+                }
+            });
+
+            it('refuses a non-array signature list for a ' + (held ? 'held ' : 'unheld ') + kind.name +
+               ' as the quorum check already does', async function () {
+                const local = kind.raw();
+                const pub = buildPub(held ? { [kind.key]: local } : {});
+                const row = kind.serialize(pub, local);
+                sign(pub, row, kind.canonical(pub, row));
+                for (const bad of ['', '{}', 'null', '[']) {
+                    expect(await kind.verify(pub, { ...row, validator_signatures: bad })).to.equal(false);
+                }
+            });
+        }
+    }
+});
+
+describe('archive validator signature encoding parity', function () {
+    it('accepts every signature encoding the live verifier accepts', async function () {
+        for(const change of [value => value.toUpperCase(), value => value + 'zz']){
+            const local = match();
+            const pub = buildPub({ match: local });
+            const row = canonicalForms.serializeMatch(local);
+            sign(pub, row, pub.matchCanonical(row));
+            const signatures = JSON.parse(row.validator_signatures);
+            signatures[0].sig = change(signatures[0].sig);
+            row.validator_signatures = JSON.stringify(signatures);
+            expect(await pub.verifyArchivedMatch(row)).to.equal(true);
+        }
+    });
+});
+
+describe('archive validator signature value shape', function () {
     for (const kind of KINDS) {
         for (const held of [false, true]) {
             it('refuses malformed signatures for a ' + (held ? 'held ' : 'unheld ') + kind.name, async function () {

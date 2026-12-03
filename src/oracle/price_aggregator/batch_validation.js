@@ -26,6 +26,7 @@ const { PRICE_BATCH_MAX_ROUND_COUNT } = require('../../price_batch_compression.j
 const parseWholeInteger = require('./whole_integer.js');
 const pricePair         = require('../../consensus/gates/price_pair_gate.js');
 const priceScale        = require('../../consensus/gates/price_scale_gate.js');
+const { isExactPairEntry } = require('./round_validation.js');
 // The verify-first tally rule is a registry row read by literal key (W5), on the
 // batch's BTC anchor height.
 const gateRegistry      = require('../../consensus/gate_registry');
@@ -104,19 +105,18 @@ function validateBatchAnchors(batchData) {
     // The price-value flag day, keyed on the batch's block_time for the same reason
     // the pair bound is: one pattern for the whole batch, because every round in it
     // landed in the same block, and no window can straddle this gate.
-    let pricePattern = priceScale.priceValuePattern(blockTime, this.hub && this.hub.network);
-    return { btcBlockHeight, referenceBlock, blockTime, pairPattern, pricePattern };
+    return { btcBlockHeight, referenceBlock, blockTime, pairPattern };
 }
 
 // Identical pair rules to v0 (wire-format parity, PRICE_MAX ceiling and the
 // positive lower bound), so a batch cannot smuggle past ingest a pair a
 // single-round push would be refused for.
-function validateBatchRoundPairs(pairs, pairPattern, pricePattern) {
+function validateBatchRoundPairs(pairs, pairPattern, blockTime, network) {
     for (let p of pairs) {
-        if (!p || typeof p.pair !== 'string' || !pairPattern.test(p.pair) ||
-            p.price === undefined || p.price === null || !pricePattern.test(String(p.price)) ||
-            !(parseFloat(String(p.price)) > 0) ||
-            !(parseFloat(String(p.price)) < PRICE_MAX)) {
+        if (!isExactPairEntry(p) || typeof p.pair !== 'string' || !pairPattern.test(p.pair) ||
+            !priceScale.isValidPriceValue(p.price, blockTime, network) ||
+            !(parseFloat(p.price) > 0) ||
+            !(parseFloat(p.price) < PRICE_MAX)) {
             return 'invalid pairs';
         }
     }
@@ -163,7 +163,8 @@ function validateBatchRounds(batchData, window) {
         const roundAnchor = parseWholeInteger(r.btc_block_height);
         if (roundAnchor === null)                              return { reason: 'invalid round btc_block_height' };
 
-        let pairsReason = validateBatchRoundPairs(r.pairs, window.pairPattern, window.pricePattern);
+        let pairsReason = validateBatchRoundPairs(
+            r.pairs, window.pairPattern, window.blockTime, this.hub && this.hub.network);
         if (pairsReason) return { reason: pairsReason };
 
         let admit = forwardedAdmitBlocks.call(this, r);

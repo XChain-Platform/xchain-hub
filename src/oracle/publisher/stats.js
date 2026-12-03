@@ -128,6 +128,7 @@ module.exports = {
             // climbs without takeoverPublished ever moving means leaders are broadcasting
             // batches that never mine, which is a fee/mempool problem, not a hub one.
             takeoverDeferred:             this.takeoverDeferred,
+            takeoverDeferralCapped:       this.takeoverDeferralCapped,
             // Nonzero means a leader went silent and this hub declined to cover it on a deaf
             // feed (takeoverArmed alone cannot tell that from failover never being needed).
             takeoverDeclinedUnproven:     this.takeoverDeclinedUnproven,
@@ -141,7 +142,8 @@ module.exports = {
             // window that stays put across polls is a takeover wedged before the queue.
             takeoverUnlandedWindows:      this._takeoverUnlanded.size,
             takeoverOldestUnlandedWindow: this.oldestUnlandedTakeoverWindow(),
-            takeoverAmbiguousCooldownMs:  this.takeoverAmbiguousCooldownMs
+            takeoverAmbiguousCooldownMs:  this.takeoverAmbiguousCooldownMs,
+            takeoverAmbiguousMaxDeferMs:  this.takeoverAmbiguousMaxDeferMs
         };
     },
 

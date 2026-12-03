@@ -13,8 +13,11 @@ const { samePriceKey } = require('../../anchor/publisher/archive/unheld_row.js')
 const ROUND_AGREEMENT_KEYS = Object.freeze(['round_number', 'reference_block', 'block_timestamp',
     'admit_block_btc', 'admit_block_ltc', 'admit_block_doge', 'consensus_proof']);
 
+// Refuses an object on either side: String(['7']) equals '7', so an array-wrapped wire field would
+// match the signed scalar here while the writer stores its JSON text.
 function sameValue(a, b) {
     if (a === null || a === undefined || b === null || b === undefined) return a == null && b == null;
+    if (typeof a === 'object' || typeof b === 'object') return false;
     return String(a) === String(b);
 }
 

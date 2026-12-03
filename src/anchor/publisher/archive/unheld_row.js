@@ -36,10 +36,18 @@ function archivedIdRefusal(row){
     return archivedInteger(row && row.id) ? null : 'has a malformed id';
 }
 
-// validator_signatures is left out of comparisons, but recovery requires a string.
+// Match the TEXT width of every hub and mirror validator_signatures column, past which recovery cannot write.
+const SIGNATURES_MAX_BYTES = 65535;
+
+// Cap the list at the column width, which also bounds quorum verify work per row. Entries are
+// left to quorumVerified, which skips junk, duplicates and non-members that honest hubs may store.
 function archivedSignaturesRefusal(row){
-    return row && typeof row.validator_signatures === 'string'
-        ? null : 'has malformed validator_signatures';
+    const raw = row && row.validator_signatures;
+    if(typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > SIGNATURES_MAX_BYTES)
+        return 'has malformed validator_signatures';
+    let entries;
+    try { entries = JSON.parse(raw); } catch(_e) { return 'has malformed validator_signatures'; }
+    return Array.isArray(entries) ? null : 'has malformed validator_signatures';
 }
 
 function reserializeRefusal(row, serialized){

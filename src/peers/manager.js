@@ -320,7 +320,7 @@ class PeerManager extends EventEmitter {
         return status;
     }
 
-    // Serve the hub's READ-ONLY mirror feed on this same public P2P port, so an
+    // Serve the hub's mirror feed on this same public P2P port, so an
     // indexer reads its capability/price/checkpoint mirror from the validators
     // themselves. A validator exposes ONE public port per network (10001 mainnet,
     // 10002 testnet); anything an indexer needs has to arrive there, because the
@@ -329,10 +329,10 @@ class PeerManager extends EventEmitter {
     // Both handlers come from api.js, so this is a second ENTRANCE to the existing
     // routes, never a second implementation: no SQL, no auth rule and no schema
     // version is restated here, and the API's own HUB_API_KEY gate runs unchanged.
-    // Only two shapes are ever delegated (isFeedRequest / FEED_SUBSCRIBE_PATH):
-    // GET of a mirror snapshot, and the mirror subscribe upgrade. Every other
-    // request on this port is answered 404 and every other upgrade stays gossip,
-    // so the write methods on the private API are not reachable from here.
+    // Three shapes are delegated (isFeedRequest / FEED_SUBSCRIBE_PATH): GET of a
+    // mirror snapshot, allowlisted indexer POSTs, and the mirror subscribe upgrade.
+    // Every other request on this port is answered 404 and every other upgrade
+    // stays gossip. The API layer enforces each delegated write's configured tier.
     setFeedHandlers(requestHandler, upgradeHandler) {
         this.feedRequestHandler = requestHandler || null;
         this.feedUpgradeHandler = upgradeHandler || null;

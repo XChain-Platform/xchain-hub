@@ -23,6 +23,7 @@
 'use strict';
 
 const { forwardableUtxos }  = require('../../lib/encoder/encoder_utxo_forward.js');
+const { signReconciled } = require('../../lib/guards/psbt_intent_guard.js');
 const { assertSingleTxEncoding } = require('../../lib/guards/two_phase_guard.js');
 const { abandonBuild } = require('../../lib/encoder/encoder_reservation.js');
 const { isAmbiguousSendError, isNeverSentError, requireBroadcastTxid,
@@ -287,7 +288,10 @@ module.exports = {
         // (lib/encoder/encoder_reservation.js).
         let txHex;
         try {
-            txHex = await this.walletSignFn(psbtResult.psbt);
+            txHex = await signReconciled(this.walletSignFn, psbtResult, {
+                coin: 'DOGE', network: this.network, address: this.dogeAddress,
+                payload, who: 'AttestationBatchPublisher'
+            });
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch(e){
             await abandonBuild(this.encoder, psbtResult, 'AttestationBatchPublisher');
@@ -315,6 +319,7 @@ module.exports = {
             data:        payload,
             change:      this.dogeAddress,
             encoding:    'P2SH',
+            attachPrevTx: true,
             // Confirmed inputs only by default: spending our own unconfirmed change
             // chains every batch onto the one before it, and miners score a package by
             // its ancestors, so one underpaid batch would hold down every later window.

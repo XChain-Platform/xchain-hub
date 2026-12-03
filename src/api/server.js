@@ -30,9 +30,17 @@ const { installMiddleware, terminalErrorHandler } = require('./middleware');
 const { withEnvelopeRepair, rejectIllegalIds } = require('./jsonrpc_envelope');
 const { buildRpcController } = require('./rpc');
 const { mountSnapshotRoutes } = require('./rest/hub_db_snapshot');
+const { mountRpcSnapshotResponseDeadline } = require('./rest/snapshot_concurrency_gate.js');
 const { snapshotCapWarnings } = require('./snapshot_read_caps');
 const { mountTelemetryRoutes } = require('./rest/telemetry');
 const { mountRegistryRoutes } = require('./rest/registry');
+const { boundedErrorCode } = require('../observability/bounded_error_code.js');
+const { CappedWebSocket } = require('../peers/capped_websocket.js');
+
+// Hub DB subscribers never send data frames (the hub registers no message
+// handler for them), so inbound frames are capped far below the ws 100 MiB
+// default; an oversize frame closes the socket with 1009 before it is buffered.
+const HUB_DB_SUBSCRIBER_MAX_PAYLOAD = 64 * 1024;
 
 function createApp(ctx) {
     const { express, hubConfig } = ctx;
@@ -64,6 +72,7 @@ function createApp(ctx) {
         }
         next();
     });
+    mountRpcSnapshotResponseDeadline(app, ctx);
     app.use(rejectIllegalIds);
     // The router's error envelopes drop a falsy id (0 becomes null) and echo the
     // caller's jsonrpc member; the wrapper repairs both on the way out.
@@ -75,11 +84,18 @@ function createApp(ctx) {
 function startServer(app, ctx, observability) {
     const { hub, http, WebSocket, logger, HUB_PORT, HUB_HOST } = ctx;
     const server = http.createServer(app);
+    server.requestTimeout = 30 * 1000;
+    server.headersTimeout = 15 * 1000;
+    server.connectionsCheckingInterval = 1000;
 
     // Hub DB sync channel: WebSocket server for live row updates
     // Subscribers receive { type: 'row:inserted', table, row } events whenever the hub
     // inserts a new price_snapshots or oracle_prices row.
-    const wss = new WebSocket.Server({ noServer: true });
+    const wss = new WebSocket.Server({
+        noServer: true,
+        maxPayload: HUB_DB_SUBSCRIBER_MAX_PAYLOAD,
+        WebSocket: CappedWebSocket
+    });
 
     server.on('upgrade', upgradeHandler(wss, ctx));
 
@@ -131,14 +147,6 @@ function upgradeHandler(wss, { hub, logger, HUB_API_KEY, HUB_API_KEY_PREVIOUS, H
 }
 
 // Returns the daily retention interval, or null when telemetry is off.
-// The health body is keyless and public, so only a short upper-case driver code
-// (for example ECONNREFUSED) is published; the raw message can carry connection
-// details and goes to the private log alone.
-function boundedErrorCode(e) {
-    const code = e && typeof e.code === 'string' ? e.code : '';
-    return /^[A-Z][A-Z0-9_]{0,47}$/.test(code) ? code : 'UNKNOWN';
-}
-
 function startTelemetryRetention({ hub, logger, TELEMETRY_ENABLED, TELEMETRY_RETENTION_DAYS }) {
     let telemetryCleanupInterval = null;
     if (TELEMETRY_ENABLED) {
@@ -199,13 +207,13 @@ function startKeepalivePing({ hub, WebSocket, HUB_DB_KEEPALIVE_INTERVAL }) {
     return pingInterval;
 }
 
-// Also serve the read-only mirror feed on the PUBLIC P2P port. A validator
+// Also serve the mirror feed on the PUBLIC P2P port. A validator
 // exposes one public port per network and its JSON-RPC API port is private to
 // the box, so this is the only way an indexer can mirror from the validators
 // themselves rather than from a separate hub standing in for them.
 //
 // The handlers below ARE the ones src/api.js mounts: PeerManager delegates a GET
-// under /hub-db/snapshot to this same express app, and a /hub-db/subscribe
+// under /hub-db/snapshot or an allowlisted POST to this same express app, and a /hub-db/subscribe
 // upgrade back to this server's own upgrade listener (auth, then
 // HubDbBroadcaster). Nothing else on that port reaches either. Fail closed
 // without a key: the snapshot middleware skips its check when both feed keys are
@@ -224,7 +232,7 @@ function serveFeedOnP2pPort(app, server, { hub, hubConfig, logger, HUB_API_KEY, 
                 (request, socket, head) => server.emit('upgrade', request, socket, head));
             logger.info('Hub DB feed also served on the P2P port ' +
                 (hub.p2pConfig && hub.p2pConfig.P2P_PORT ? hub.p2pConfig.P2P_PORT : '') +
-                ' (read-only, X-Api-Key required)');
+                ' (reads plus writes whose API key tier is configured)');
         }
     }
 }

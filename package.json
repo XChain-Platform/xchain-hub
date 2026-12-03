@@ -9,6 +9,7 @@
     "url": "https://github.com/XChain-Platform/xchain-hub.git"
   },
   "dependencies": {
+    "@dankest-llc/xchain-sdk": "0.28.2",
     "acorn": "8.16.0",
     "axios": "^1.21.1",
     "cors": "^2.8.5",

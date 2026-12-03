@@ -14,7 +14,7 @@
  *
  ********************************************************************/
 
-const ValidatorIdentity = require('../../validators/identity.js');
+const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 const CrossChainDexEngine = require('../../cross_chain/dex_engine.js');
@@ -102,18 +102,8 @@ async function resolveValidators(table, row, context, weighted) {
 
 function collectValidSigners(validators, signatures, canonical) {
     const allowed = new Set(validators.map(validator => validator.pubkey));
-    const valid = [];
-    const seen = new Set();
-    for (const item of signatures) {
-        const pubkey = String(item && item.pubkey || '').toLowerCase();
-        const signature = String(item && item.sig || '').toLowerCase();
-        if (seen.has(pubkey) || !allowed.has(pubkey)) continue;
-        if (!/^[0-9a-f]{64}$/.test(pubkey) || !/^[0-9a-f]{128}$/.test(signature)) continue;
-        if (!ValidatorIdentity.verify(canonical, signature, pubkey)) continue;
-        seen.add(pubkey);
-        valid.push(pubkey);
-    }
-    return valid;
+    const verified = boundedMemberSignatures(signatures, allowed, canonical, { requireHexShape: true });
+    return verified && verified.map(entry => entry.pubkey);
 }
 
 function canonicalFor(table, row, context) {
@@ -121,8 +111,33 @@ function canonicalFor(table, row, context) {
     return engine.canonicalMatch(row, row.finalizing_view != null ? row.finalizing_view : 0);
 }
 
+// Every served field a table's canonical reads. The canonicals String() or join these,
+// so an array-wrapped value signs the same bytes as its scalar while the row writer
+// stores it as JSON; a served row may carry only scalars (or null) in these fields.
+const COMMON_SCALAR_FIELDS = ['status', 'snapshot_block', 'network', 'effective_time', 'finalizing_view'];
+const DEX_LEG_FIELDS = ['chain', 'action_index', 'tick', 'amount', 'ownership', 'payout_addr',
+    'kind', 'filled_before', 'payout_legs'];
+const CANONICAL_SCALAR_FIELDS = Object.freeze({
+    cross_chain_matches: ['match_id'].concat(DEX_LEG_FIELDS.map(field => 'a_' + field),
+        DEX_LEG_FIELDS.map(field => 'b_' + field)),
+    cross_chain_calls: ['phase', 'call_id', 'source_chain', 'source_action_index',
+        'source_contract_index', 'target_chain', 'target_contract_index', 'method', 'params_json',
+        'gas_limit', 'cross_hops', 'result_status', 'return_payload_b64'],
+    bridge_transfers: ['transfer_id', 'tick', 'decimals', 'src_chain', 'src_action_index',
+        'src_address', 'dest_chain', 'dest_address', 'amount'],
+    policy_snapshots: ['snapshot_id', 'origin_chain', 'tick', 'policy_seq', 'origin_block', 'policy_hash'],
+    list_snapshots: ['snapshot_id', 'home_chain', 'home_list_index', 'list_type', 'seq', 'kind',
+        'origin_block', 'members_hash', 'meta_hash']
+});
+
+function canonicalFieldsScalar(table, row) {
+    const fields = COMMON_SCALAR_FIELDS.concat(CANONICAL_SCALAR_FIELDS[table] || []);
+    return fields.every(field => row[field] === null || typeof row[field] !== 'object');
+}
+
 async function verifyFinalizedRow(table, row, context) {
-    if (!row || String(row.status) !== 'finalized') return false;
+    if (!row || !canonicalFieldsScalar(table, row)) return false;
+    if (String(row.status) !== 'finalized') return false;
     try {
         const snapshotBlock = Number(row.snapshot_block);
         if (!Number.isSafeInteger(snapshotBlock) || snapshotBlock < 0) return false;
@@ -137,6 +152,7 @@ async function verifyFinalizedRow(table, row, context) {
         const signatures = parseSignatures(row.validator_signatures);
         const canonical = canonicalFor(table, row, context);
         const valid = collectValidSigners(validators, signatures, canonical);
+        if(valid === null) return false;
         return weighted
             ? swq.meetsStakeThreshold(validators, valid)
             : valid.length >= bftQuorumOrSingle(validators.length, 1);
