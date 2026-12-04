@@ -2492,6 +2492,15 @@
       "05a169abc704b700903564898daf4cbaf22c2ee6085e46e5a502d729c59bd603",
       "9b93553522087faf8b527ec99b2cf89a21378d575c7f8cbe8e3b10f6a138b447"
     ],
+    "2b881f56f6c2ca13": [
+      "a372c304f3755d4e827ec52fd2734cd1fe754e8fccd50f459a6cc77350bf5831",
+      "19ea6b86d173e6291561df3ccba3a64fc631707943f3eddb0bbce7f565f6b690",
+      "81c63e3806b89b1c9b9d1e44a02041c4be02719eb0ec3dac924da49a707de952",
+      "217c6b447f78e5f9b264c35ac72ea782c8bcf93fb2e332fc081d5049d66dfa46",
+      "1e35c56601dc9aa8bdad530bd18abfad071ec653a866ca44acb6f7caa9e945ae",
+      "e27c131e7fa941ba8521309fd9e6d99711fe8c2103d462ba5d1de0d31ef8529f",
+      "95d5b32671d1c8cde8fbbaebb4a03764a5315e464dac7692db62ebb45f43f8a5"
+    ],
     "2bd019bdabec73c4": [
       "a928ca0e3967133bdae378bd7f4e74c4d1a38e4c0c45e7d943545cafc2d8e436",
       "9815a682f0856370c9fa6013c50b941ef22ee543b6c5c625ff00894c5af2e020"
@@ -3990,6 +3999,13 @@
       "68bfd7f951d63995516deaf8cb69112f709991edaf326759a315e81280f36f2e",
       "f0376c4ef3064d60be3acc0379a3453419bdc9e992f53199755b2688f0cf95c8",
       "a08145adb49651ce2af86fc295a3c9a80e412d2dc92c164eddef8f2e70c125c8"
+    ],
+    "426b64b10579202f": [
+      "7b52a631b2668ba0b6446b3440ef6b5fb09ca9ce4c7e2aeecfb3e18e3b3281f5",
+      "3b293052c04e45083d94a74e3380fd4b21bf526cb3c225b86819c8d9ad44e1c4",
+      "b4e8e2de309138bc3f54016185f4c64bc9e44d0715be22fd7a881e4a097277e6",
+      "4ad61bea6e265bbb41e80804889bee55489340f42b2ce63cbc313bfd359e44be",
+      "9295a5d3fc81d50007709f8109ffded0edab2a5bbfb41233c409676e884d8a40"
     ],
     "4273c614b54c8ae5": [
       "1da2632ffa108ee002f5e6a7e4cf621aea32b64251b9792a6bcfab7a477cf737",
@@ -14852,8 +14868,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1245,
-      "titleCount": 10884,
+      "fileCount": 1247,
+      "titleCount": 10896,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -14998,6 +15014,7 @@
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_mixed_height.test.js": "4f8d5bd029fddd6c",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_slot_after_verdict.test.js": "3e1e1bbdfe92cc76",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_cosign_concurrency.test.js": "8ec36ea5164cf0b2",
+        "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_gate_order.test.js": "426b64b10579202f",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_stamped.test.js": "0b2866b7cf886c4a",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_xancpub_slot_latch.test.js": "215bfd98737ec70d",
         "test/unit/anchor/publisher/deferred_drain/anchor_verdict_other_anchor.test.js": "51c5958f843849a1",
@@ -15401,6 +15418,7 @@
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
+        "test/unit/consensus/pbft/config_node_local_scope.test.js": "2b881f56f6c2ca13",
         "test/unit/consensus/pbft/consensus.test.js": "d28389da9605a99d",
         "test/unit/consensus/pbft/consensus_01_pbft_and_view_change.test.js": "801f32c8610e4d99",
         "test/unit/consensus/pbft/consensus_02_view_change_and_persistence.test.js": "c8e49f9df8335fc7",
@@ -16156,8 +16174,8 @@
       }
     },
     "test": {
-      "fileCount": 1245,
-      "titleCount": 10884,
+      "fileCount": 1247,
+      "titleCount": 10896,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16302,6 +16320,7 @@
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_mixed_height.test.js": "4f8d5bd029fddd6c",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_slot_after_verdict.test.js": "3e1e1bbdfe92cc76",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_cosign_concurrency.test.js": "8ec36ea5164cf0b2",
+        "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_gate_order.test.js": "426b64b10579202f",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_stamped.test.js": "0b2866b7cf886c4a",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_xancpub_slot_latch.test.js": "215bfd98737ec70d",
         "test/unit/anchor/publisher/deferred_drain/anchor_verdict_other_anchor.test.js": "51c5958f843849a1",
@@ -16705,6 +16724,7 @@
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
+        "test/unit/consensus/pbft/config_node_local_scope.test.js": "2b881f56f6c2ca13",
         "test/unit/consensus/pbft/consensus.test.js": "d28389da9605a99d",
         "test/unit/consensus/pbft/consensus_01_pbft_and_view_change.test.js": "801f32c8610e4d99",
         "test/unit/consensus/pbft/consensus_02_view_change_and_persistence.test.js": "c8e49f9df8335fc7",
@@ -17407,8 +17427,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1336,
-      "titleCount": 11800,
+      "fileCount": 1338,
+      "titleCount": 11812,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17644,6 +17664,7 @@
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_mixed_height.test.js": "4f8d5bd029fddd6c",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_archive_slot_after_verdict.test.js": "3e1e1bbdfe92cc76",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_fold_cosign_concurrency.test.js": "8ec36ea5164cf0b2",
+        "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_gate_order.test.js": "426b64b10579202f",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_sign_req_stamped.test.js": "0b2866b7cf886c4a",
         "test/unit/anchor/publisher/cosign/state_anchor_publisher_xancpub_slot_latch.test.js": "215bfd98737ec70d",
         "test/unit/anchor/publisher/deferred_drain/anchor_verdict_other_anchor.test.js": "51c5958f843849a1",
@@ -18047,6 +18068,7 @@
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
+        "test/unit/consensus/pbft/config_node_local_scope.test.js": "2b881f56f6c2ca13",
         "test/unit/consensus/pbft/consensus.test.js": "d28389da9605a99d",
         "test/unit/consensus/pbft/consensus_01_pbft_and_view_change.test.js": "801f32c8610e4d99",
         "test/unit/consensus/pbft/consensus_02_view_change_and_persistence.test.js": "c8e49f9df8335fc7",
