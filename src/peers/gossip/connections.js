@@ -23,7 +23,7 @@
 
 const http = require('http');
 const WebSocket = require('ws');
-const { CappedWebSocket } = require('../capped_websocket.js');
+const { websocketServerFactories } = require('../request_resource_caps/websocket_server_registry.js');
 const nodeUtil = require('node:util');
 const hubVersion = require('../../../package.json').version;
 const { getLogger } = require('../../observability');
@@ -33,13 +33,7 @@ const OUTBOUND_HANDSHAKE_TIMEOUT_MS = 10000;
 // The socket-level send ceiling sits above the per-send close in messages.js,
 // so it only stops a send path that bypasses that check.
 function createGossipWss(config) {
-    const maxPayload = parseInt(config.P2P_MAX_PAYLOAD, 10) || 1048576;
-    return new WebSocket.Server({
-        noServer: true,
-        maxPayload: config.P2P_MAX_PAYLOAD || 1048576,
-        WebSocket: CappedWebSocket,
-        maxBufferedBytes: Math.max(16 * 1024 * 1024, 4 * maxPayload)
-    });
+    return websocketServerFactories.gossip({ WebSocket, config });
 }
 
 // What the P2P port answers over plain HTTP: the mirror-snapshot reads api.js

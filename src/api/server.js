@@ -35,13 +35,12 @@ const { snapshotCapWarnings } = require('./snapshot_read_caps');
 const { mountTelemetryRoutes } = require('./rest/telemetry');
 const { mountRegistryRoutes } = require('./rest/registry');
 const { boundedErrorCode } = require('../observability/bounded_error_code.js');
-const { CappedWebSocket } = require('../peers/capped_websocket.js');
+const { HUB_DB_SUBSCRIBER_MAX_PAYLOAD, websocketServerFactories } =
+    require('../peers/request_resource_caps/websocket_server_registry.js');
 
 // Hub DB subscribers never send data frames (the hub registers no message
 // handler for them), so inbound frames are capped far below the ws 100 MiB
 // default; an oversize frame closes the socket with 1009 before it is buffered.
-const HUB_DB_SUBSCRIBER_MAX_PAYLOAD = 64 * 1024;
-
 function createApp(ctx) {
     const { express, hubConfig } = ctx;
     const jsonRouter = ctx.jsonRouter || defaultJsonRouter;
@@ -91,11 +90,7 @@ function startServer(app, ctx, observability) {
     // Hub DB sync channel: WebSocket server for live row updates
     // Subscribers receive { type: 'row:inserted', table, row } events whenever the hub
     // inserts a new price_snapshots or oracle_prices row.
-    const wss = new WebSocket.Server({
-        noServer: true,
-        maxPayload: HUB_DB_SUBSCRIBER_MAX_PAYLOAD,
-        WebSocket: CappedWebSocket
-    });
+    const wss = websocketServerFactories.hubDbSubscriber({ WebSocket });
 
     server.on('upgrade', upgradeHandler(wss, ctx));
 
@@ -310,4 +305,5 @@ async function releaseResources({ hub, server, wss, observability }) {
     await observability.shutdown();
 }
 
-module.exports = { createApp, startServer, startTelemetryRetention, upgradeHandler, serveFeedOnP2pPort };
+module.exports = { createApp, startServer, startTelemetryRetention, upgradeHandler, serveFeedOnP2pPort,
+    HUB_DB_SUBSCRIBER_MAX_PAYLOAD };
