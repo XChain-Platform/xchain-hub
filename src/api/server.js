@@ -35,8 +35,8 @@ const { snapshotCapWarnings } = require('./snapshot_read_caps');
 const { mountTelemetryRoutes } = require('./rest/telemetry');
 const { mountRegistryRoutes } = require('./rest/registry');
 const { boundedErrorCode } = require('../observability/bounded_error_code.js');
-const { HUB_DB_SUBSCRIBER_MAX_PAYLOAD, websocketServerFactories } =
-    require('../peers/request_resource_caps/websocket_server_registry.js');
+const wsServerRegistry = require('../peers/request_resource_caps/websocket_server_registry.js');
+const { HUB_DB_SUBSCRIBER_MAX_PAYLOAD, websocketServerFactories } = wsServerRegistry;
 
 // Hub DB subscribers never send data frames (the hub registers no message
 // handler for them), so inbound frames are capped far below the ws 100 MiB
