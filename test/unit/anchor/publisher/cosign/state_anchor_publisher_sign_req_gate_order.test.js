@@ -19,34 +19,35 @@ const ValidatorIdentity = require('../../../../../src/validators/identity');
 const { ALLOWED_CHAINS } = require('../../../../../src/anchor/checkpoint_engine/constants.js');
 const { buildMesh, v0Order, registerMeshHooks } = require('../../../../helpers/anchor_mesh.js');
 
+// Build a three-node mesh and a valid XANCPUB request that counts checkpoint reads.
+function setup() {
+    const bus = buildMesh(3, { btcBlock: 100 });
+    const order = v0Order(bus);
+    const publisher = order[0];
+    const follower = order[1];
+    const row = publisher.db.checkpoints[0];
+    const cp = publisher.pub.cpFromRow(row);
+    const canonical = publisher.pub.attestationCanonical(cp, publisher.pubkey);
+    const sent = [];
+    let dbCalls = 0;
+    const read = follower.pub.db.getStateCheckpointByChain.bind(follower.pub.db);
+    follower.pub.db.getStateCheckpointByChain = async (...args) => { dbCalls++; return read(...args); };
+    follower.pub.peerManager.broadcast = (type, data) => { sent.push({ type, data }); };
+    const req = { data: {
+        network: row.network, snapshot_block: Number(row.snapshot_block),
+        publisher: publisher.pubkey, sig_pubkey: publisher.pubkey,
+        sections: [{ chain: row.chain, block_index: row.block_index, checkpoint_seq: row.checkpoint_seq }],
+        body: publisher.pub.buildV7Payload([row], publisher.pubkey, []),
+        sig: publisher.identity.sign(canonical)
+    }};
+    return { follower, publisher, row, req, sent, dbCalls: () => dbCalls };
+}
+
 describe('StateAnchorPublisher', function () {
     registerMeshHooks();
 
     describe('XANCPUB request gates before checkpoint reads', function () {
         beforeEach(function () { arMod.ANCHOR_REWARD_ACTIVATION.regtest = 0; });
-
-        function setup() {
-            const bus = buildMesh(3, { btcBlock: 100 });
-            const order = v0Order(bus);
-            const publisher = order[0];
-            const follower = order[1];
-            const row = publisher.db.checkpoints[0];
-            const cp = publisher.pub.cpFromRow(row);
-            const canonical = publisher.pub.attestationCanonical(cp, publisher.pubkey);
-            const sent = [];
-            let dbCalls = 0;
-            const read = follower.pub.db.getStateCheckpointByChain.bind(follower.pub.db);
-            follower.pub.db.getStateCheckpointByChain = async (...args) => { dbCalls++; return read(...args); };
-            follower.pub.peerManager.broadcast = (type, data) => { sent.push({ type, data }); };
-            const req = { data: {
-                network: row.network, snapshot_block: Number(row.snapshot_block),
-                publisher: publisher.pubkey, sig_pubkey: publisher.pubkey,
-                sections: [{ chain: row.chain, block_index: row.block_index, checkpoint_seq: row.checkpoint_seq }],
-                body: publisher.pub.buildV7Payload([row], publisher.pubkey, []),
-                sig: publisher.identity.sign(canonical)
-            }};
-            return { follower, publisher, row, req, sent, dbCalls: () => dbCalls };
-        }
 
         it('keeps the valid request path reading and co-signing', async function () {
             const { follower, req, sent, dbCalls } = setup();
