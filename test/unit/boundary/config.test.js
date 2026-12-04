@@ -236,7 +236,7 @@ async function testCallsApplyConfigDirectlyWhenNoConsensusInstanceIsActive() {
 async function testDelegatesToConsensusProposeAndSkipsApplyConfigWhenConsensusIsActive() {
     const proposeSpy = sinon.stub().resolves();
     hub.consensus = { propose: proposeSpy };
-    const json = { BTC: { mainnet: { decoder: { host: 'localhost' } } } };
+    const json = { BTC: { mainnet: { fees: { GAS_PRICE: '5' } } } };
     const result = await hub.addParametersFromJson(json);
     expect(result).to.equal(true);
     expect(proposeSpy.calledOnce).to.be.true;

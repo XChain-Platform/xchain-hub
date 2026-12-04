@@ -28,6 +28,7 @@
 const { PBFT_PREPARE } = require('./message_types.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
 const { noteDrop } = require('../diagnostics');
+const { hasNodeLocalParams } = require('../../hub/config_scope.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -65,7 +66,15 @@ function prePrepareAdmissible(self, envelope, seq, view, config, configDigest) {
         logger.warn('PBFT: PRE_PREPARE digest mismatch from ' + envelope.sender + ' (seq ' + seq + ')');
         return false;
     }
-    return true;
+    return configScopeOk(envelope, seq, config);
+}
+
+// Refuse, never strip, a round carrying hosts, ports or credentials: the digest
+// covers the whole config, and no honest leader proposes node-local keys.
+function configScopeOk(envelope, seq, config) {
+    if (!hasNodeLocalParams(config)) return true;
+    logger.warn('PBFT: Rejecting PRE_PREPARE carrying node-local config keys from ' + envelope.sender + ' (seq ' + seq + ')');
+    return false;
 }
 
 // Fail closed on a missing/invalid BTC block height, mirroring the

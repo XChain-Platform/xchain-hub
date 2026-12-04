@@ -21,6 +21,8 @@
  ********************************************************************/
 
 const { getLogger } = require('../observability');
+const { PARAMETER_LIST, OPERATIONAL_PARAMS, JSON_BLOB_PARAMS, splitConfigDocument, isEmptyTree }
+    = require('./config_scope.js');
 const logger = getLogger();
 
 // self_sync rides the same string-parameter path as the rest of this list: it
@@ -39,9 +41,10 @@ const logger = getLogger();
 // sync from, and served a mirror nothing writes (or, once the explorer started
 // refusing that state, no mirror at all: the hub-mirrored routes then 500 per
 // request for that coin while its siblings answer normally).
-const PARAMETER_LIST     = ["host", "port", "service_port", "db_host", "db_port", "name", "user", "pass", "self_sync", "hub_url"];
-const OPERATIONAL_PARAMS = new Set(["GAS_PRICE", "ACTIVATION_DELAY_BLOCKS", "EXPIRATION_FEE_PER_DAY"]);
-const JSON_BLOB_PARAMS   = new Set(["GAS_SCHEDULE", "STAKING"]);
+//
+// These notes describe entries of PARAMETER_LIST in config_scope.js, which is
+// node-local: written on this hub only and never replicated through config consensus.
+
 const HUB_NETWORKS       = new Set(["mainnet", "testnet", "regtest"]);
 const FORBIDDEN_KEYS      = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -172,11 +175,16 @@ class ConfigParams {
     async addParametersFromJson(json){
         let forbidden = firstForbiddenKey(json);
         if (forbidden) throw new Error('Config key "' + forbidden + '" is not allowed');
-        if(this.consensus){
-            await this.consensus.propose(json);
+        if(!this.consensus){
+            await this.applyConfig(json);
             return true;
         }
-        await this.applyConfig(json);
+        // Write node-local keys here before proposing, so a non-leader refusal
+        // still leaves this hub with its own endpoints, and propose only the
+        // shared params so no credential or host reaches a peer.
+        let { local, shared } = splitConfigDocument(json);
+        if(!isEmptyTree(local)) await this.applyConfig(local);
+        if(!isEmptyTree(shared)) await this.consensus.propose(shared);
         return true;
     }
 

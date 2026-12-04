@@ -154,7 +154,11 @@ function registerFeature12subsystemDelegatorsPart2() {
     };
     expect(await feature12subsystemDelegatorsHub.addParametersFromJson({
       BTC: {
-        X: '1'
+        mainnet: {
+          fees: {
+            GAS_PRICE: '1'
+          }
+        }
       }
     })).to.equal(true);
     expect(feature12subsystemDelegatorsHub.consensus.propose.calledOnce).to.be.true;

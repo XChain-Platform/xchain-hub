@@ -28,8 +28,17 @@
 const { PBFT_PRE_PREPARE } = require('./message_types.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
 const { isSoleSelfFederation } = require('../federation.js');
+const { hasNodeLocalParams } = require('../../hub/config_scope.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+
+// Refuse to broadcast hosts, ports or credentials: they describe this hub's own
+// services, and a PRE_PREPARE carries its config to every peer verbatim.
+function assertNoNodeLocalParams(config) {
+    if (hasNodeLocalParams(config)) {
+        throw new Error('Node-local config keys are never proposed through consensus');
+    }
+}
 
 // The round's quorum mode and size from the locked snapshot, with the guards
 // propose() applies between the snapshot lock and the leader election. It is
@@ -145,10 +154,9 @@ module.exports = {
         // Lock the validator-set snapshot at the current BTC chain tip so
         // every hub in the federation computes the same quorum for this
         // config-change round. Whole-federation snapshot (not capability-
-        // scoped) because config changes affect every staker equally.
-        // With no deterministic snapshot, proposeRoundQuorum refuses on a
-        // federated hub; only a non-federated hub falls back to live getQuorum()
-        // and the single-node apply path.
+        // scoped) because config changes affect every staker equally. Without a
+        // deterministic snapshot only a non-federated hub falls back to getQuorum().
+        assertNoNodeLocalParams(config);
         let { snapshot, weighted, requestedBlockIndex } = await this.lockSnapshot();
         let round = proposeRoundQuorum(this, snapshot, weighted);
         if (round.applyDirect) {

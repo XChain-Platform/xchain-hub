@@ -25,12 +25,12 @@ function createTestHub(db, validatorAddr, overrides = {}) {
     return createIntegrationHub(db, validatorAddr, {
         identity:    null,
         applyConfig: async function (json) {
-            let PARAMETER_LIST = ['host', 'port', 'service_port', 'db_host', 'db_port', 'name', 'user', 'pass'];
+            let SHARED_PARAMS = ['GAS_PRICE', 'ACTIVATION_DELAY_BLOCKS', 'EXPIRATION_FEE_PER_DAY'];
             for (let coin in json) {
                 if (coin === '') continue;
                 for (let network in json[coin]) {
                     for (let module in json[coin][network]) {
-                        for (let param of PARAMETER_LIST) {
+                        for (let param of SHARED_PARAMS) {
                             let value = json[coin][network][module][param];
                             if (value !== null && value !== undefined) {
                                 await db.setParam(coin, network, module, param, value);
@@ -83,7 +83,7 @@ function registerPbftConfigTests() {
             consensus.setValidatorSet(VALIDATORS_4);
             await consensus.start();
 
-            let config = { BTC: { mainnet: { decoder: { port: '8333' } } } };
+            let config = { BTC: { mainnet: { fees: { GAS_PRICE: '8333' } } } };
 
             // Leader proposes (returns a promise)
             let proposePromise = consensus.propose(config);
@@ -117,8 +117,8 @@ function registerPbftConfigTests() {
             expect(result).to.be.true;
 
             // Verify config persisted in DB
-            let stored = await db.getConfig('BTC', 'mainnet', 'decoder');
-            expect(stored.port).to.equal('8333');
+            let stored = await db.getConfig('BTC', 'mainnet', 'fees');
+            expect(stored.GAS_PRICE).to.equal('8333');
 
             // Verify sequence persisted
             let seqRows = await db.doQuery("SELECT value FROM consensus_state WHERE key_name = 'last_seq'");
@@ -141,15 +141,15 @@ function registerSingleNodeConfigTests() {
             consensus.setValidatorSet(VALIDATORS_1);
             await consensus.start();
 
-            let config = { LTC: { testnet: { indexer: { host: 'localhost', port: '3307' } } } };
+            let config = { LTC: { testnet: { fees: { GAS_PRICE: '12', ACTIVATION_DELAY_BLOCKS: '3307' } } } };
 
             let result = await consensus.propose(config);
             expect(result).to.be.true;
 
             // Verify config persisted
-            let stored = await db.getConfig('LTC', 'testnet', 'indexer');
-            expect(stored.host).to.equal('localhost');
-            expect(stored.port).to.equal('3307');
+            let stored = await db.getConfig('LTC', 'testnet', 'fees');
+            expect(stored.GAS_PRICE).to.equal('12');
+            expect(stored.ACTIVATION_DELAY_BLOCKS).to.equal('3307');
 
             await consensus.stop();
         });
@@ -168,7 +168,7 @@ function registerConsensusTimeoutTests() {
             consensus.timeout = 500; // Short timeout for testing
             await consensus.start();
 
-            let config = { BTC: { mainnet: { decoder: { port: '9999' } } } };
+            let config = { BTC: { mainnet: { fees: { GAS_PRICE: '9999' } } } };
 
             try {
                 await consensus.propose(config);
@@ -178,8 +178,8 @@ function registerConsensusTimeoutTests() {
             }
 
             // Verify config was NOT persisted
-            let stored = await db.getConfig('BTC', 'mainnet', 'decoder');
-            expect(stored.port).to.be.undefined;
+            let stored = await db.getConfig('BTC', 'mainnet', 'fees');
+            expect(stored.GAS_PRICE).to.be.undefined;
 
             // Verify view change was broadcast
             let viewChangeCalls = hub._peerManager.broadcast.getCalls()
@@ -203,16 +203,14 @@ function registerConfigRoundTripTests() {
             await consensus.start();
 
             // Apply multiple configs
-            await consensus.propose({ BTC: { mainnet: { decoder: { host: 'btc-host', port: '8332' } } } });
-            await consensus.propose({ LTC: { mainnet: { decoder: { host: 'ltc-host', port: '9332' } } } });
+            await consensus.propose({ BTC: { mainnet: { fees: { GAS_PRICE: '8332' } } } });
+            await consensus.propose({ LTC: { mainnet: { fees: { GAS_PRICE: '9332' } } } });
 
             let all = await db.getAllConfigs();
 
             expect(all.BTC).to.exist;
-            expect(all.BTC.mainnet.decoder.host).to.equal('btc-host');
-            expect(all.BTC.mainnet.decoder.port).to.equal('8332');
-            expect(all.LTC.mainnet.decoder.host).to.equal('ltc-host');
-            expect(all.LTC.mainnet.decoder.port).to.equal('9332');
+            expect(all.BTC.mainnet.fees.GAS_PRICE).to.equal('8332');
+            expect(all.LTC.mainnet.fees.GAS_PRICE).to.equal('9332');
 
             await consensus.stop();
         });

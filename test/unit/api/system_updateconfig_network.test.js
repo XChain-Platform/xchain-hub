@@ -161,7 +161,7 @@ async function testLearnBeforeProposal() {
     };
     const learn = sinon.spy(hub, 'learnNetworkFromConfig');
     const add = sinon.spy(hub, 'addParametersFromJson');
-    const config = configFor('regtest');
+    const config = { bitcoin: { regtest: { fees: { GAS_PRICE: '5' } } } };
 
     expect(await buildSystemRpc({ hub }).updateconfig({ config }))
         .to.deep.equal({ status: 'success' });
