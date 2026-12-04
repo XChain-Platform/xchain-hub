@@ -12,6 +12,8 @@
 
 const { registerCatchupVerifier } = require('../../peers/hub_db/catchup_verifiers.js');
 const { catchupHub } = require('../../peers/hub_db/catchup_context.js');
+const { noObjectFields } = require('../../lib/canonical_int.js');
+const { MIRROR_COLUMNS } = require('./constants.js');
 
 function refusal(reason) {
     return { ok: false, reason };
@@ -26,6 +28,9 @@ async function verifyAttestationResponseRow(row, context) {
     const hub = catchupHub(context);
     const mirror = hub && hub.attestationResponseMirror;
     if (!mirror) return refusal('attestation response verifier is unavailable');
+    if (!noObjectFields(row, MIRROR_COLUMNS)) {
+        return refusal('attestation response row contains a non-scalar column');
+    }
 
     const shaped = mirror.parseGossipRow(row);
     if (!shaped) return refusal('malformed attestation response row');

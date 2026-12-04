@@ -34,6 +34,7 @@ const verifiers = new Map();
 const { verifyStateCheckpointCatchupRow } = require('../../anchor/checkpoint_engine/catchup_verifier.js');
 const { verifyAnchorRewardCatchupRow } = require('../../anchor/publisher/reward_catchup_verifier.js');
 const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
+const { noObjectFields } = require('../../lib/canonical_int.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 const { refusal, validatorLookupFailure } = require('./catchup_verdicts.js');
@@ -41,6 +42,11 @@ const {
     canonicalRemoteTokenSnapshot,
     remoteTokenRowShapeOk
 } = require('../../cross_chain/remote_token_snapshots.js');
+const REMOTE_TOKEN_STORED_FIELDS = Object.freeze([
+    'snapshot_id', 'snapshot_block', 'network', 'coin', 'tick', 'decimals',
+    'owner', 'source_action_index', 'admit_block_btc', 'admit_block_ltc',
+    'admit_block_doge', 'finalizing_view', 'validator_signatures', 'status', 'btc_chain_id'
+]);
 
 function parseRemoteTokenSignatures(value) {
     if (Array.isArray(value)) return value;
@@ -97,7 +103,8 @@ function validRemoteTokenSigners(validators, signatures, canonical) {
 }
 
 async function verifyRemoteTokenSnapshotCatchupRow(row, context) {
-    if (!row || String(row.status) !== 'finalized' || !remoteTokenRowShapeOk(row)) return false;
+    if (!noObjectFields(row, REMOTE_TOKEN_STORED_FIELDS) ||
+        String(row.status) !== 'finalized' || !remoteTokenRowShapeOk(row)) return false;
     try {
         context = context || this;
         const snapshotBlock = Number(row.snapshot_block);

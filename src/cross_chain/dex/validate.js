@@ -27,13 +27,22 @@ const { DEX_CANONICAL_INT_FIELDS } = require('./constants.js');
 const offerLists = require('./offer_lists.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+const DEX_WRITER_SCALAR_FIELDS = [
+    'match_id', 'snapshot_block', 'network',
+    'a_chain', 'a_action_index', 'a_kind', 'a_tick', 'a_amount', 'a_filled_before',
+    'a_ownership', 'a_payout_addr', 'a_payout_legs', 'a_push_generation',
+    'b_chain', 'b_action_index', 'b_kind', 'b_tick', 'b_amount', 'b_filled_before',
+    'b_ownership', 'b_payout_addr', 'b_payout_legs', 'b_push_generation',
+    'effective_time',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 module.exports = {
     signedFieldTypesOk(row){
         return allCanonicalStrings(row, ['match_id', 'network', 'a_chain', 'a_amount',
             'a_payout_addr', 'b_chain', 'b_amount', 'b_payout_addr', 'a_kind', 'b_kind']) &&
             allCanonicalStringsOrNull(row, ['a_tick', 'b_tick', 'a_payout_legs', 'b_payout_legs']) &&
-            noObjectFields(row, DEX_CANONICAL_INT_FIELDS.concat(['a_filled_before', 'b_filled_before']));
+            noObjectFields(row, DEX_WRITER_SCALAR_FIELDS);
     },
 
     // Independent confirmation a peer runs before signing a leader's proposed match:

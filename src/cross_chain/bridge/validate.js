@@ -28,6 +28,18 @@ const { ALLOWED_CHAINS, PENDING_PAGE, TRANSFER_CANONICAL_INT_FIELDS, POLICY_CANO
 const { parsePolicyColumn } = require('./policy_column.js');
 const { proofReadyActive, proofReadySnapshot, anchorProofReadyActive, anchorProofReadySnapshot } = require('./proof_ready_snapshot.js');
 const LOWER_HEX64 = /^[0-9a-f]{64}$/;
+const TRANSFER_WRITER_SCALAR_FIELDS = [
+    'transfer_id', 'snapshot_block', 'network', 'src_chain', 'src_action_index',
+    'src_address', 'dest_chain', 'dest_address', 'tick', 'decimals', 'amount',
+    'effective_time', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
+const POLICY_WRITER_SCALAR_FIELDS = [
+    'snapshot_id', 'snapshot_block', 'origin_chain', 'tick', 'policy_seq',
+    'origin_block', 'policy_hash', 'allow_list', 'block_list', 'sleeping',
+    'effective_time', 'network', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 module.exports = {
     signedFieldTypesOk(row){
@@ -35,12 +47,12 @@ module.exports = {
         if(row.transfer_id) {
             return allCanonicalStrings(row, ['transfer_id', 'network', 'src_chain', 'src_address',
                 'dest_chain', 'dest_address', 'tick', 'amount']) &&
-                noObjectFields(row, TRANSFER_CANONICAL_INT_FIELDS);
+                noObjectFields(row, TRANSFER_WRITER_SCALAR_FIELDS);
         }
         if(row.snapshot_id) {
             return allCanonicalStrings(row,
                 ['snapshot_id', 'network', 'origin_chain', 'tick', 'policy_hash']) &&
-                noObjectFields(row, POLICY_CANONICAL_INT_FIELDS);
+                noObjectFields(row, POLICY_WRITER_SCALAR_FIELDS);
         }
         return false;
     },

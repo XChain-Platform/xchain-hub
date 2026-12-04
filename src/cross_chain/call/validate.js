@@ -26,6 +26,13 @@ const { allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
     noObjectFields } = require('../../lib/canonical_int.js');
 const { ALLOWED_CHAINS, RESULT_STATUSES, CANONICAL_INT_FIELDS, CANONICAL_STRING_FIELDS,
     CANONICAL_NULLABLE_STRING_FIELDS } = require('./constants.js');
+const CALL_WRITER_SCALAR_FIELDS = [
+    'call_id', 'phase', 'snapshot_block', 'network', 'source_chain',
+    'source_action_index', 'source_contract_index', 'target_chain',
+    'target_contract_index', 'method', 'params_json', 'gas_limit', 'cross_hops',
+    'effective_time', 'result_status', 'return_payload_b64', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 module.exports = {
     signedFieldTypesOk(row){
@@ -33,7 +40,7 @@ module.exports = {
         let nullable = CANONICAL_NULLABLE_STRING_FIELDS[row && row.phase];
         return !!fields && allCanonicalStrings(row, fields) &&
             allCanonicalStringsOrNull(row, nullable) &&
-            noObjectFields(row, ['phase', 'source_chain', 'target_chain'].concat(CANONICAL_INT_FIELDS[row.phase]));
+            noObjectFields(row, CALL_WRITER_SCALAR_FIELDS);
     },
 
     // Independent confirmation a peer runs before signing a leader's proposed

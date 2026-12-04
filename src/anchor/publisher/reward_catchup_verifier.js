@@ -5,11 +5,16 @@
 
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
+const { noObjectFields } = require('../../lib/canonical_int.js');
 const { resolveQuorumNetwork } = require('../quorum_network.js');
 const attestMethods = require('./attest_round.js');
 const archiveAttestMethods = require('./archive/attest.js');
 const rewardMethods = require('./reward.js');
 const { refusal, validatorLookupFailure } = require('../../peers/hub_db/catchup_verdicts.js');
+const REWARD_STORED_FIELDS = Object.freeze([
+    'chain', 'network', 'reward_type', 'round_reference', 'snapshot_block',
+    'publisher', 'reward_amount', 'publisher_attestations', 'doge_anchor_txid'
+]);
 
 function parseSignatures(value){
     if(Array.isArray(value)) return value;
@@ -69,7 +74,7 @@ async function resolveSigningSet(context, publisher, snapshotBlock, network){
 }
 
 async function verifyAnchorRewardCatchupRow(row, context){
-    if(!row) return false;
+    if(!noObjectFields(row, REWARD_STORED_FIELDS)) return false;
     try {
         const publisher = anchorPublisher(context);
         const shape = rewardShape(row);

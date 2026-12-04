@@ -10,10 +10,16 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-const { allCanonicalInts } = require('../../lib/canonical_int.js');
+const { allCanonicalInts, noObjectFields } = require('../../lib/canonical_int.js');
 const { ALLOWED_CHAINS } = require('../bridge/constants.js');
 const { isCanonicalOrder, listDelta } = require('./canonical.js');
 const { LIST_CANONICAL_INT_FIELDS } = require('./constants.js');
+const LIST_WRITER_SCALAR_FIELDS = [
+    'snapshot_id', 'snapshot_block', 'network', 'home_chain', 'home_list_index',
+    'list_type', 'seq', 'kind', 'added', 'removed', 'members_hash', 'name',
+    'description', 'meta_hash', 'origin_block',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 function arraysEqual(left, right) {
     return Array.isArray(left) && Array.isArray(right) &&
@@ -22,6 +28,7 @@ function arraysEqual(left, right) {
 
 function listRowShapeOk(row, network) {
     if (!allCanonicalInts(row, LIST_CANONICAL_INT_FIELDS)) return false;
+    if (!noObjectFields(row, LIST_WRITER_SCALAR_FIELDS)) return false;
 
     const listType = Number(row.list_type);
     const seq = Number(row.seq);
