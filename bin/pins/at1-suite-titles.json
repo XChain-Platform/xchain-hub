@@ -2252,6 +2252,10 @@
       "69b9b6716be58dadfd30bce0752e8ffc8289c9f95a5169a34e59301748c01107",
       "6fbcb65c63010481c36ce47c1ba071bf0bf36b849a425c276997f20be3f8ccb7"
     ],
+    "2792ddedbe0342c3": [
+      "68558d9133a2cd19815faa64b7297a6401107ec458d3157bdab52e51cf6ba98b",
+      "90993a6209ac2375db4412c1ba510658c9697e827a76e8d8eac268653467b30a"
+    ],
     "27d0e62c46e0ff0c": [
       "ac8d94cffa85178065dbdd386699b92b1ef3a01800bfbb3b516ceb56854fd0d6",
       "2665e060fadccc110d1d64d5c8734d3f12db7312014a36d34d4296538d96ae30",
@@ -6857,6 +6861,13 @@
       "373d3edb2ddfc8c9b7d66b7ce24a7260cd447aa8f737d3d1370825846a799cc7",
       "257bc021bb7861d10d4a2e0cbffe99a3420d82e85bf1dc4f0bb4d09025f847b5"
     ],
+    "6ff9d7d19913906a": [
+      "fd99cb24f2c503346d9bbdf11da7379e1f1a279068b5a062328a118f786c4417",
+      "f5497bb1fbf96e5363e7948c30649e33b4845378cb28883f9136a283b6002f80",
+      "0229f563e3489a1ee2c0e37cb2835b8e16f25a7e6b655df443fd8b246f4ff060",
+      "d989c63f87bfe4277ff9b0d59544ba51e8b843b3a9dc5a520616b32a22352a81",
+      "dee71327c90192e6eb00dc472577164a71ad8027831688e411dafa3e74756ada"
+    ],
     "7040c0d93b487fac": [
       "1b6aeefb04c8d28674912d1a6122f8c78435fbc5ed148935d4259217523b9133",
       "c7d6426e3d7224023b64c51e2aaaa35e37f7e50fde6bfa073fff8a8e549a1edf",
@@ -7482,6 +7493,13 @@
       "c93a747a21c68997e320da782f8ad64afa6b616a70ff1c4db5dc979288e6e7c1",
       "223f609e88d1fd48191cfa5be0a330ddcf7fc8a6016a0fceb51fb5f0d950f698",
       "864d29489a767193a193ebc496655a1f254678fbef792842a2c20b3ac149edb6"
+    ],
+    "789ecc6abf76abf5": [
+      "727e0afa50ec7895355d0b9d4ffb1ba5e88b3dc0183b18582d765621adce4586",
+      "ed0e52e39e6ffccb786a78df6246a3f21b8592e5766675f8efb1d251bab6245a",
+      "23cfef66394ff6a7c62e6cc20d21f1a3dc717b4c0eee89565e3883ac407c94cb",
+      "688b53059cb4bd5e35db70d6d3e18bd3525ce20af249df746b380f5fc4408018",
+      "55fe198d8cd080ba0e5fd25ec7cc8788444bdc3aae9c30c3cd7b02e22c94a702"
     ],
     "790dca78158bc4c2": [
       "bbfeeb767375e84e4a140df52cf74b21a363c26abe7f8c9c96cf065d3e475609",
@@ -12672,6 +12690,11 @@
       "c851593c27c4c152a7f37e6444af6bfd9b47b490b1d75d0caa92ee6ab0cfa0e4",
       "92f3cd281cb64fdee5ec63778c42d51bc6209c8d7f98e953c843598e0dc38040"
     ],
+    "d90c5714d9f87c8c": [
+      "783e52d639842f373771fbfcf4f01cfac2b4506f65daf617b20ad3ae172b6ff0",
+      "b2bdc08f6bb705b3c8fa70ed1c9dd363825352d614635240776f8459f4359448",
+      "f3e19927022ece85b729cb770210295c192479fbebea255e0aec05f8831d1707"
+    ],
     "d92c122e5433ac72": [
       "f969c86410e6126c0ecac1f41d2481fbd2469348bc35205a9d3db4130f6a6667",
       "5bbb8d82ce894622c9a25cae3fa99481be104bd58626b01def7292294612be9d",
@@ -12823,6 +12846,12 @@
       "8eb5d5682e6d1ed55d8d36bad786f1af3093fbf6bcee48b7ca45afb4440db55b",
       "106e602d0ad4e4796fdf78e04549447b1c2e39e37c24ebd675cbf42f521e6990",
       "d3308947aa41e0467472545875a48755c98c77c72baed595383be572cc29a9a1"
+    ],
+    "dd5bd7b4dbaaceac": [
+      "085e06accb3d5ebb700df03046a16a52d9a6df6039b366322492f33612b2d39c",
+      "8dc1e56caea711a70b22931b3f4dc891652a6bdd07e7caad048f6ef2b2c3fb61",
+      "8bf0994b684770a76a2a5d667cf3bb4687b859e09fb1a0a83ca39896394d49c1",
+      "0f9d391a0693364bdc8dc1d5d48e9b4d00d195d13d91478dab807c85ee60c4d9"
     ],
     "dd9f07cbf545feb6": [
       "0f2437a584cb338c7dab0bc125a25c047c77f8c7a697961ec5d6bbd94ae560ff",
@@ -13897,10 +13926,6 @@
       "b5c71e9f475cf58070ef1322be31a4fbff826639e747fd1daf977f52f74a04c9",
       "e87fe0f10aeb777408158fed6f14a1ff30ed56ef866bc0bcea2ab81fec143f31"
     ],
-    "f2d9bbb958e6586d": [
-      "085e06accb3d5ebb700df03046a16a52d9a6df6039b366322492f33612b2d39c",
-      "0f9d391a0693364bdc8dc1d5d48e9b4d00d195d13d91478dab807c85ee60c4d9"
-    ],
     "f2f97b917c1c77af": [
       "b6eefb2faf3600b2a264d76e481b90488b78957c7fbc7c42e18d69eec5d9457f",
       "c6dd9d0e39a5a1483a65a476e674cf98fb99dacf8784131ad628dfb5ae447d08",
@@ -14791,8 +14816,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1235,
-      "titleCount": 10843,
+      "fileCount": 1239,
+      "titleCount": 10860,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15484,8 +15509,9 @@
         "test/unit/cross_chain/remote_token_snapshots.test.js": "b0941e97420385fc",
         "test/unit/cross_chain/signed_field_shape/bridge_follower_field_shape.test.js": "f88ffd2aa9337cae",
         "test/unit/cross_chain/signed_field_shape/dex_follower_field_shape.test.js": "9e17fdbeb1ed1042",
+        "test/unit/cross_chain/signed_field_shape/persisted_leader_row_fields.test.js": "789ecc6abf76abf5",
         "test/unit/cross_chain/signed_field_shape/relay_follower_field_shape.test.js": "01d215ac26b984fa",
-        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "f2d9bbb958e6586d",
+        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "dd5bd7b4dbaaceac",
         "test/unit/cross_chain/snapshot_tip_fail_closed.test.js": "d2eaf53a6f38255e",
         "test/unit/cross_chain/swap_tracker.test.js": "743a88cf7381ad3c",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
@@ -15826,6 +15852,7 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/cross_chain_catchup_scalar_fields.test.js": "0f1f1e6db2062fb3",
+        "test/unit/peers/hub_db/catchup_integrity/leader_row_scalar_fields.test.js": "6ff9d7d19913906a",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_scalar_fields.test.js": "06889658b768d0b3",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
@@ -15838,8 +15865,10 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
         "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
+        "test/unit/peers/hub_db/catchup_readiness/admission_sampling_feed_key.test.js": "2792ddedbe0342c3",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
+        "test/unit/peers/hub_db/catchup_readiness/peer_catchup_keyless_refusal.test.js": "d90c5714d9f87c8c",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
@@ -16085,8 +16114,8 @@
       }
     },
     "test": {
-      "fileCount": 1235,
-      "titleCount": 10843,
+      "fileCount": 1239,
+      "titleCount": 10860,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16778,8 +16807,9 @@
         "test/unit/cross_chain/remote_token_snapshots.test.js": "b0941e97420385fc",
         "test/unit/cross_chain/signed_field_shape/bridge_follower_field_shape.test.js": "f88ffd2aa9337cae",
         "test/unit/cross_chain/signed_field_shape/dex_follower_field_shape.test.js": "9e17fdbeb1ed1042",
+        "test/unit/cross_chain/signed_field_shape/persisted_leader_row_fields.test.js": "789ecc6abf76abf5",
         "test/unit/cross_chain/signed_field_shape/relay_follower_field_shape.test.js": "01d215ac26b984fa",
-        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "f2d9bbb958e6586d",
+        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "dd5bd7b4dbaaceac",
         "test/unit/cross_chain/snapshot_tip_fail_closed.test.js": "d2eaf53a6f38255e",
         "test/unit/cross_chain/swap_tracker.test.js": "743a88cf7381ad3c",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
@@ -17120,6 +17150,7 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/cross_chain_catchup_scalar_fields.test.js": "0f1f1e6db2062fb3",
+        "test/unit/peers/hub_db/catchup_integrity/leader_row_scalar_fields.test.js": "6ff9d7d19913906a",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_scalar_fields.test.js": "06889658b768d0b3",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
@@ -17132,8 +17163,10 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
         "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
+        "test/unit/peers/hub_db/catchup_readiness/admission_sampling_feed_key.test.js": "2792ddedbe0342c3",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
+        "test/unit/peers/hub_db/catchup_readiness/peer_catchup_keyless_refusal.test.js": "d90c5714d9f87c8c",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
@@ -17326,8 +17359,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1326,
-      "titleCount": 11759,
+      "fileCount": 1330,
+      "titleCount": 11776,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18110,8 +18143,9 @@
         "test/unit/cross_chain/remote_token_snapshots.test.js": "b0941e97420385fc",
         "test/unit/cross_chain/signed_field_shape/bridge_follower_field_shape.test.js": "f88ffd2aa9337cae",
         "test/unit/cross_chain/signed_field_shape/dex_follower_field_shape.test.js": "9e17fdbeb1ed1042",
+        "test/unit/cross_chain/signed_field_shape/persisted_leader_row_fields.test.js": "789ecc6abf76abf5",
         "test/unit/cross_chain/signed_field_shape/relay_follower_field_shape.test.js": "01d215ac26b984fa",
-        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "f2d9bbb958e6586d",
+        "test/unit/cross_chain/signed_field_shape/remote_token_field_shape.test.js": "dd5bd7b4dbaaceac",
         "test/unit/cross_chain/snapshot_tip_fail_closed.test.js": "d2eaf53a6f38255e",
         "test/unit/cross_chain/swap_tracker.test.js": "743a88cf7381ad3c",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
@@ -18452,6 +18486,7 @@
         "test/unit/peers/hub_advertisement.test.js": "2443a8f531f338f5",
         "test/unit/peers/hub_db/admission_sampling_single_flight.test.js": "0f9c099b7207a204",
         "test/unit/peers/hub_db/catchup_integrity/cross_chain_catchup_scalar_fields.test.js": "0f1f1e6db2062fb3",
+        "test/unit/peers/hub_db/catchup_integrity/leader_row_scalar_fields.test.js": "6ff9d7d19913906a",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_repair.test.js": "9f934f4faf669f24",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_scalar_fields.test.js": "06889658b768d0b3",
         "test/unit/peers/hub_db/catchup_integrity/price_catchup_split_retry_timer.test.js": "ccc98e783d92e166",
@@ -18464,8 +18499,10 @@
         "test/unit/peers/hub_db/catchup_integrity/state_checkpoint_reasons.test.js": "fa9c388304205933",
         "test/unit/peers/hub_db/catchup_pager.test.js": "44f0eb99ced71dd7",
         "test/unit/peers/hub_db/catchup_paging/peer_catchup_page_cap.test.js": "b90eacc0219e1424",
+        "test/unit/peers/hub_db/catchup_readiness/admission_sampling_feed_key.test.js": "2792ddedbe0342c3",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_not_ungated.test.js": "ce344c843c349f5e",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_boot_unclassified.test.js": "da97fa15e2a1ce44",
+        "test/unit/peers/hub_db/catchup_readiness/peer_catchup_keyless_refusal.test.js": "d90c5714d9f87c8c",
         "test/unit/peers/hub_db/catchup_readiness/peer_catchup_unserved_log.test.js": "4d30b88bedd3874b",
         "test/unit/peers/hub_db/catchup_resync/catchup_store_resync.test.js": "b0d0c640bc3924b1",
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
