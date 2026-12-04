@@ -28,6 +28,7 @@ const { expect } = require('chai');
 const http = require('http');
 const net = require('net');
 const WebSocket = require('ws');
+const { waitUntil } = require('../../../helpers/waitUntil.js');
 const { websocketServerFactories } =
     require('../../../../src/peers/request_resource_caps/websocket_server_registry.js');
 const { startServer } = require('../../../../src/api/server.js');
@@ -98,7 +99,7 @@ function upgrade(port, path) {
 }
 
 async function acceptedSocket(owner, socket) {
-    for (let i = 0; i < 200 && !owner.accepted.length; i += 1) await new Promise((r) => setTimeout(r, 10));
+    await waitUntil(() => owner.accepted.length > 0, { timeoutMs: 2000, label: 'owner accepted the upgrade' }).catch(() => {});
     expect(owner.accepted, 'owner accepted the upgrade').to.have.length.at.least(1);
     const ws = owner.accepted.shift();
     ws.on('error', () => {});
@@ -118,10 +119,12 @@ async function stalledReaderIsTerminated(owner, name) {
     const socket = upgrade(owner.port, owner.path);
     socket.once('data', () => socket.pause());
     const { ws } = await acceptedSocket(owner, socket);
-    for (let i = 0; i < 200 && ws.readyState === WebSocket.OPEN; i += 1) {
-        Reflect.apply(ws.send, ws, [FRAME]);
-        if (i % 8 === 0) await new Promise((resolve) => setImmediate(resolve));
-    }
+    let sent = 0;
+    const closedUnderBackpressure = () => {
+        for (let i = 0; i < 8 && sent < 200 && ws.readyState === WebSocket.OPEN; i += 1, sent += 1) Reflect.apply(ws.send, ws, [FRAME]);
+        return ws.readyState !== WebSocket.OPEN;
+    };
+    await waitUntil(closedUnderBackpressure, { timeoutMs: 5000, intervalMs: 0, label: name + ' closing a stalled reader' }).catch(() => {});
     socket.destroy();
     expect(ws.readyState, name + ' kept a stalled reader open').to.not.equal(WebSocket.OPEN);
 }
@@ -129,9 +132,10 @@ async function stalledReaderIsTerminated(owner, name) {
 async function oversizeFrameIsRefused(owner, name) {
     const socket = upgrade(owner.port, owner.path);
     const { ws } = await acceptedSocket(owner, socket);
-    const refused = new Promise((resolve) => ws.once('error', (err) => resolve(err && err.code)));
+    let code = 'accepted';
+    ws.once('error', (err) => { code = err && err.code; });
     socket.write(oversizeHeader());
-    const code = await Promise.race([refused, new Promise((r) => setTimeout(() => r('accepted'), 1500))]);
+    await waitUntil(() => code !== 'accepted', { timeoutMs: 1500, label: name + ' refusing an oversize frame' }).catch(() => {});
     socket.destroy();
     ws.terminate();
     expect(code, name + ' accepted a frame over ' + INBOUND_CEILING + ' bytes').to.equal('WS_ERR_UNSUPPORTED_MESSAGE_LENGTH');
