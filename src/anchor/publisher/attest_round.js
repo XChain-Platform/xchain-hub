@@ -28,6 +28,7 @@ const ValidatorIdentity = require('../../validators/identity.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const eq = require('../../consensus/equivocation_header.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
+const { ALLOWED_CHAINS } = require('../checkpoint_engine/constants.js');
 const { XANCPUB_SIGN_REQ, XANCPUB_SIGN } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -230,8 +231,9 @@ module.exports = {
         // The publisher attests ITSELF: the proposer must be the rewarded publisher, or it
         // is binding a pubkey it is not entitled to.
         let publisher = String(d.publisher || '').toLowerCase();
-        if(publisher !== sender) return;
-
+        const sectionChains = d.sections.map(s => s && typeof s === 'object' ? String(s.chain) : null);
+        if(publisher !== sender || sectionChains.includes(null) || sectionChains.length > ALLOWED_CHAINS.length ||
+           new Set(sectionChains).size !== sectionChains.length) return;
         // The BUNDLE publisher election runs over oracle_publish @ snapshot_block; the proposer's
         // rank is checked once our own rows are read below, since the ladder ages from the
         // oldest content they owe. Ranks unlock with block age, unbounded; the selector match
@@ -240,7 +242,9 @@ module.exports = {
         if(eligible.length === 0) return;
         // Only co-sign if WE hold oracle_publish at snapshot_block, or the indexer would drop
         // our attestation signature anyway (same gate the archive follower applies).
-        if(!eligible.includes(myPubkey)) return;
+        if(!eligible.includes(myPubkey) || !eligible.includes(sender)) return;
+        const canonical = this.attestationCanonical({ network: network, snapshot_block: snapshotBlock }, publisher);
+        if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
 
         // THE byte-match (§2.5). Rebuild every announced section from OUR OWN
         // state_checkpoints row and rebuild the bundle body with the 2.1 ordering rules.
@@ -268,10 +272,6 @@ module.exports = {
         // The proposer's own SNAPSHOT_BLOCK claim has to be the one our rows produce, or
         // the canonical we co-sign would name a block the bundle does not commit to.
         if(mine.reduce((m, r) => Math.max(m, Number(r.snapshot_block)), 0) !== snapshotBlock) return;
-
-        let canonical = this.attestationCanonical({ network: network, snapshot_block: snapshotBlock }, publisher);
-        if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;   // proposer's own sig
-
         // Co-sign through the slot latch: a failover can propose a second publisher here.
         return await this.coSignBundleAttestation(network, snapshotBlock, myPubkey, canonical);
     },
