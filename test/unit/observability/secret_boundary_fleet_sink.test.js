@@ -72,6 +72,50 @@ async function settle(value) {
   finally { clearTimeout(timer); }
 }
 
+// Name the registry-driven cases so the describe body stays a short list of titles.
+async function drivesEveryLoggerFactory() {
+  const output = [];
+  const sink = Object.fromEntries(['log', 'info', 'warn', 'error', 'debug']
+    .map((level) => [level, (...args) => output.push(util.format(...args))]));
+  const originals = Object.fromEntries(Object.keys(sink).map((level) => [level, console[level]]));
+  Object.assign(console, sink);
+  try {
+    const factories = loggerFactories();
+    expect(factories.length).to.be.at.least(2);
+    for (const entry of factories) {
+      observability._resetObservability();
+      observability.patchConsole({ service: 'registry-test', env: { XCHAIN_LOG_PATCH: '1', LOG_SHIP_ENABLED: '0' } });
+      const created = entry.factory({ service: 'registry-test', env: { LOG_SHIP_ENABLED: '0' }, console: sink });
+      const logger = created && created.logger || created;
+      expect(logger && logger.error, `${entry.moduleName}.${entry.name}`).to.be.a('function');
+      logger.error(`request http://user:${SECRET}@127.0.0.1/ failed`, { api_key: SECRET });
+      if (logger.stop) await logger.stop();
+    }
+  } finally {
+    observability._resetObservability();
+    Object.assign(console, originals);
+  }
+  expect(output.join('\n')).not.to.include(SECRET);
+}
+
+async function enumeratesConfigReadersAndController() {
+  const readers = new Set(configReaderNames());
+  expect(readers.size).to.be.at.least(3);
+  for (const name of readers) {
+    let queried = false;
+    const db = { doQuery: async () => { queried = true; return configRows(); } };
+    await settle(configQueries[name].call(db));
+    expect(queried, name).to.equal(true);
+  }
+  const used = new Set();
+  const controller = buildRpcController(rpcStub(readers, used));
+  const results = [];
+  for (const method of Object.keys(controller)) results.push(await settle(controller[method]({}, {})));
+  expect(Object.keys(controller).length).to.be.greaterThan(20);
+  expect(used.has('getAllConfigs')).to.equal(true);
+  expect(JSON.stringify(results)).not.to.include(SECRET);
+}
+
 describe('fleet log secret boundary', function () {
   const basicPassword = 'fleet-basic-password';
   const basic = Buffer.from(`user:${basicPassword}`).toString('base64');
@@ -97,46 +141,7 @@ describe('fleet log secret boundary', function () {
     expect(util.inspect(redactFields(fields), { depth: 4 })).not.to.include(basic);
   });
 
-  it('drives every logger factory exported by the production logger modules', async function () {
-    const output = [];
-    const sink = Object.fromEntries(['log', 'info', 'warn', 'error', 'debug']
-      .map((level) => [level, (...args) => output.push(util.format(...args))]));
-    const originals = Object.fromEntries(Object.keys(sink).map((level) => [level, console[level]]));
-    Object.assign(console, sink);
-    try {
-      const factories = loggerFactories();
-      expect(factories.length).to.be.at.least(2);
-      for (const entry of factories) {
-        observability._resetObservability();
-        observability.patchConsole({ service: 'registry-test', env: { XCHAIN_LOG_PATCH: '1', LOG_SHIP_ENABLED: '0' } });
-        const created = entry.factory({ service: 'registry-test', env: { LOG_SHIP_ENABLED: '0' }, console: sink });
-        const logger = created && created.logger || created;
-        expect(logger && logger.error, `${entry.moduleName}.${entry.name}`).to.be.a('function');
-        logger.error(`request http://user:${SECRET}@127.0.0.1/ failed`, { api_key: SECRET });
-        if (logger.stop) await logger.stop();
-      }
-    } finally {
-      observability._resetObservability();
-      Object.assign(console, originals);
-    }
-    expect(output.join('\n')).not.to.include(SECRET);
-  });
+  it('drives every logger factory exported by the production logger modules', drivesEveryLoggerFactory);
 
-  it('enumerates config readers and the RPC controller from production registries', async function () {
-    const readers = new Set(configReaderNames());
-    expect(readers.size).to.be.at.least(3);
-    for (const name of readers) {
-      let queried = false;
-      const db = { doQuery: async () => { queried = true; return configRows(); } };
-      await settle(configQueries[name].call(db));
-      expect(queried, name).to.equal(true);
-    }
-    const used = new Set();
-    const controller = buildRpcController(rpcStub(readers, used));
-    const results = [];
-    for (const method of Object.keys(controller)) results.push(await settle(controller[method]({}, {})));
-    expect(Object.keys(controller).length).to.be.greaterThan(20);
-    expect(used.has('getAllConfigs')).to.equal(true);
-    expect(JSON.stringify(results)).not.to.include(SECRET);
-  });
+  it('enumerates config readers and the RPC controller from production registries', enumeratesConfigReadersAndController);
 });
