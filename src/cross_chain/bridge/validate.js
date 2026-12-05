@@ -193,9 +193,8 @@ module.exports = {
             String(leg.tick)         === String(row.tick) &&
             Number(leg.decimals)     === Number(row.decimals) &&
             this.amountsEqual(leg.amount, row.amount) &&
-            // push_generation is stamped but never signed, so a Byzantine leader could
-            // otherwise inflate it and evade the fence a later source-keyed retraction
-            // applies (<= retraction_generation). Pin it to our own indexer's view.
+            // Pin push_generation to our own indexer view before the gated round id signs it,
+            // preventing an inflated value from evading a later source-keyed retraction fence.
             (Number(leg.push_generation) || 0) === (Number(row.push_generation) || 0);
         if(!fieldsMatch) return false;
 

@@ -227,8 +227,13 @@ module.exports = {
     // hub lagging on the wrapper checkpoint must keep recording the leader, or it
     // abstains from the back-fill and the rows re-archive under a fresh seq.
     bindObservedArchiveLeader(d, sender, cp, electionPubkeys){
-        if(electionPubkeys.includes(sender))
+        if(electionPubkeys.includes(sender)){
             this.recordObservedArchiveLeader(Number(d.batch_seq), sender, cp);
+            this.recordObservedV1ArchiveKey(Number(d.batch_seq), sender, {
+                cp, batchCrc32: d.batch_crc32,
+                matchCount: d.match_count, totalChunks: d.total_chunks
+            });
+        }
     },
 
     // Our own row for the archive's wrapper checkpoint, or null when we hold none or it

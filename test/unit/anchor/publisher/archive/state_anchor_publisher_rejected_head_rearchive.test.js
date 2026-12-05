@@ -126,6 +126,78 @@ function head(extra){
     }, extra || {});
 }
 
+function legacyHead(extra){
+    return Object.assign({
+        exists: true, status: 'valid', version: 1, txid: TXID,
+        match_batch_seq: 99, match_count: 2, batch_crc32: '1234abcd',
+        total_chunks: 3, checkpoint_chain: 'BTC', checkpoint_network: 'regtest',
+        block_index: 100, checkpoint_seq: 4, confirmations: 6, chunks_complete: true
+    }, extra || {});
+}
+
+function legacy(row, active = true, withKey = true){
+    const keys = withKey ? new Map([[7, new Map([['aa', {
+        cp: CP, batch_crc32: '1234abcd', match_count: 2, total_chunks: 3
+    }]])]]) : new Map();
+    const pub = Object.assign({}, observed, {
+        _observedArchiveCheckpoints: new Map([[7, CP]]),
+        _observedV1ArchiveKeys: keys,
+        dogeConfirmations: 6,
+        indexers: { DOGE: { url: 'stub' } },
+        requests: []
+    });
+    pub.verifyArchiveIdentityOnChain = async () => 'verified';
+    pub.v1ArchiveContentBindingActive = async () => active;
+    pub.indexerCall = async (_coin, method, params) => {
+        pub.requests.push([method, params]);
+        return row;
+    };
+    return pub;
+}
+
+function registerLegacyArchiveHeadTests(){
+    it('preserves checkpoint-only v1 acceptance while the content gate is inactive', async function () {
+        const pub = legacy(null, false, false);
+
+        expect(await pub.verifyFinalizedArchiveOnChain(
+            { batch_seq: 7, txid: TXID }, 'aa')).to.equal('verified');
+        expect(pub.requests).to.deep.equal([]);
+    });
+
+    it('requires an authenticated content key when the v1 content gate is active', async function () {
+        const pub = legacy(legacyHead(), true, false);
+
+        expect(await pub.verifyFinalizedArchiveOnChain(
+            { batch_seq: 7, txid: TXID }, 'aa')).to.equal('rejected:unbound-v1');
+        expect(pub.requests).to.deep.equal([]);
+    });
+
+    it('accepts a complete matching v1 head without binding its landed batch seq', async function () {
+        const pub = legacy(legacyHead());
+
+        expect(await pub.verifyFinalizedArchiveOnChain(
+            { batch_seq: 7, txid: TXID }, 'aa')).to.equal('verified');
+        expect(pub.requests).to.deep.equal([['getarchiveanchor', {
+            chain: 'BTC', network: 'regtest', block_index: 100,
+            checkpoint_seq: 4, batch_crc32: '1234abcd', match_count: 2
+        }]]);
+    });
+
+    it('rejects mismatched v1 content and defers incomplete chunks', async function () {
+        for (const [row, verdict] of [
+            [legacyHead({ version: 3 }), 'rejected:version'],
+            [legacyHead({ txid: 'ef'.repeat(32) }), 'rejected:txid'],
+            [legacyHead({ batch_crc32: 'ffffffff' }), 'rejected:batch-crc32'],
+            [legacyHead({ match_count: 3 }), 'rejected:match-count'],
+            [legacyHead({ total_chunks: 4 }), 'rejected:total-chunks'],
+            [legacyHead({ chunks_complete: false }), 'incomplete:chunks']
+        ]) {
+            expect(await legacy(row).verifyFinalizedArchiveOnChain(
+                { batch_seq: 7, txid: TXID }, 'aa')).to.equal(verdict);
+        }
+    });
+}
+
 function registerFoldedArchiveHeadTests(){
     it('accepts only a matching v3 wrapper and content-key archive row', async function () {
         const pub = folded(head());
@@ -174,6 +246,7 @@ function registerFoldedArchiveHeadTests(){
 
     it('accepts a later v1 head even when an omitted fold left a cached content key', async function () {
         const pub = folded(head());
+        pub.v1ArchiveContentBindingActive = async () => false;
         pub.verifyArchiveIdentityOnChain = async (...args) => {
             pub.wrapperArgs = [args];
             return args[2].version === 1 ? 'verified' : 'rejected:version';
@@ -250,4 +323,8 @@ describe('FINALIZED folded archive content binding', function () {
     registerFoldedBatchIdentityTests();
     registerFoldedChunkCoverageTest();
     registerDeferredFoldTest();
+});
+
+describe('FINALIZED legacy archive content binding', function () {
+    registerLegacyArchiveHeadTests();
 });

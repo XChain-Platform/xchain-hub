@@ -38,7 +38,7 @@ const { readParenthesized } = require('./sql_type_arguments.js');
 const NAME = '`?(\\w+)`?';
 
 // Statement and clause shapes the planner understands.
-const ALTER_TABLE    = new RegExp('^ALTER\\s+TABLE\\s+' + NAME + '\\s+([\\s\\S]+)$', 'i');
+const ALTER_TABLE    = new RegExp('^ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?' + NAME + '\\s+([\\s\\S]+)$', 'i');
 const MODIFY_COLUMN  = new RegExp('^MODIFY\\s+(?:COLUMN\\s+)?' + NAME + '\\s+([\\s\\S]+)$', 'i');
 const ADD_COLUMN     = new RegExp('^ADD\\s+COLUMN\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?' + NAME + '\\s+[\\s\\S]+$', 'i');
 const ADD_INDEX      = new RegExp('^ADD\\s+(UNIQUE\\s+)?(?:INDEX|KEY)\\s+(IF\\s+NOT\\s+EXISTS\\s+)?' + NAME + '\\s*\\(([^)]*)\\)$', 'i');

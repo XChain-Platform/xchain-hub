@@ -16,15 +16,21 @@ function quorumRows(){
     return { bridges: [], policies: [], checkpoints: [], prices: [], tombstones: [], lists: [] };
 }
 
-function publisher(rows){
-    const seen = { queries: [], backfills: [], memberships: [], gates: [], verifications: [], rewards: [] };
+function publisher(rows, contentActive = false){
+    const seen = {
+        queries: [], backfills: [], memberships: [], gates: [],
+        verifications: [], fullVerifications: [], rewards: []
+    };
     const finalizedApply = proxyquire('../../../../../src/anchor/publisher/archive/finalized_apply.js', {
         '../../../consensus/gates/anchor_reward_gate.js': Object.assign({}, ar, {
             isArchiveRewardActive(block, network){
                 seen.gates.push([block, network]);
                 return false;
             }
-        })
+        }),
+        './content_binding/content_binding_gate.js': {
+            v1ArchiveContentBindingActive: () => contentActive
+        }
     });
     const pub = Object.assign({
         db: {
@@ -43,6 +49,10 @@ function publisher(rows){
         async verifyArchiveCheckpointOnChain(...args){
             seen.verifications.push(args);
             return 'verified';
+        },
+        async verifyFinalizedArchiveOnChain(...args){
+            seen.fullVerifications.push(args);
+            return pub.fullArchiveVerdict || 'verified';
         },
         recordReward: (...args) => seen.rewards.push(args)
     }, finalizedApply);
@@ -117,12 +127,24 @@ async function acceptsCompleteCheckpointWithoutStore(){
     expect(seen.rewards).to.deep.equal([['anchor_archive', 11, SENDER, 100, 'regtest']]);
 }
 
+async function refusesRewardForIncompleteContent(){
+    const { pub, seen } = publisher([{ snapshot_block: 100 }], true);
+    pub.fullArchiveVerdict = 'incomplete:chunks';
+
+    await apply(pub, 100);
+
+    expect(seen.verifications).to.deep.equal([]);
+    expect(seen.fullVerifications).to.have.length(1);
+    expect(seen.rewards).to.deep.equal([]);
+}
+
 function localCheckpointBlockTests(){
     it('skips the mirror when the stashed checkpoint row is missing', skipsMissingCheckpointRow);
     it('skips the mirror when the wire block differs from the local checkpoint', skipsMismatchedWireBlock);
     it('uses the local checkpoint block for membership, activation, and the reward key', usesLocalCheckpointBlock);
     it('accepts a complete stashed checkpoint without another lookup', acceptsCompleteCheckpointWithoutLookup);
     it('accepts a complete stashed checkpoint when no checkpoint store is injected', acceptsCompleteCheckpointWithoutStore);
+    it('does not mirror a reward for an incomplete content-bound head', refusesRewardForIncompleteContent);
 }
 
 describe('applyFinalized local checkpoint block', localCheckpointBlockTests);

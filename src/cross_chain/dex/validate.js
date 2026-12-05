@@ -74,9 +74,9 @@ module.exports = {
         // indexer stores the legs as one JSON string, so both views compare byte-equal.
         if(String(row.a_payout_legs || '') !== String(desc.lo.payout_legs || '')) return false;
         if(String(row.b_payout_legs || '') !== String(desc.hi.payout_legs || '')) return false;
-        // Per-leg source-reorg fence (item 5308): a_push_generation / b_push_generation are
-        // NOT part of the signed canonical or the match_id, so a Byzantine leader can stamp an
-        // inflated generation that no honest post-reorg retraction (which fences on
+        // Pin both source-reorg generations before the gated round id signs them. Without
+        // this check a Byzantine leader can stamp an inflated generation that no honest
+        // post-reorg retraction (which fences on
         // <leg>_push_generation <= retraction_generation) can ever match, permanently pinning a
         // match on a rolled-back source order = a cross-chain double-spend. Re-derive each leg's
         // generation from OUR OWN open-order view and refuse a row whose fence disagrees. Honest

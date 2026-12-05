@@ -46,6 +46,7 @@ const axios        = require('axios');
 
 const bc                     = require('../bcmath.js');
 const eq                     = require('../consensus/equivocation_header.js');
+const revive                 = require('../consensus/cross_chain/revive_discriminator.js');
 // The royalty flag day is a registry row read by literal key (W5), on the match's
 // BTC-anchored snapshot block.
 const gateRegistry           = require('../consensus/gate_registry');
@@ -282,7 +283,8 @@ class CrossChainDexEngine extends EventEmitter {
     // `view` = the PBFT view this signature is taken at (the consensus passes the live
     // pending.view; the indexer/archive twins pass the persisted finalizing_view). At/above
     // the EQUIV flag-day the XMATCH content is wrapped in the uniform header (TAG=XDEX,
-    // ROUND_ID=match_id, VIEW=view). Putting <view> in the signed bytes is what lets a
+    // ROUND_ID=match_id plus the gated reorg generations, VIEW=view). Putting <view>
+    // in the signed bytes is what lets a
     // legitimate view change (re-sign at a higher view) be told apart from equivocation.
     // The view is NOT a content field; it lives only in the header.
     canonicalMatch(r, view){
@@ -306,8 +308,13 @@ class CrossChainDexEngine extends EventEmitter {
         // '|' separator argument holds whatever the royalty gate did before it.
         raw += ah.admissionCanonicalField('CrossChainDex', r.network, r.snapshot_block, ah.rowAdmitBlocks(r));
         if(eq.isEquivHeaderActive(r.snapshot_block, r.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, r.match_id, (view != null ? view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, revive.dexRoundId(r),
+                (view != null ? view : 0), raw);
         return raw;
+    }
+
+    reviveGenerationArgs(row){
+        return revive.active(row) ? [row.a_push_generation, row.b_push_generation] : [];
     }
 
     // Persist the qualifying validator set for `capability` at `block` to

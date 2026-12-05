@@ -25,6 +25,7 @@ const crypto = require('crypto');
 const ar = require('../../../consensus/gates/anchor_reward_gate.js');
 const { serialPass } = require('../drain_serial.js');
 const { samePriceKey } = require('./unheld_row.js');
+const { v1ArchiveContentBindingActive } = require('./content_binding/content_binding_gate.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -72,9 +73,12 @@ async function mirrorArchiveReward(publisher, d, sender){
     }
     // Below the flag day, the mirror requires the checkpoint's on-chain verification.
     // At or above it, the derived reward retires this mirror.
-    let archiveVerified = ar.isArchiveRewardActive(cp.snapshotBlock, cp.network)
-        ? 'flag-day-derived (mirror retired)'
-        : await publisher.verifyArchiveCheckpointOnChain(Number(d.batch_seq), String(d.txid));
+    let archiveVerified = 'flag-day-derived (mirror retired)';
+    if(!ar.isArchiveRewardActive(cp.snapshotBlock, cp.network)){
+        archiveVerified = v1ArchiveContentBindingActive(cp.snapshotBlock, cp.network)
+            ? await publisher.verifyFinalizedArchiveOnChain(d, sender)
+            : await publisher.verifyArchiveCheckpointOnChain(Number(d.batch_seq), String(d.txid));
+    }
     if(archiveVerified === 'verified')
         publisher.recordReward('anchor_archive', Number(d.batch_seq), sender, cp.snapshotBlock, cp.network);
     else

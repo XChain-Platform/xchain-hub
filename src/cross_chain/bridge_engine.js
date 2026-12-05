@@ -52,6 +52,7 @@ const axios        = require('axios');
 
 const registry               = require('../consensus/gate_registry');
 const eq                     = require('../consensus/equivocation_header.js');
+const revive                 = require('../consensus/cross_chain/revive_discriminator.js');
 const ah                     = require('../lib/admission_height.js');
 const CrossChainDexConsensus = require('./dex_consensus.js');
 const coins                  = require('../coins');
@@ -322,7 +323,8 @@ class CrossChainBridgeEngine extends EventEmitter {
             // A transfer is read by dest_chain alone, so its map has one entry.
             raw += ah.admissionCanonicalField('CrossChainBridge', r.network, r.snapshot_block, ah.rowAdmitBlocks(r));
             if(eq.isEquivHeaderActive(r.snapshot_block, r.network))
-                return eq.buildEquivCanonical(eq.ENGINE_TAGS.BRIDGE, r.transfer_id, (view != null ? view : 0), raw);
+                return eq.buildEquivCanonical(eq.ENGINE_TAGS.BRIDGE, revive.bridgeRoundId(r),
+                    (view != null ? view : 0), raw);
             return raw;
         }
         let raw = [

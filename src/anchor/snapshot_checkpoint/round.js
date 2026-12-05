@@ -132,7 +132,7 @@ async function handleSignRequest(engine, request, sender) {
 
     const validators = await engine.resolveValidators(request.snapshot_block);
     const expectedBlock = snapshotCheckpointBlock(request.snapshot_block, engine.network);
-    const view = await buildSnapshotCosignView(request, {
+    let view = await buildSnapshotCosignView(request, {
         stateCheckpoints: engine.source,
         db: engine.db,
         network: engine.network,
@@ -140,6 +140,19 @@ async function handleSignRequest(engine, request, sender) {
         gateActive: engine.gateActive(request.snapshot_block),
         expectedBlock,
     });
+    if (view && view.stored && request.cp &&
+        !samePayload(view.stored, request.cp) &&
+        Number.isSafeInteger(request.cp.block_index) && request.cp.block_index >= 0) {
+        await engine.reconcileCheckpointHeight(request.cp.block_index);
+        view = await buildSnapshotCosignView(request, {
+            stateCheckpoints: engine.source,
+            db: engine.db,
+            network: engine.network,
+            confirmations: engine.confirmations,
+            gateActive: engine.gateActive(request.snapshot_block),
+            expectedBlock,
+        });
+    }
     const result = answerSnapshotSignRequest(request, {
         identity: engine.identity,
         validators,
@@ -232,7 +245,7 @@ async function persistFinalized(engine, message) {
         message.snapshot_block < 0 || !message.cp) return false;
     const expectedBlock = snapshotCheckpointBlock(message.snapshot_block, engine.network);
     const validators = await engine.resolveValidators(message.snapshot_block);
-    const view = await buildSnapshotCosignView(message, {
+    let view = await buildSnapshotCosignView(message, {
         stateCheckpoints: engine.source,
         db: engine.db,
         network: engine.network,
@@ -240,6 +253,19 @@ async function persistFinalized(engine, message) {
         gateActive: engine.gateActive(message.snapshot_block),
         expectedBlock,
     });
+    if (view && view.stored && message.cp &&
+        !samePayload(view.stored, message.cp) &&
+        Number.isSafeInteger(message.cp.block_index) && message.cp.block_index >= 0) {
+        await engine.reconcileCheckpointHeight(message.cp.block_index);
+        view = await buildSnapshotCosignView(message, {
+            stateCheckpoints: engine.source,
+            db: engine.db,
+            network: engine.network,
+            confirmations: engine.confirmations,
+            gateActive: engine.gateActive(message.snapshot_block),
+            expectedBlock,
+        });
+    }
     const signed = engine.signedRecord.held(engine.network, message.cp.block_index);
     if (snapshotCosignRefusal(message, Object.assign({}, view, { signed })) !== null)
         return false;

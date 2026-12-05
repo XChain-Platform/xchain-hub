@@ -18,6 +18,8 @@ const gateRegistry = require('../../consensus/gate_registry');
 
 const ROUND_TIME_GATE =
     'oracle_round_time_activation.ORACLE_ROUND_TIME_ACTIVATION';
+const STRICT_WIRE_ROUND_TIME_GATE =
+    'oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION';
 
 // One reader keeps producer and follower gate inputs identical, and lets this
 // module alone join the carrier pin instead of finalization.js and
@@ -27,4 +29,27 @@ function roundTimeGateActive({ network, btcHeight }) {
     return gateRegistry.activeAt(ROUND_TIME_GATE, network, 'BTC', btcHeight, null);
 }
 
-module.exports = { ROUND_TIME_GATE, roundTimeGateActive };
+function strictWireRoundTimeActive({ network, btcHeight }) {
+    if (!Number.isSafeInteger(btcHeight) || btcHeight < 0) return false;
+    return gateRegistry.activeAt(STRICT_WIRE_ROUND_TIME_GATE, network, 'BTC', btcHeight, null);
+}
+
+function roundTimeGateStates({ network, btcHeight }) {
+    try {
+        return {
+            roundTimeActive: roundTimeGateActive({ network, btcHeight }),
+            strictWireTimeActive: strictWireRoundTimeActive({ network, btcHeight })
+        };
+    } catch (error) {
+        if (!error || error.name !== 'RegistryMissError') throw error;
+        return { roundTimeActive: false, strictWireTimeActive: false };
+    }
+}
+
+module.exports = {
+    ROUND_TIME_GATE,
+    STRICT_WIRE_ROUND_TIME_GATE,
+    roundTimeGateActive,
+    roundTimeGateStates,
+    strictWireRoundTimeActive
+};

@@ -65,7 +65,9 @@ describe('snapshot signed record', function () {
             state_root_version: first.state_root_version,
         });
     });
+});
 
+describe('snapshot signed record', function () {
     it('holds blocks and networks independently', function () {
         const record = createSnapshotSignedRecord();
         expect(record.claim(checkpoint(100))).to.equal(true);
@@ -85,6 +87,19 @@ describe('snapshot signed record', function () {
         const copy = record.held('testnet', 100);
         copy.state_root = hash('c');
         expect(record.held('testnet', 100).state_root).to.equal(hash('b'));
+    });
+
+    it('forgets a reorged height so its replacement can be claimed', function () {
+        const record = createSnapshotSignedRecord();
+        record.claim(checkpoint());
+        expect(record.forget('testnet', 100)).to.equal(true);
+        expect(record.held('testnet', 100)).to.equal(null);
+        expect(record.claim(checkpoint(100, {
+            block_hash: hash('c'),
+            state_root: hash('d'),
+        }))).to.equal(true);
+        expect(record.forget('testnet', 101)).to.equal(false);
+        expect(record.forget('', 100)).to.equal(false);
     });
 });
 

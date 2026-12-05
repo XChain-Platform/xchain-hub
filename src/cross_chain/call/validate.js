@@ -138,9 +138,8 @@ module.exports = {
                (Number(call.cross_hops) || 0)      === (Number(row.cross_hops) || 0) &&
                // Pin the source-reorg fence generation to the value our own source
                // indexer reports for this call (mirrors the DEX validateProposedMatch
-               // per-leg pin). push_generation is stamped onto the row but never
-               // enters the signed canonical, so without this a Byzantine leader
-               // could inflate it and evade a later source-keyed retraction fence.
+               // per-leg pin). The gated round id signs push_generation, and this check
+               // prevents a leader from inflating it to evade a later retraction fence.
                (Number(call.push_generation) || 0) === (Number(row.push_generation) || 0);
     },
 
@@ -157,8 +156,8 @@ module.exports = {
            String(d[0].target_chain) !== String(row.target_chain) ||
            String(d[0].network)      !== String(row.network || '')) return false;
         // Pin the dispatch-inherited reorg-fence metadata to our OWN dispatch row.
-        // source_action_index and push_generation are NOT in the signed result
-        // canonical, yet retractCallsForReorg selects by source_action_index and
+        // The gated round id signs push_generation but not source_action_index, while
+        // retractCallsForReorg selects by source_action_index and
         // fences by push_generation. A Byzantine round leader could otherwise stamp
         // a divergent value here; followers would co-sign and persist it, and a
         // later source-chain reorg retraction could then miss the sibling result

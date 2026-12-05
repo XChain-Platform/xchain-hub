@@ -13,6 +13,7 @@
 const assert = require('assert');
 const sinon = require('sinon');
 const CrossChainDexConsensus = require('../../../../src/cross_chain/dex_consensus');
+const CrossChainBridgeEngine = require('../../../../src/cross_chain/bridge_engine');
 const ValidatorIdentity = require('../../../../src/validators/identity');
 
 const TYPES = {
@@ -21,17 +22,18 @@ const TYPES = {
     NEW_VIEW: 'XBRIDGE_TRANSFER_NEW_VIEW', FINAL_SYNC: 'XBRIDGE_TRANSFER_FINAL_SYNC'
 };
 
-function transferRow(transferId, snapshotBlock, effectiveTime){
+function transferRow(transferId, snapshotBlock, effectiveTime, pushGeneration){
     return {
         transfer_id: transferId, snapshot_block: snapshotBlock, network: 'regtest',
         src_chain: 'BTC', src_action_index: 2057, src_address: 'source',
         dest_chain: 'DOGE', dest_address: 'destination', tick: 'RETH',
-        decimals: 8, amount: '1.00000000', effective_time: effectiveTime
+        decimals: 8, amount: '1.00000000', effective_time: effectiveTime,
+        push_generation: pushGeneration
     };
 }
 
 function canonicalTransfer(row, view){
-    return ['XBRIDGE', row.transfer_id, view, row.snapshot_block, row.effective_time].join('|');
+    return CrossChainBridgeEngine.prototype.canonicalMatch.call(null, row, view);
 }
 
 function buildMember(bus, index){
@@ -71,10 +73,10 @@ function validators(bus){
     }));
 }
 
-async function proposeEverywhere(bus, transferId, snapshotBlock, effectiveTime){
+async function proposeEverywhere(bus, transferId, snapshotBlock, effectiveTime, pushGeneration){
     const snapshot = { validators: validators(bus), count: bus.members.length };
     for(let index = 0; index < bus.members.length; index++){
-        const row = transferRow(transferId, snapshotBlock + index, effectiveTime + index);
+        const row = transferRow(transferId, snapshotBlock + index, effectiveTime + index, pushGeneration);
         await bus.members[index].consensus.propose(transferId, { row, snapshot });
     }
 }
@@ -95,6 +97,11 @@ function applySignedRetraction(bus, transferId){
         assert.strictEqual(member.consensus.forgetFinalized(transferId), true);
 }
 
+function equivKey(event){
+    const canonical = canonicalTransfer(event.row, event.view);
+    return canonical.slice('EQUIV|'.length, canonical.indexOf('||'));
+}
+
 describe('retracted bridge transfer consensus', function(){
     const buses = [];
     let clock;
@@ -113,13 +120,14 @@ describe('retracted bridge transfer consensus', function(){
         for(const member of bus.members) await member.consensus.start();
         const transferId = '7c'.repeat(32);
 
-        await proposeEverywhere(bus, transferId, 43870, 1800000000);
+        await proposeEverywhere(bus, transferId, 43870, 1800000000, 5);
         await flushConsensus();
         assert.ok(bus.members.every(member => member.finalized.length === 1));
+        const firstKeys = bus.members.map(member => equivKey(member.finalized[0]));
 
         applySignedRetraction(bus, transferId);
         bus.holdCommits = true;
-        await proposeEverywhere(bus, transferId, 43884, 1800000300);
+        await proposeEverywhere(bus, transferId, 43884, 1800000300, 6);
         await flushConsensus();
         assert.ok(bus.members.every(member => member.consensus.pending.has(transferId)));
 
@@ -129,7 +137,10 @@ describe('retracted bridge transfer consensus', function(){
         await flushConsensus();
 
         assert.deepStrictEqual(bus.members.map(member => member.finalized.length), Array(7).fill(2));
-        await proposeEverywhere(bus, transferId, 43884, 1800000300);
+        const secondKeys = bus.members.map(member => equivKey(member.finalized[1]));
+        assert.ok(firstKeys.every((key, index) => key !== secondKeys[index]),
+            'the re-finalized generation must sign under a distinct EQUIV key');
+        await proposeEverywhere(bus, transferId, 43884, 1800000300, 6);
         assert.deepStrictEqual(bus.members.map(member => member.finalized.length), Array(7).fill(2));
     });
 });
