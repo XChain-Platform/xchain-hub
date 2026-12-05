@@ -24,6 +24,7 @@ const { createMissLog } = require('./capability_snapshot_proof/miss_log.js');
 const {
     createUpstreamBudget, resolveProofRpm, upstreamRetryAfterMs
 } = require('./capability_snapshot_proof/upstream_budget.js');
+const { snapshotGet } = require('./snapshot_concurrency_gate.js');
 
 const PUBKEY = /^[0-9a-fA-F]{64}$/;
 
@@ -99,7 +100,7 @@ function mountCapabilitySnapshotProof(app, ctx) {
     // One budget per mounted hub: every client's proof fetch draws from it,
     // so the total this hub sends the BTC indexer stays under its per-IP limit.
     const budget = ctx.proofBudget || createUpstreamBudget({ rpm: resolveProofRpm(ctx.hubConfig) });
-    app.get('/hub-db/snapshot/capability_snapshot_proof', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/capability_snapshot_proof', async (req, res) => {
         const parsed = parseCapabilityProofQuery(req.query, configuredCapabilities(hub, p2pConfig));
         if (parsed.error) return res.status(400).json(parsed);
 

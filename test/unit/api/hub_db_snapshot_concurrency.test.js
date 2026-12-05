@@ -210,7 +210,7 @@ function capSuite() {
 }
 
 function releaseSuite() {
-    it('releases the slot when the handler errors and when the client aborts', async function () {
+    it('releases after handler errors but holds an aborted request until its query settles', async function () {
         let mode = 'throw';
         let heldGate = null;
         let calls = 0;
@@ -224,8 +224,7 @@ function releaseSuite() {
             }
         };
         const app = express();
-        // The gate frees a slot on the response's close; this counter, mounted first,
-        // sees the same event, so it shows when the aborted request's slot is free.
+        // This counter shows that the client close happened while query work remains.
         let closed = 0;
         app.use((req, res, next) => { res.on('close', () => { closed++; }); next(); });
         mountSnapshotRoutes(app, snapshotCtx(db, { HUB_SNAPSHOT_MAX_INFLIGHT: '1' }));
@@ -243,13 +242,18 @@ function releaseSuite() {
         await aborted.done;
         await waitFor(() => closed >= 3);                 // the failed, the shed and the aborted request
 
+        const stillBusy = await get(server, '/hub-db/snapshot/price_snapshots').done;
+        expect(stillBusy.status).to.equal(429);
+
         const firstGate = heldGate;
+        firstGate.resolve();
+        await waitFor(() => calls === 2);
+
         heldGate = null;
         const next = get(server, '/hub-db/snapshot/price_snapshots');
         await waitFor(() => heldGate !== null);
         heldGate.resolve();
         expect((await next.done).status).to.equal(200);
-        firstGate.resolve();
         expect(calls).to.equal(3);
     });
 

@@ -68,7 +68,7 @@ describe('hub DB peer catch-up with membership only in the effective signer set'
         expect(peer.signing_pubkey).to.equal(f.remote.pubkey);
         expect(peer).to.not.have.property('api_url');
         expect(HubDbPeerCatchup.connectedSignerPeers(f.local.manager)).to.deep.equal([
-            { addr: PEER_URL, identity: PEER_ID, feedUrl: PEER_URL }
+            { addr: PEER_URL, identity: PEER_ID, feedUrl: PEER_URL, trustedFeedUrl: true }
         ]);
         expect(f.local.manager.getHubAdvertisements().map(h => h.signing_pubkey))
             .to.deep.equal([]);

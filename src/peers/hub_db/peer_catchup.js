@@ -1,5 +1,4 @@
 'use strict';
-
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const registry = require('./catchup_verifiers.js');
@@ -17,7 +16,7 @@ const { processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, 
 } = require('./price_round_walk.js');
 const { connectedSignerPeers } = require('./signer_peers.js');
 const { peerFeedUrl, requestJson, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE } = require('./peer_feed_http.js');
-
+const { catchupFailureReason, catchupError, fetchPage } = require('./peer_catchup/request_policy.js');
 // The snapshot routes serve at most 10000 rows a page; asking for fewer only multiplies requests.
 const DEFAULT_PAGE_SIZE = 10000, DEFAULT_WARN_INTERVAL_MS = 60000;
 const DEFAULT_RETRY_INTERVAL_MS = 5000, DEFAULT_MAX_RETRY_INTERVAL_MS = 300000;
@@ -28,11 +27,9 @@ const WALK_COMPLETE = 'complete', WALK_LEFT_BEHIND = 'left_behind', WALK_UNSERVE
 function positiveOr(value, fallback) {
     return Number(value) > 0 ? Number(value) : fallback;
 }
-
 // Refused rows that got no individual line (not already known, past the cap).
 const suppressedNote = w => (w.refused - w.knownRefused - w.refusalLines > 0
     ? '; ' + (w.refused - w.knownRefused - w.refusalLines) + ' per-row refusal line(s) suppressed' : '');
-
 class HubDbPeerCatchup {
     constructor(options) {
         const opts = options || {};
@@ -58,9 +55,9 @@ class HubDbPeerCatchup {
         this.refusals = createRefusalMemo({ maxEntries: opts.refusalMemoEntries, filePath: opts.refusalMemoPath,
             store: opts.refusalStore, warn: line => this.logger.warn(line) });
         this.requestTimeoutMs = positiveOr(opts.requestTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS);
+        this.trustedFeedUrls = new Set();
         this.logger = opts.logger || getLogger();
-        this.fetchPage = opts.fetchPage || ((peer, table, cursor, limit) =>
-            requestJson(peerFeedUrl(peer, table, cursor, limit), this.feedKey, this.requestTimeoutMs));
+        this.fetchPage = opts.fetchPage || fetchPage.bind(null, this);
         this.getVerifier = opts.getVerifier || registry.getCatchupVerifier;
         this.hasRow = opts.hasRow || ((table, row) => rowAlreadyHeld(this.db, table, row));
         this.storeRow = opts.storeRow || ((table, row) => storeVerifiedRow(this.db, table, row, this.network));
@@ -191,6 +188,8 @@ class HubDbPeerCatchup {
             return this.caughtUpState();
         }
         const fetchablePeers = peers.filter(peer => peer.feedUrl || (this.warnIfNoFeedUrl(peer) && false));
+        this.trustedFeedUrls = new Set(fetchablePeers.filter(peer => peer.trustedFeedUrl === true)
+            .map(peer => peer.feedUrl));
         this.lastUsablePeerCount = fetchablePeers.length;
         // Only a peer this hub can page from ends the boot grace: a signer peer whose feed URL is
         // not known yet leaves the count at zero, which must not read as caught up during boot.
@@ -231,7 +230,7 @@ class HubDbPeerCatchup {
                 return outcome;
             } catch (e) {
                 this.feedBackoff.noteFailure(peer.feedUrl, e);
-                refusals.push({ peer: peer.feedUrl, reason: e && e.message ? e.message : String(e) });
+                refusals.push({ peer: peer.feedUrl, reason: catchupFailureReason(e) });
                 this.logger.warn(nodeUtil.format('Hub DB peer catch-up failed for ' + table +
                     ' from ' + peer.feedUrl + ':', e && e.message ? e.message : e));
             }
@@ -282,12 +281,13 @@ class HubDbPeerCatchup {
         try {
             for (;;) {
                 const page = await this.fetchPageWithResize(walk);
-                if (!page || page.table !== table || !Array.isArray(page.rows)) throw new Error('Invalid snapshot page for ' + table);
+                if (!page || page.table !== table || !Array.isArray(page.rows))
+                    throw catchupError('Invalid snapshot page for ' + table, 'CATCHUP_INVALID_PAGE');
                 // A stale or newer peer's rows may carry columns this hub cannot interpret; the throw
                 // lands in walkTable's catch, which backs the feed off and tries the next peer.
                 if (page.schema_version !== HUB_SCHEMA_VERSION) {
-                    throw new Error('Snapshot page for ' + table + ' has schema_version ' + page.schema_version +
-                        ', expected ' + HUB_SCHEMA_VERSION);
+                    throw catchupError('Snapshot page for ' + table + ' has schema_version ' + page.schema_version +
+                        ', expected ' + HUB_SCHEMA_VERSION, 'CATCHUP_SCHEMA_MISMATCH');
                 }
                 walk.cursor = advanceCursor(walk.cursor, page.rows);
                 const full = page.rows.length >= walk.limit;
@@ -397,4 +397,4 @@ class HubDbPeerCatchup {
 
 module.exports = Object.assign(HubDbPeerCatchup, {
     connectedSignerPeers, peerFeedUrl, requestJson, rowAlreadyHeld, storeVerifiedRow, DEFAULT_PAGE_SIZE,
-    DEFAULT_REFUSAL_MEMO_PATH, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE });
+    DEFAULT_REFUSAL_MEMO_PATH, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE, catchupFailureReason });
