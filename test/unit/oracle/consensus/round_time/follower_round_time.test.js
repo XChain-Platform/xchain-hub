@@ -33,7 +33,10 @@ function createHarness(gateActive, overrides = {}) {
     });
     let methods = proxyquire('../../../../../src/oracle/consensus/propose/handle_propose', {
         '../round_time_gate.js': {
-            roundTimeGateActive: () => gateActive
+            roundTimeGateStates: () => ({
+                roundTimeActive: gateActive,
+                strictWireTimeActive: overrides.strictWire === true
+            })
         }
     });
     harness.oc.handlePropose = methods.handlePropose;
@@ -97,6 +100,16 @@ describe('OracleConsensus follower PROPOSE round time compatibility', function (
         expect(result.pendingTime).to.equal(arbitraryTime);
     });
 
+    it('preserves fractional legacy input while strict wire time is inactive', async function () {
+        harness = createHarness(false);
+        const legacyTime = NOMINAL_TIME + 0.9;
+
+        const result = await harness.deliver({ btcBlockTime: legacyTime });
+
+        expect(result.reachedSnapshot).to.equal(true);
+        expect(result.pendingTime).to.equal(legacyTime);
+    });
+
     it('keeps a zero nominal timestamp instead of substituting the follower clock', async function () {
         harness = createHarness(true, { round: 0, epochStart: 0, nowMs: 60 * 1000 });
 
@@ -104,5 +117,42 @@ describe('OracleConsensus follower PROPOSE round time compatibility', function (
 
         expect(result.reachedSnapshot).to.equal(true);
         expect(result.pendingTime).to.equal(0);
+    });
+});
+
+describe('OracleConsensus strict follower PROPOSE round time', function () {
+    const malformedTimes = [
+        ['fractional number', NOMINAL_TIME + 0.9],
+        ['junk-suffixed string', String(NOMINAL_TIME) + 'junk'],
+        ['array', [NOMINAL_TIME]]
+    ];
+    for (const [label, btcBlockTime] of malformedTimes) {
+        it('drops a ' + label + ' when strict wire time is active', async function () {
+            harness = createHarness(true, { strictWire: true });
+
+            const result = await harness.deliver({ btcBlockTime });
+
+            expect(result.reachedSnapshot).to.equal(false);
+            expect(result.pendingTime).to.equal(null);
+        });
+    }
+
+    it('pins a canonical wire string as a number when strict wire time is active', async function () {
+        harness = createHarness(true, { strictWire: true });
+
+        const result = await harness.deliver({ btcBlockTime: String(NOMINAL_TIME) });
+
+        expect(result.reachedSnapshot).to.equal(true);
+        expect(result.pendingTime).to.equal(NOMINAL_TIME);
+    });
+
+    it('strictly parses an arbitrary time while the nominal-time gate is inactive', async function () {
+        const arbitraryTime = NOMINAL_TIME + 60 * 60 + 43 * 60;
+        harness = createHarness(false, { strictWire: true });
+
+        const result = await harness.deliver({ btcBlockTime: String(arbitraryTime) });
+
+        expect(result.reachedSnapshot).to.equal(true);
+        expect(result.pendingTime).to.equal(arbitraryTime);
     });
 });

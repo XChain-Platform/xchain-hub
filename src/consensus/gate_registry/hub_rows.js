@@ -117,6 +117,22 @@ addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0,
 // Count-mode quorum uses the verified signer set at and above this BTC height.
 addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
 
+// Reject non-canonical oracle round timestamps before they enter follower state.
+// Keep public networks dark until every hub can judge the same PROPOSE bytes.
+addGate('oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
+// Require a complete archive head matching the authenticated v1 content key.
+// Keep public networks dark until every hub retains and verifies the same key.
+addGate('anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIVE_CONTENT_BINDING_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
 addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });

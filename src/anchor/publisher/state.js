@@ -167,6 +167,9 @@ module.exports = {
         // lists to this set before anything is stamped. Recorded ONLY where the body was
         // already parsed, so no hub decompresses an extra archive on the p2p path.
         this._observedArchiveContents = new Map();
+        // Authenticated v1 archive content keys observed per (batch_seq, proposer).
+        // FINALIZED uses these to require the same complete head before stamping.
+        this._observedV1ArchiveKeys = new Map();
         // Folded archive content keys observed per (batch_seq, proposer). A v3 wrapper
         // checkpoint row exists even when no archive section rode the transaction, so
         // FINALIZED must also bind the co-signed archive content before stamping rows.

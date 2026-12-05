@@ -19,7 +19,10 @@
 const { expect }            = require('chai');
 const { waitUntil }         = require('../../../../helpers/waitUntil');
 const arMod                 = require('../../../../../src/consensus/gates/anchor_reward_gate.js');
-const { CP_ROW, matchRow, buildMesh, archiveLeader, startAll, flushAll, registerMeshHooks } = require('../../../../helpers/anchor_mesh.js');
+const {
+    CP_ROW, matchRow, buildMesh, archiveLeader, startAll, flushAll,
+    observeV1Archive, registerMeshHooks
+} = require('../../../../helpers/anchor_mesh.js');
 
 describe('StateAnchorPublisher', function () {
     registerMeshHooks();
@@ -37,7 +40,6 @@ function registerPartialArchiveCase() {
         let follower = bus.nodes[0];
         let leader   = bus.nodes[1];          // signature-verified sender; both are oracle_publish validators
         let txid = 'dogetx_partialtest', snap = 100;
-        bus.anchorVersions.set(txid, 1);      // the announced head really is a v1 archive on-chain (#4180 gate)
 
         // This test drives handleFinalized directly (bypassing the SIGN_REQ round
         // that normally binds the elected leader), so seed the observed-leader
@@ -45,8 +47,8 @@ function registerPartialArchiveCase() {
         // would after validating the election. The checkpoint (CP_ROW, in the mesh
         // DB) then verifies on-chain via the harness getanchoraction oracle, so the
         // COMPLETE control reaches the reward mirror.
-        follower.pub.recordObservedArchiveLeader(0, leader.pubkey, CP_ROW);
-        follower.pub.recordObservedArchiveLeader(1, leader.pubkey, CP_ROW);
+        observeV1Archive(follower, bus, 0, leader, txid);
+        observeV1Archive(follower, bus, 1, leader, txid);
 
         // (1) PARTIAL: a match carries the __partial__ sentinel → the follower must NOT mirror the reward.
         let pMatches = [matchRow('mp', '__partial__')];
@@ -83,7 +85,6 @@ function registerForgedFinalizedCase() {
         let follower = bus.nodes[0];
         let attacker = bus.nodes[1];        // a real oracle_publish member, but no observed archive election for seq 7
         let txid = 'dogetx_forged', snap = 100;
-        bus.anchorVersions.set(txid, 1);      // a real v1 archive head, so ONLY the observed-leader gate decides
         let fMatches = [matchRow('m1', 'finalized')];
         let env = () => ({ data: {
             batch_seq: 7, txid: txid, snapshot_block: snap, matches: fMatches, calls: [], rewards: [],
@@ -99,7 +100,7 @@ function registerForgedFinalizedCase() {
         // The SAME envelope IS honored once the follower has observed that member's
         // election (with the batch's checkpoint identity) for the batch, proving the
         // gate (not a malformed envelope) rejected it.
-        follower.pub.recordObservedArchiveLeader(7, attacker.pubkey, CP_ROW);
+        observeV1Archive(follower, bus, 7, attacker, txid);
         await follower.pub.handleFinalized(env());
         expect(follower.db.matches.find(m => m.match_id === 'm1').archived_status,
             'observed leader IS honored').to.equal('finalized');

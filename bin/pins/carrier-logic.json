@@ -1,6 +1,11 @@
 {
   "version": 1,
   "entries": {
+    "anchor/publisher/archive/content_binding/content_binding_gate": {
+      "path": "src/anchor/publisher/archive/content_binding/content_binding_gate.js",
+      "hash": "8c346e8b1cd6de45830f5118c9e98f8dc14642a442125e84510bf0693d8de7ca",
+      "twins": []
+    },
     "anchor_reward_activation": {
       "path": "src/consensus/gates/anchor_reward_gate.js",
       "hash": "7a99b4caa82fe705870a3c7d9dc1faeb4def1da1306e615bbfdaf850ba33947b",
@@ -62,7 +67,7 @@
     },
     "oracle/consensus/round_time_gate": {
       "path": "src/oracle/consensus/round_time_gate.js",
-      "hash": "eec02ed053a08282fc690ff3e24b5d60bf6f2203caa5ceeb68939613b936bafe",
+      "hash": "f3e5d231a4a62f4f173ab274b3a778a0f6d0c16bdb44614a8240b88596c5884d",
       "twins": []
     },
     "oracle_clamp_reference_activation": {
@@ -841,6 +846,20 @@
       "to": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
       "reason": "checkpoint_supersede_activation appended to SHARED_GATES",
       "date": "2026-10-25"
+    },
+    {
+      "id": "oracle/consensus/round_time_gate",
+      "from": "eec02ed053a08282fc690ff3e24b5d60bf6f2203caa5ceeb68939613b936bafe",
+      "to": "f3e5d231a4a62f4f173ab274b3a778a0f6d0c16bdb44614a8240b88596c5884d",
+      "reason": "strict wire round-time activation",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "anchor/publisher/archive/content_binding/content_binding_gate",
+      "from": null,
+      "to": "8c346e8b1cd6de45830f5118c9e98f8dc14642a442125e84510bf0693d8de7ca",
+      "reason": "archive v1 content binding activation",
+      "date": "2026-12-05"
     }
   ]
 }

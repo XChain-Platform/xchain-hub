@@ -110,9 +110,9 @@ module.exports = {
     //
     // A hub that never parsed a body for this (batch_seq, proposer) abstains, so the
     // gate binds the co-signers rather than every listener. Closing the residual (the
-    // co-signed body is the one that reached DOGE) is closed for folded archives by
-    // reading the head's crc32 and match_count back through author-free
-    // getarchiveanchor. The legacy v1 path remains checkpoint-bound only.
+    // co-signed body is the one that reached DOGE) is closed above its activation by
+    // reading the head's content key and complete-chunk verdict through author-free
+    // getarchiveanchor for both v1 and folded archives.
     // True when the announcement names a row the archive this hub co-signed does not carry.
     finalizedCarriesStrayRows(d, sender, calls, rewards, quorumRows){
         const q = quorumRows || this.finalizedQuorumRows(d);
@@ -210,9 +210,8 @@ module.exports = {
     //     faces is the confirmation-DEPTH question, the same one the already-landed v0
     //     gate faces at its own back-fill assertion (:283), and XANC-ELECTED-FORGE-1
     //     landed (31b7475) without editing that file.
-    // Folded archives also bind the co-signed batch content through getarchiveanchor.
-    // The legacy v1 residual remains checkpoint-bound because this hub does not retain
-    // a peer v1 request's content key for an author-free lookup.
+    // Armed v1 and folded archives bind the co-signed batch content through
+    // getarchiveanchor before any terminal status is stamped.
     async stageFinalizedBackfill(d, sender, calls, rewards, quorumRows){
         const q = quorumRows || this.finalizedQuorumRows(d);
         if(!d.txid){
