@@ -105,6 +105,9 @@ module.exports = {
         const canonical = await prepareBatchCanonical.call(
             this, first, last, anchor, rounds, signingSet, me, exempt);
         if(this._stopped || canonical === null) return empty;
+        const claim = this.claimBatchSignature(canonical, anchor);
+        if(claim !== true && !(await claim)) return empty;
+        if(this._stopped) return empty;
 
         const mySig      = this.identity.sign(canonical);
         const signatures = new Map();

@@ -77,7 +77,7 @@ module.exports = {
             return;
         }
 
-        this.signIfReproduced(d, first, last, mine, myAnchor, me);
+        return await this.signIfReproduced(d, first, last, mine, myAnchor, me);
     },
 
     // Answer a price-capable leader's fill request with this hub's own finalized,
@@ -194,7 +194,7 @@ module.exports = {
     // an ordinary string inequality. Both go through the ONE canonical builder
     // (OracleConsensus.buildPriceBatchPayload), so there is no second spelling of
     // the format for the two sides to disagree about.
-    signIfReproduced(d, first, last, mine, myAnchor, me){
+    async signIfReproduced(d, first, last, mine, myAnchor, me){
         let ours, theirs;
         try {
             ours   = this.canonical(first, last, myAnchor, mine);
@@ -215,6 +215,12 @@ module.exports = {
                          this.describeMismatch(d, mine, myAnchor) + ')');
             return;
         }
+        const claim = this.claimBatchSignature(ours, myAnchor);
+        if(claim !== true && !(await claim)){
+            this.refuse(first, last, 'this hub already claimed a different payload in the XORACLEB slot');
+            return;
+        }
+        if(this._stopped) return;
 
         this.stats.batchSignaturesProvided++;
         // Note the co-signature BEFORE it goes out: from here on the leader can

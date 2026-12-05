@@ -34,7 +34,9 @@ function makeReceiver(members) {
     const db = { ...DB_METHODS,
         async doQuery(sql, params) {
             queries.push({ sql, params });
-            if (sql.indexOf('SELECT * FROM state_checkpoints') === 0) return [Object.assign({}, CP_ROW)];
+            if (sql.indexOf('SELECT * FROM state_checkpoints') === 0)
+                return [Object.assign({}, CP_ROW, { anchor_txid: TXID })];
+            if (sql.indexOf('SELECT MAX(snapshot_block)') === 0) return [{ last_block: CP_ROW.snapshot_block }];
             if (sql.indexOf('SELECT') === 0) return [{ id: 1, publisher: params[5] }];
             return { affectedRows: 1 };
         }
@@ -111,6 +113,7 @@ describe('StateAnchorPublisher XANCREWARD federation (#4170)', function () {
     registerReceiverProofCases();
     registerReceiverMembershipRefusalCases();
     registerReceiverRefusalCases();
+    registerReceiverBindingCases();
     registerReceiverPairingCases();
 });
 
@@ -239,10 +242,14 @@ function registerReceiverRefusalCases() {
         sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
         const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
         const { pub } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+        let membershipCalls = 0;
+        const resolve = pub.resolveCapabilitySet;
+        pub.resolveCapabilitySet = async (...args) => { membershipCalls++; return resolve(...args); };
         const d = payloadFrom(pub, relayer, [relayer]);
-        d.round_reference = d.round_reference + 1;              // signed over the ORIGINAL tuple
+        d.doge_anchor_txid = 'cd'.repeat(32);                   // signed over the ORIGINAL tuple
         await pub.handleRewardAttestation({ data: d });
         expect(pub._deferredRewardAttest.size).to.equal(0);
+        expect(membershipCalls, 'invalid signatures spend no snapshot lookup').to.equal(0);
     });
 
     // The bundle XANCPUB canonical does not sign round_reference, so a member relayer that
@@ -268,6 +275,44 @@ function registerReceiverRefusalCases() {
             await pub.handleRewardAttestation({ data: payloadFrom(pub, relayer, [relayer], over) });
             expect(pub._deferredRewardAttest.size, JSON.stringify(over)).to.equal(0);
         }
+    });
+}
+
+function registerReceiverBindingCases() {
+    it('binds the local checkpoint before resolving a block-pinned set', async function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
+        for(const state of ['missing', 'unstamped', 'wrong_snapshot', 'archive_snapshot']) {
+            const { pub } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+            let membershipCalls = 0;
+            pub.resolveCapabilitySet = async () => { membershipCalls++; return []; };
+            if(state === 'missing') pub.db.getStateCheckpointByChain = async () => [];
+            if(state === 'unstamped') pub.db.getStateCheckpointByChain = async () => [Object.assign({}, CP_ROW)];
+            if(state === 'wrong_snapshot')
+                pub.db.getStateCheckpointsMaxSnapshotBlockByAnchorTxid = async () => [{ last_block: 99 }];
+            if(state === 'archive_snapshot')
+                pub.db.getStateCheckpointByChain = async () => [Object.assign({}, CP_ROW, { snapshot_block: 99 })];
+            const over = state === 'archive_snapshot'
+                ? { reward_type: 'anchor_archive', anchor_version: 1, round_reference: 42 }
+                : undefined;
+            await pub.handleRewardAttestation({ data: payloadFrom(pub, relayer, [relayer], over) });
+            expect(membershipCalls, state).to.equal(0);
+            expect(pub._deferredRewardAttest.size, state).to.equal(0);
+        }
+    });
+
+    it('keeps public-network acceptance unchanged while the row-binding gate is unarmed', async function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
+        const { pub } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+        pub.db.getStateCheckpointByChain = async () => [];
+        let membershipCalls = 0;
+        const resolve = pub.resolveCapabilitySet;
+        pub.resolveCapabilitySet = async (...args) => { membershipCalls++; return resolve(...args); };
+        const d = payloadFrom(pub, relayer, [relayer, pub.identity], { network: 'mainnet' });
+        await pub.handleRewardAttestation({ data: d });
+        expect(membershipCalls).to.equal(1);
+        expect(pub._deferredRewardAttest.size).to.equal(1);
     });
 }
 

@@ -234,18 +234,8 @@ module.exports = {
         const sectionChains = d.sections.map(s => s && typeof s === 'object' ? String(s.chain) : null);
         if(publisher !== sender || sectionChains.includes(null) || sectionChains.length > ALLOWED_CHAINS.length ||
            new Set(sectionChains).size !== sectionChains.length) return;
-        // The BUNDLE publisher election runs over oracle_publish @ snapshot_block; the proposer's
-        // rank is checked once our own rows are read below, since the ladder ages from the
-        // oldest content they owe. Ranks unlock with block age, unbounded; the selector match
-        // below pins the tip.
-        let eligible = await this.getActiveOraclePublishPubkeys(snapshotBlock);
-        if(eligible.length === 0) return;
-        // Only co-sign if WE hold oracle_publish at snapshot_block, or the indexer would drop
-        // our attestation signature anyway (same gate the archive follower applies).
-        if(!eligible.includes(myPubkey) || !eligible.includes(sender)) return;
         const canonical = this.attestationCanonical({ network: network, snapshot_block: snapshotBlock }, publisher);
         if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
-
         // THE byte-match (§2.5). Rebuild every announced section from OUR OWN
         // state_checkpoints row and rebuild the bundle body with the 2.1 ordering rules.
         // One rebuild covers every claim the wire makes at once: hashes, roots, per-section
@@ -259,6 +249,19 @@ module.exports = {
             if(local[0].anchor_txid != null) return;                       // already anchored: a second publisher must not earn the reward
             mine.push(local[0]);
         }
+        if(!(await this.sectionsAreSelectorRows(network, snapshotBlock, mine))) return;
+        if(this.buildV7Payload(mine, publisher, []) !== String(d.body || '')) return;
+        // The proposer's own SNAPSHOT_BLOCK claim has to be the one our rows produce, or
+        // the canonical we co-sign would name a block the bundle does not commit to.
+        if(mine.reduce((m, r) => Math.max(m, Number(r.snapshot_block)), 0) !== snapshotBlock) return;
+
+        // The BUNDLE publisher election runs over oracle_publish @ the snapshot block now
+        // pinned to our rows. Ranks still unlock with block age, unbounded.
+        let eligible = await this.getActiveOraclePublishPubkeys(snapshotBlock);
+        if(eligible.length === 0) return;
+        // Only co-sign if WE hold oracle_publish at snapshot_block, or the indexer would drop
+        // our attestation signature anyway (same gate the archive follower applies).
+        if(!eligible.includes(myPubkey) || !eligible.includes(sender)) return;
         // The ladder check runs for EVERY set size: a single-member set must still bind
         // sender === eligible[0] (rank 0), or any current member could impersonate the
         // sole elected publisher. Age counts from the oldest content our rows owe.
@@ -267,11 +270,6 @@ module.exports = {
                         ': reason=publisher_rank_locked publisher=' + sender);
             return;
         }
-        if(!(await this.sectionsAreSelectorRows(network, snapshotBlock, mine))) return;
-        if(this.buildV7Payload(mine, publisher, []) !== String(d.body || '')) return;
-        // The proposer's own SNAPSHOT_BLOCK claim has to be the one our rows produce, or
-        // the canonical we co-sign would name a block the bundle does not commit to.
-        if(mine.reduce((m, r) => Math.max(m, Number(r.snapshot_block)), 0) !== snapshotBlock) return;
         // Co-sign through the slot latch: a failover can propose a second publisher here.
         return await this.coSignBundleAttestation(network, snapshotBlock, myPubkey, canonical);
     },
