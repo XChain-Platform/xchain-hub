@@ -27,6 +27,7 @@ const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const ValidatorIdentity = require('../../../validators/identity.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const eq = require('../../../consensus/equivocation_header.js');
+const revive = require('../../../consensus/cross_chain/revive_discriminator.js');
 // The royalty flag day is a registry row read by literal key (W5), on the match's
 // BTC-anchored snapshot block.
 const gateRegistry = require('../../../consensus/gate_registry');
@@ -57,9 +58,10 @@ module.exports = {
         if(gateRegistry.activeAt(CROSS_CHAIN_ROYALTY_KEY, m.network, null, m.snapshot_block, null))
             raw += '|' + String(m.a_payout_legs || '') + '|' + String(m.b_payout_legs || '');
         // EQUIV (WI-2 bump 2): VIEW = the archived row's finalizing_view. TAG=XDEX,
-        // ROUND_ID=match_id. Byte-matches the hub engine + indexer cross_settle.
+        // Derive ROUND_ID from match_id and the gated reorg generations.
         if(eq.isEquivHeaderActive(m.snapshot_block, m.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, m.match_id, (m.finalizing_view != null ? m.finalizing_view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, revive.dexRoundId(m),
+                (m.finalizing_view != null ? m.finalizing_view : 0), raw);
         return raw;
     },
 
@@ -84,10 +86,10 @@ module.exports = {
                 String(c.gas_limit), String(c.cross_hops), String(c.effective_time)
             ].join('|');
         }
-        // EQUIV (WI-2 bump 2): TAG=XCALL, ROUND_ID = sha256('XCALLROUND|'+phase+'|'+call_id),
-        // VIEW = the archived row's finalizing_view. Byte-matches the hub engine + indexer twins.
+        // Derive the XCALL ROUND_ID from phase, call_id and the gated reorg generation.
         if(eq.isEquivHeaderActive(c.snapshot_block, c.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, sha('XCALLROUND|' + phase + '|' + c.call_id), (c.finalizing_view != null ? c.finalizing_view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, revive.callRoundId(c, phase),
+                (c.finalizing_view != null ? c.finalizing_view : 0), raw);
         return raw;
     },
 
