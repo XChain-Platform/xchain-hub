@@ -16,7 +16,7 @@
  *
  * POST /telemetry ingests install pings, GET /telemetry/summary serves the
  * aggregate census and GET /telemetry/operators the key-gated per-install view.
- * The connecting IP is never stored.
+ * The connecting IP is never persisted.
  *
  ********************************************************************/
 
@@ -25,10 +25,16 @@ const nodeUtil = require('node:util');
 const { strictSafeInt } = require('../validate.js');
 
 // POST /telemetry: anonymous usage ping receiver for xchain-node operators.
-// The connecting IP is NEVER stored. At ingest we derive a coarse country/region and a
-// keyed one-way hash from it, then discard the IP. The body is never trusted for IP.
+// Keep the connecting IP only in the bounded, in-memory throttle. Persist only a coarse
+// country/region and a keyed one-way hash. Never trust the body for the source IP.
 // Fire-and-forget: always returns quickly; a bad body or DB hiccup never errors the client.
 const TELEMETRY_EVENTS = new Set(['install', 'update', 'start', 'heartbeat']);
+const TELEMETRY_MODULE_BYTES = 12 * 1024;
+const TELEMETRY_IP_WINDOW_MS = 60 * 60 * 1000;
+const TELEMETRY_IP_LIMIT = 30;
+const TELEMETRY_IP_BUCKETS = 10000;
+const SUMMARY_CACHE_MS = 60 * 1000;
+const SUMMARY_MAX_KEYS = 200;
 const clampStr = (v, max) => (typeof v === 'string' ? v.slice(0, max) : null);
 
 function telemetryWindowDays(raw) {
@@ -67,6 +73,8 @@ function ipAnonymizer({ geoip, TELEMETRY_IP_SALT }) {
 }
 
 function mountTelemetryIngest(app, { hub, TELEMETRY_ENABLED }, anonymizeIp) {
+    let windowStarted = Date.now();
+    const perIp = new Map();
     app.post('/telemetry', async (req, res) => {
         if (!TELEMETRY_ENABLED) return res.json({ status: 'disabled' });
         try {
@@ -76,18 +84,22 @@ function mountTelemetryIngest(app, { hub, TELEMETRY_ENABLED }, anonymizeIp) {
             let installId = clampStr(b.install_id, 36);
             if (!installId) return res.status(400).json({ error: 'install_id is required' });
 
+            const rawIp = String(req.ip || req.socket.remoteAddress || '');
+            const now = Date.now();
+            if (now - windowStarted >= TELEMETRY_IP_WINDOW_MS) {
+                perIp.clear();
+                windowStarted = now;
+            }
+            const seen = perIp.get(rawIp) || 0;
+            if (seen >= TELEMETRY_IP_LIMIT || (!perIp.has(rawIp) && perIp.size >= TELEMETRY_IP_BUCKETS))
+                return res.json({ status: 'success' });
+            perIp.set(rawIp, seen + 1);
+
             // Derive country/region/hash from the connection, then the IP is gone.
-            let { country, region, ipHash } = anonymizeIp(req.ip || req.socket.remoteAddress);
+            let { country, region, ipHash } = anonymizeIp(rawIp);
             let event = TELEMETRY_EVENTS.has(b.event) ? b.event : 'heartbeat';
 
-            // Cap the module list defensively (a real install has well under 100 entries).
-            let modules = Array.isArray(b.modules) ? b.modules.slice(0, 100).map(m => ({
-                module:  clampStr(m && m.module, 64),
-                coin:    clampStr(m && m.coin, 16),
-                network: clampStr(m && m.network, 24),
-                version: clampStr(m && m.version, 32),
-                running: !!(m && m.running)
-            })) : [];
+            const modules = boundedModules(b.modules);
 
             await hub.db.createTelemetryPing(
                 installId,
@@ -110,12 +122,33 @@ function mountTelemetryIngest(app, { hub, TELEMETRY_ENABLED }, anonymizeIp) {
     });
 }
 
+function boundedModules(input) {
+    const modules = [];
+    const seen = new Set();
+    for (const m of Array.isArray(input) ? input.slice(0, 100) : []) {
+        const entry = {
+            module: clampStr(m && m.module, 64), coin: clampStr(m && m.coin, 16),
+            network: clampStr(m && m.network, 24), version: clampStr(m && m.version, 32),
+            running: !!(m && m.running)
+        };
+        const key = JSON.stringify([entry.module, entry.coin, entry.network]);
+        if (seen.has(key)) continue;
+        const candidate = JSON.stringify(modules.concat(entry));
+        if (Buffer.byteLength(candidate) > TELEMETRY_MODULE_BYTES) break;
+        seen.add(key);
+        modules.push(entry);
+    }
+    return modules;
+}
+
 // GET /telemetry/summary: anonymous, aggregate-only census of node operators.
 // Returns DISTRIBUTION COUNTS ONLY (by version / OS / country / arch / running
 // module). Never returns install_id, ip_hash, region, or any per-install row;
 // only group tallies derived from the latest ping per install in the window.
 // Read-only; safe to expose to the operator dashboard.
 function mountTelemetrySummary(app, { hub, logger, TELEMETRY_ENABLED }) {
+    const cache = new Map();
+    let active = null;
     app.get('/telemetry/summary', async (req, res) => {
         if (!TELEMETRY_ENABLED) return res.json({ enabled: false });
         try {
@@ -124,22 +157,34 @@ function mountTelemetrySummary(app, { hub, logger, TELEMETRY_ENABLED }) {
             let parsedDays = telemetryWindowDays(req.query.days);
             if (parsedDays.error) return res.status(400).json({ error: parsedDays.error });
             let days = parsedDays.days;
-
-            // Latest ping per install within the window. install_id is used only to
-            // dedupe + group here; it is dropped before the response.
-            let rows = await hub.db.findLatestTelemetryPingPerInstall(days);
-
-            const counts = countRunningModules(rows);
-
-            // Total pings over the window (activity volume, not unique installs).
-            let pingRow = await hub.db.getTelemetryPingCountInWindow(days);
-
-            res.json(summaryBody(days, rows, pingRow, counts));
+            const cached = cache.get(days);
+            if (cached && cached.expiresAt > Date.now()) return res.json(cached.body);
+            if (active && active.days !== days) {
+                res.setHeader('Retry-After', '1');
+                return res.status(429).json({ error: 'telemetry summary at capacity' });
+            }
+            if (!active) {
+                const promise = buildSummary(hub.db, days).then(body => {
+                    cache.set(days, { body, expiresAt: Date.now() + SUMMARY_CACHE_MS });
+                    return body;
+                });
+                active = { days, promise };
+                const clear = () => { if (active && active.promise === promise) active = null; };
+                promise.then(clear, clear);
+            }
+            res.json(await active.promise);
         } catch (err) {
             logger.error(nodeUtil.format('hub telemetry summary error:', err));
             res.status(500).json({ error: 'telemetry summary error' });
         }
     });
+}
+
+async function buildSummary(db, days) {
+    const rows = await db.findLatestTelemetryPingPerInstall(days);
+    const counts = countRunningModules(rows);
+    const pingRow = await db.getTelemetryPingCountInWindow(days);
+    return summaryBody(days, rows, pingRow, counts);
 }
 
 const tally = (arr, key) => {
@@ -148,7 +193,8 @@ const tally = (arr, key) => {
         const k = (v === null || v === undefined || v === '') ? 'unknown' : String(v);
         m.set(k, (m.get(k) || 0) + 1);
     }
-    return [...m.entries()].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+    return [...m.entries()].map(([key, count]) => ({ key, count }))
+        .sort((a, b) => b.count - a.count).slice(0, SUMMARY_MAX_KEYS);
 };
 
 // Running-module distribution: count installs running each module.
@@ -204,12 +250,15 @@ function summaryBody(days, rows, pingRow, { moduleCounts, chainCounts, chainModu
         byCountry: tally(rows.map(r => r.country), 'country'),
         byArch:    tally(rows.map(r => r.arch), 'arch'),
         byDocker:  tally(rows.map(r => r.docker_version), 'docker_version'),
-        modules:   [...moduleCounts.entries()].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count),
-        chains:    [...chainCounts.entries()].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count),
+        modules:   [...moduleCounts.entries()].map(([key, count]) => ({ key, count }))
+            .sort((a, b) => b.count - a.count).slice(0, SUMMARY_MAX_KEYS),
+        chains:    [...chainCounts.entries()].map(([key, count]) => ({ key, count }))
+            .sort((a, b) => b.count - a.count).slice(0, SUMMARY_MAX_KEYS),
         chainModules: [...chainModuleCounts.entries()].map(([key, count]) => {
             const i = key.indexOf('/'), j = key.indexOf('/', i + 1);
             return { coin: key.slice(0, i), network: key.slice(i + 1, j), module: key.slice(j + 1), count };
-        }).sort((a, b) => a.coin.localeCompare(b.coin) || a.network.localeCompare(b.network) || a.module.localeCompare(b.module)),
+        }).sort((a, b) => a.coin.localeCompare(b.coin) || a.network.localeCompare(b.network) ||
+            a.module.localeCompare(b.module)).slice(0, SUMMARY_MAX_KEYS),
     };
 }
 
@@ -233,7 +282,9 @@ function mountTelemetryOperators(app, { hub, logger, TELEMETRY_ENABLED, TELEMETR
             let rows = await hub.db.findLatestTelemetryOperatorPingPerInstall(days);
 
             // first_seen + ping count per install over the window.
-            let statRows = await hub.db.findTelemetryPingStatsPerInstall(days);
+            const installIds = rows.map(row => row.install_id);
+            let statRows = installIds.length > 0
+                ? await hub.db.findTelemetryPingStatsPerInstall(days, installIds) : [];
             const stats = new Map();
             for (const s of statRows) stats.set(s.install_id, s);
 

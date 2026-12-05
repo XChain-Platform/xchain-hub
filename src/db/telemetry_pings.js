@@ -69,7 +69,8 @@ module.exports = {
     async findLatestTelemetryPingPerInstall(days) {
         assertTelemetryWindowDays(days);
         return this.doQuery(
-                `SELECT t.install_id, t.country, t.node_version, t.os_platform, t.arch, t.docker_version, t.modules
+                `SELECT t.install_id, t.country, t.node_version, t.os_platform, t.arch, t.docker_version,
+                        LEFT(t.modules, 12288) AS modules
                    FROM telemetry_pings t
                    JOIN (
                      SELECT install_id, MAX(created_at) AS mx
@@ -77,7 +78,7 @@ module.exports = {
                       WHERE created_at > (NOW() - INTERVAL ${days} DAY)
                       GROUP BY install_id
                    ) l ON t.install_id = l.install_id AND t.created_at = l.mx
-                  LIMIT 50000`,
+                  LIMIT 1000`,
                 []
             );
     },
@@ -102,7 +103,8 @@ module.exports = {
         assertTelemetryWindowDays(days);
         return this.doQuery(
                 `SELECT t.install_id, t.country, t.region, t.ip_hash, t.node_version,
-                        t.os_platform, t.os_release, t.arch, t.docker_version, t.modules,
+                        t.os_platform, t.os_release, t.arch, t.docker_version,
+                        LEFT(t.modules, 12288) AS modules,
                         t.created_at AS last_seen
                    FROM telemetry_pings t
                    JOIN (
@@ -111,7 +113,7 @@ module.exports = {
                       WHERE created_at > (NOW() - INTERVAL ${days} DAY)
                       GROUP BY install_id
                    ) l ON t.install_id = l.install_id AND t.created_at = l.mx
-                  LIMIT 50000`,
+                  LIMIT 1000`,
                 []
             );
     },
@@ -119,14 +121,23 @@ module.exports = {
     // Reads rows from telemetry_pings: ping count and first_seen per install inside
     // the window. Same inlined, integer-checked window as above.
     // Moved here from src/api.js:2464.
-    async findTelemetryPingStatsPerInstall(days) {
+    async findTelemetryPingStatsPerInstall(days, installIds) {
         assertTelemetryWindowDays(days);
+        if (!Array.isArray(installIds) || installIds.length > 1000 ||
+            installIds.some(id => typeof id !== 'string' || id.length < 1 || id.length > 36)) {
+            throw new Error('telemetry install IDs must be an array of at most 1000 stored IDs');
+        }
+        const selectedIds = [...new Set(installIds)];
+        if (selectedIds.length === 0) return [];
+        const placeholders = selectedIds.map(() => '?').join(', ');
         return this.doQuery(
                 `SELECT install_id, COUNT(*) AS pings, MIN(created_at) AS first_seen
                    FROM telemetry_pings
                   WHERE created_at > (NOW() - INTERVAL ${days} DAY)
-                  GROUP BY install_id`,
-                []
+                    AND install_id IN (${placeholders})
+                  GROUP BY install_id
+                  LIMIT 1000`,
+                selectedIds
             );
     }
 };

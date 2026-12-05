@@ -30,10 +30,11 @@ function connectedSignerPeers(peerManager) {
         const inRegistry = typeof peerManager.registryHasPubkey === 'function' &&
             peerManager.registryHasPubkey(normalizedPubkey);
         if (!inSignerSet && !inRegistry) continue;
-        const feedUrl = peer.feedUrl ||
-            (peerManager.validatorFeedUrls && peerManager.validatorFeedUrls.get(identity)) ||
-            (peer.inbound ? dialableAnnouncedFeedUrl(identity) : addr);
-        peers.push({ addr, identity, feedUrl });
+        const recordedFeedUrl = peer.feedUrl ||
+            (peerManager.validatorFeedUrls && peerManager.validatorFeedUrls.get(identity));
+        const feedUrl = recordedFeedUrl || (peer.inbound ? dialableAnnouncedFeedUrl(identity) : addr);
+        const trustedFeedUrl = Boolean(recordedFeedUrl || !peer.inbound);
+        peers.push({ addr, identity, feedUrl, trustedFeedUrl });
     }
     return peers;
 }

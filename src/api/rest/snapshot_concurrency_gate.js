@@ -21,6 +21,7 @@ const {
 } = require('../snapshot_read_caps');
 
 const SNAPSHOT_BUSY_RETRY_AFTER_S = 1;
+const SNAPSHOT_GATE_STATE = Symbol('snapshotGateState');
 
 function armSnapshotResponseDeadline(req, res, deadlineMs, logger) {
     let timer = null;
@@ -62,7 +63,7 @@ function mountRpcSnapshotResponseDeadline(app, { hubConfig, logger }) {
 }
 
 // Bound both pooled snapshot reads and the response time a client can hold after
-// the query completes. Starting at writeHead keeps slow database work guarded.
+// the query completes. Hold admission until the response and route work both end.
 function mountSnapshotConcurrencyGate(app, { hubConfig, logger }) {
     const cap = resolveRestSnapshotCap(hubConfig);
     const deadlineMs = resolveRestSnapshotResponseDeadlineMs(hubConfig);
@@ -76,15 +77,45 @@ function mountSnapshotConcurrencyGate(app, { hubConfig, logger }) {
         let released = false;
         inFlight++;
         const stopDeadline = armSnapshotResponseDeadline(req, res, deadlineMs, logger);
-        const release = () => {
+        const state = {
+            handlerStarted: false,
+            handlerSettled: false,
+            responseEnded: false,
+        };
+        const releaseIfSettled = () => {
             if (released) return;
+            if (!state.responseEnded || (state.handlerStarted && !state.handlerSettled)) return;
             released = true;
             inFlight--;
-            stopDeadline();
         };
-        res.on('finish', release).on('close', release);
+        state.responseEndedNow = () => {
+            state.responseEnded = true;
+            stopDeadline();
+            releaseIfSettled();
+        };
+        state.handlerSettledNow = () => {
+            state.handlerSettled = true;
+            releaseIfSettled();
+        };
+        res[SNAPSHOT_GATE_STATE] = state;
+        res.on('finish', state.responseEndedNow).on('close', state.responseEndedNow);
         next();
     });
 }
 
-module.exports = { mountSnapshotConcurrencyGate, mountRpcSnapshotResponseDeadline };
+function snapshotGet(app, path, handler) {
+    app.get(path, async (req, res, next) => {
+        const state = res[SNAPSHOT_GATE_STATE];
+        if (state) {
+            state.handlerStarted = true;
+            state.handlerSettled = false;
+        }
+        try {
+            return await handler(req, res, next);
+        } finally {
+            if (state) state.handlerSettledNow();
+        }
+    });
+}
+
+module.exports = { mountSnapshotConcurrencyGate, mountRpcSnapshotResponseDeadline, snapshotGet };

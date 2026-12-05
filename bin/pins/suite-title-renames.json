@@ -224,6 +224,20 @@
       "archive validator signature field shape refuses malformed signatures for a unheld list snapshot": "archive validator signature value shape refuses malformed signatures for a unheld list snapshot",
       "archive validator signature field shape refuses malformed signatures for a unheld match": "archive validator signature value shape refuses malformed signatures for a unheld match",
       "archive validator signature field shape refuses malformed signatures for a unheld policy snapshot": "archive validator signature value shape refuses malformed signatures for a unheld policy snapshot"
+    },
+    "test/unit/db/db_telemetry_pings_guard.test.js": {
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall accepts a positive integer and inlines it into the statement": "db/telemetry_pings.js: bounded operator statistics groups operator stats only for the bounded install selection",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses 0 before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window 0 before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses -1 before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window -1 before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses 1.5 before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window 1.5 before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses 30) OR (1=1 before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window 30) OR (1=1 before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses 5 UNION SELECT 1 before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window 5 UNION SELECT 1 before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses null before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window null before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses undefined before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window undefined before the stats statement is built",
+      "db/telemetry_pings.js: the window-days guard findTelemetryPingStatsPerInstall refuses NaN before any statement is built": "db/telemetry_pings.js: bounded operator statistics refuses window NaN before the stats statement is built"
+    },
+    "test/unit/api/hub_db_snapshot_concurrency.test.js": {
+      "hub DB snapshot concurrency bound releases the slot when the handler errors and when the client aborts": "hub DB snapshot concurrency bound releases after handler errors but holds an aborted request until its query settles"
     }
   }
 }
