@@ -27,6 +27,14 @@ const {
     strictWireRoundTimeActive
 } = roundTimeGate;
 
+const invalidHeights = [
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['NaN', NaN],
+    ['null', null],
+    ['string', '42']
+];
+
 describe('oracle consensus round time gate', function () {
     afterEach(function () {
         sinon.restore();
@@ -64,34 +72,6 @@ describe('oracle consensus round time gate', function () {
         assert.strictEqual(roundTimeGateActive({ network: 'mainnet', btcHeight: 0 }), false);
     });
 
-    it('reads both round-time gate states together', function () {
-        sinon.stub(gateRegistry, 'activeAt').onFirstCall().returns(true).onSecondCall().returns(false);
-
-        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
-            roundTimeActive: true,
-            strictWireTimeActive: false
-        });
-    });
-
-    it('fails both gate states closed on a registry miss', function () {
-        const error = new Error('missing gate key');
-        error.name = 'RegistryMissError';
-        sinon.stub(gateRegistry, 'activeAt').throws(error);
-
-        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
-            roundTimeActive: false,
-            strictWireTimeActive: false
-        });
-    });
-
-    const invalidHeights = [
-        ['negative', -1],
-        ['fractional', 1.5],
-        ['NaN', NaN],
-        ['null', null],
-        ['string', '42']
-    ];
-
     for (const [label, btcHeight] of invalidHeights) {
         it(`returns false without a registry read for a ${label} height`, function () {
             const activeAt = sinon.stub(gateRegistry, 'activeAt');
@@ -110,6 +90,32 @@ describe('oracle consensus round time gate', function () {
             () => roundTimeGateActive({ network: 'regtest', btcHeight: 7 }),
             thrown => thrown === error
         );
+    });
+});
+
+describe('oracle consensus round time gate states', function () {
+    afterEach(function () {
+        sinon.restore();
+    });
+
+    it('reads both round-time gate states together', function () {
+        sinon.stub(gateRegistry, 'activeAt').onFirstCall().returns(true).onSecondCall().returns(false);
+
+        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
+            roundTimeActive: true,
+            strictWireTimeActive: false
+        });
+    });
+
+    it('fails both gate states closed on a registry miss', function () {
+        const error = new Error('missing gate key');
+        error.name = 'RegistryMissError';
+        sinon.stub(gateRegistry, 'activeAt').throws(error);
+
+        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
+            roundTimeActive: false,
+            strictWireTimeActive: false
+        });
     });
 });
 
