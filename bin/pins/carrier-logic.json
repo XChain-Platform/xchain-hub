@@ -835,7 +835,7 @@
       "id": "price_scale_activation",
       "from": "49dd656650002b1570d1e1733f140f37f4ffd334ebeeae9daf6d9ff6f2cbf2ef",
       "to": "35f58aae3ea07744fbbf63c26f43db78d67c99c3d3a98baed66b7ca9ac95dc6d",
-      "reason": "XC-3351 gate retirement",
+      "reason": "XC\u002d3351 gate retirement",
       "date": "2026-10-18"
     },
     {
