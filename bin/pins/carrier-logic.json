@@ -35,14 +35,9 @@
       "hash": "550c123deb96e43a0c2f9d2d66e44a586922a810eee6a032e0acb90b80750eed",
       "twins": []
     },
-    "consensus/cross_chain/revive_discriminator": {
-      "path": "src/consensus/cross_chain/revive_discriminator.js",
-      "hash": "7ad58ccd6f6c2d9c09a148211063bc4f49e4175147f0b91de886dd1c2bd53b41",
-      "twins": []
-    },
     "consensus_rules_digest": {
       "path": "src/consensus_rules_digest.js",
-      "hash": "e5d1470d61b2d2304b7fec9c5025e66995e3cc9e6005b2dd222de026cfd272cc",
+      "hash": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
       "twins": [
         "xchain-indexer"
       ],
@@ -890,6 +885,20 @@
       "from": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
       "to": "e5d1470d61b2d2304b7fec9c5025e66995e3cc9e6005b2dd222de026cfd272cc",
       "reason": "register the STRICT_WIRE_ROUND_TIME, V1_ARCHIVE_CONTENT_BINDING, BATCH_SLOT_CLAIM, REWARD_ROW_BINDING and REVIVE_DISCRIMINATOR activation rows",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "consensus_rules_digest",
+      "from": "e5d1470d61b2d2304b7fec9c5025e66995e3cc9e6005b2dd222de026cfd272cc",
+      "to": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
+      "reason": "keep the digest byte-twin with xchain-indexer; the revive discriminator gate stays registry-only because the ROLLCALL GATES grammar takes plain module names",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "consensus/cross_chain/revive_discriminator",
+      "from": "7ad58ccd6f6c2d9c09a148211063bc4f49e4175147f0b91de886dd1c2bd53b41",
+      "to": null,
+      "reason": "the revive gate stays registry-only, outside the shared digest",
       "date": "2026-12-05"
     }
   ]

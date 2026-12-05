@@ -22,9 +22,6 @@ const pin = require('../../../../bin/pins/at1-consensus-identity.json');
 
 const KEY = 'cross_chain/dex/offer_lists.CROSS_CHAIN_OFFER_LIST_ENFORCEMENT';
 const SOURCE_KEY = 'cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATION';
-const STRICT_ROUND_TIME_KEY = 'oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION';
-const V1_ARCHIVE_KEY =
-    'anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIVE_CONTENT_BINDING_ACTIVATION';
 
 describe('cross-chain offer list enforcement registry row', function () {
     // The testnet heights are read off the registry, so a re-slide of the cut
@@ -46,18 +43,12 @@ describe('cross-chain offer list enforcement registry row', function () {
 
     it('pins the row in the hub-only identity without changing the shared gate set', function () {
         const measured = identity.codeIdentity();
-        const {
-            [STRICT_ROUND_TIME_KEY]: strictRoundTimeRow,
-            [V1_ARCHIVE_KEY]: v1ArchiveRow,
-            ...pinnedHubGates
-        } = measured.hub_only_rules_gates;
 
         assert.deepStrictEqual(JSON.parse(measured.hub_only_rules_gates[KEY]), registry.get(KEY));
         assert.strictEqual(measured.consensus_rules_gates[KEY], undefined);
-        assert.deepStrictEqual(pin.hub_only_rules_gates, pinnedHubGates);
-        assert.deepStrictEqual(JSON.parse(strictRoundTimeRow), registry.get(STRICT_ROUND_TIME_KEY));
-        assert.deepStrictEqual(JSON.parse(v1ArchiveRow), registry.get(V1_ARCHIVE_KEY));
-        assert.strictEqual(pin.hub_only_gate_key_count + 2, measured.hub_only_gate_key_count);
+        assert.deepStrictEqual(pin.hub_only_rules_gates, measured.hub_only_rules_gates);
+        assert.strictEqual(pin.hub_only_rules_digest, measured.hub_only_rules_digest);
+        assert.strictEqual(pin.hub_only_gate_key_count, measured.hub_only_gate_key_count);
     });
 
     it('arms counterparty source checks on mainnet from genesis and at the public test times', function () {

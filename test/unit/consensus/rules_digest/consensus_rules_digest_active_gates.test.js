@@ -36,7 +36,7 @@ function stubRegistryRow(key, table) {
 function registerGateInventoryTest() {
     it('is sorted, has 49 entries, and contains the gates the last trains append', function () {
         const keys = crd.knownGateKeys();
-        expect(keys).to.have.lengthOf(50, 'SHARED_GATES total entry count moved; re-derive this floor before changing it');
+        expect(keys).to.have.lengthOf(49, 'SHARED_GATES total entry count moved; re-derive this floor before changing it');
         expect(keys).to.deep.equal([...keys].sort());
         expect(keys).to.include.members([
             'attest_zero_conf_activation.ATTEST_ZERO_CONF_ACTIVATION',
@@ -77,8 +77,7 @@ function registerGateInventoryTest() {
             'order_match_price_cross_activation.ORDER_MATCH_PRICE_CROSS_ACTIVATION',
             'remote_token_admission_activation.REMOTE_TOKEN_ADMISSION_ACTIVATION',
             'archive_rollcall_presence_activation.ARCHIVE_ROLLCALL_PRESENCE_ACTIVATION',
-            'checkpoint_supersede_activation.CHECKPOINT_SUPERSEDE_ACTIVATION',
-            'consensus/cross_chain/revive_discriminator.REVIVE_DISCRIMINATOR_ACTIVATION'
+            'checkpoint_supersede_activation.CHECKPOINT_SUPERSEDE_ACTIVATION'
         ]);
     });
 }
@@ -112,7 +111,7 @@ function registerPinnedDigestTest() {
             for (const [p] of saved) delete require.cache[p];
             const fresh = require('../../../../src/consensus_rules_digest.js');
             expect(fresh.computeConsensusRulesDigest().digest)
-                .to.equal('e2c6c2329f20fd490b91ca5a2142c59d59ea83730678efe1110f8e8d6594e84b',
+                .to.equal('3028963a33eb8401c4d507191138711c05907d323c6b9c8e7fb701a0ef98585a',
                     'the consensus rules digest moved; a gate was added, removed, reordered or re-armed');
         } finally {
             for (const [p, mod] of saved) { if (mod === undefined) delete require.cache[p]; else require.cache[p] = mod; }
@@ -152,8 +151,7 @@ function registerGateOrderingTest() {
                 'oracle_hourly_window_activation', 'oracle_round_time_activation', 'price_scale_activation',
                 'list_share_producer_activation', 'list_meta_activation', 'mirror_admission_margin_activation',
                 'order_match_price_cross_activation', 'remote_token_admission_activation',
-                'archive_rollcall_presence_activation', 'checkpoint_supersede_activation',
-                'consensus/cross_chain/revive_discriminator']);
+                'archive_rollcall_presence_activation', 'checkpoint_supersede_activation']);
     });
 }
 
