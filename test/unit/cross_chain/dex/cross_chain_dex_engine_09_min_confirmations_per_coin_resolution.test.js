@@ -264,7 +264,8 @@ function registerFeature19insertMatchRowRetractedRowRevivePart1() {
     hub.db.doQuery = q;
     let eng = new CrossChainDexEngine(hub);
     let row = feature19insertMatchRowRetractedRowReviveReviveRow();
-    row.network = 'mainnet';
+    row.network = 'testnet';
+    row.snapshot_block = 165209;
     await eng.insertMatchRow(row);
     expect(q.getCall(1).args[0]).to.not.match(/a_push_generation = \?/);
     expect(q.getCall(1).args[1]).to.deep.equal(['[]', 0, 1700000000, 'm'.repeat(64)]);

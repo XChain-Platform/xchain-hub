@@ -309,7 +309,7 @@ function registerReceiverBindingCases() {
         let membershipCalls = 0;
         const resolve = pub.resolveCapabilitySet;
         pub.resolveCapabilitySet = async (...args) => { membershipCalls++; return resolve(...args); };
-        const d = payloadFrom(pub, relayer, [relayer, pub.identity], { network: 'mainnet' });
+        const d = payloadFrom(pub, relayer, [relayer, pub.identity], { network: 'testnet' });
         await pub.handleRewardAttestation({ data: d });
         expect(membershipCalls).to.equal(1);
         expect(pub._deferredRewardAttest.size).to.equal(1);

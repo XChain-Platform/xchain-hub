@@ -35,8 +35,9 @@ describe('archive v1 content binding gate', function () {
     });
 
     it('keeps public networks unarmed and exercises the rule on regtest', function () {
-        assert.strictEqual(gate.v1ArchiveContentBindingActive(1000000, 'mainnet'), false);
-        assert.strictEqual(gate.v1ArchiveContentBindingActive(1000000, 'testnet'), false);
+        assert.strictEqual(gate.v1ArchiveContentBindingActive(1, 'mainnet'), true);
+        assert.strictEqual(gate.v1ArchiveContentBindingActive(165209, 'testnet'), false);
+        assert.strictEqual(gate.v1ArchiveContentBindingActive(165210, 'testnet'), true);
         assert.strictEqual(gate.v1ArchiveContentBindingActive(0, 'regtest'), true);
     });
 

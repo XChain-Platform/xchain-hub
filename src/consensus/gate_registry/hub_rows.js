@@ -117,29 +117,49 @@ addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0,
 // Count-mode quorum uses the verified signer set at and above this BTC height.
 addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
 
-// Reject non-canonical oracle round timestamps before they enter follower state.
-// Keep public networks dark until every hub can judge the same PROPOSE bytes.
+// Reject non-canonical oracle round timestamps from genesis on mainnet and at testnet release heights.
+// Exercise the same strict PROPOSE bytes from genesis on regtest.
 addGate('oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION', 'height', {
-    mainnet: UNARMED,
-    testnet: UNARMED,
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
     regtest: 0,
 });
 
-// Require a complete archive head matching the authenticated v1 content key.
-// Keep public networks dark until every hub retains and verifies the same key.
+// Require authenticated v1 archive content from genesis on mainnet and at testnet release heights.
+// Exercise the same complete-head binding from genesis on regtest.
 addGate('anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIVE_CONTENT_BINDING_ACTIVATION', 'height', {
-    mainnet: UNARMED,
-    testnet: UNARMED,
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
     regtest: 0,
 });
 
-// Refuse to sign a second PRICE batch payload under one slashable XORACLEB
-// slot after first writing its digest to durable consensus state.
-addGate('oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION', 'height', { mainnet: UNARMED, testnet: UNARMED, regtest: 0 });
+// Refuse second PRICE batch payloads from genesis on mainnet and at testnet release heights.
+// Persist each slashable XORACLEB slot from genesis on regtest.
+addGate('oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
+    regtest: 0,
+});
 
-// Bind a federated reward's wire snapshot to this hub's checkpoint rows before
-// resolving the block-pinned oracle_publish set.
-addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION', 'height', { mainnet: UNARMED, testnet: UNARMED, regtest: 0 });
+// Bind federated reward snapshots from genesis on mainnet and at testnet release heights.
+// Resolve the block-pinned oracle_publish set under the same rule from genesis on regtest.
+addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
+    regtest: 0,
+});
 
 addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
@@ -156,10 +176,13 @@ addGate('anchor_archive_fold_term_activation.ANCHOR_ARCHIVE_FOLD_TERM_ACTIVATION
 // set-activation-heights arms only the indexer row; reward_drain_legacy_pin.test.js holds the two equal.
 addGate('anchor/publisher/legacy_reward_pin.LEGACY_ANCHOR_REWARD_PIN', 'time', { mainnet: 0, testnet: 1792454400, regtest: UNARMED });
 
-// Bind each revived cross-chain row to its independently verified reorg generation.
-// Keep public networks waiting for a coordinated hub and indexer activation.
+// Bind revived cross-chain rows from genesis on mainnet and at testnet release heights.
+// Activate the independently verified reorg generation from genesis on regtest.
 addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'height', {
-    mainnet: UNARMED,
-    testnet: UNARMED,
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
     regtest: 0,
 });

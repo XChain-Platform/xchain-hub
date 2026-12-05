@@ -22,6 +22,14 @@ const {
 const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 
 const GATE_KEY = 'oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION';
+const RELEASE_ROW = {
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
+    regtest: 0
+};
 
 function slotDb() {
     const rows = new Map();
@@ -77,9 +85,7 @@ describe('OracleBatchSigner durable signature slot claim', function () {
 
     it('registers an unarmed public-network gate and arms regtest at zero', function () {
         const row = gateRegistry.get(GATE_KEY);
-        expect(row.mainnet).to.equal(gateRegistry.UNARMED);
-        expect(row.testnet).to.equal(gateRegistry.UNARMED);
-        expect(row.regtest).to.equal(0);
+        expect(row).to.deep.equal(RELEASE_ROW);
     });
 
     it('does no durable or asynchronous work while the gate is unarmed', function () {
@@ -87,7 +93,7 @@ describe('OracleBatchSigner durable signature slot claim', function () {
             async createConsensusStateIfAbsent() { throw new Error('unexpected durable write'); },
             async findConsensusState() { throw new Error('unexpected durable read'); }
         };
-        const signer = signerWithDb(db, 'mainnet');
+        const signer = signerWithDb(db, 'devnet');
         const [first, second] = conflictingCanonicals();
         expect(signer.claimBatchSignature(first, 5005)).to.equal(true);
         expect(signer.claimBatchSignature(second, 5005)).to.equal(true);

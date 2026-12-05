@@ -17,11 +17,17 @@ const gate = require('../../../../../src/anchor/publisher/reward/row_binding_gat
 describe('federated reward row binding gate', function () {
     it('is parked on public networks and armed on regtest', function () {
         const row = registry.get(gate.REWARD_ROW_BINDING_ACTIVATION);
-        expect(row).to.deep.equal({ mainnet: registry.UNARMED, testnet: registry.UNARMED, regtest: 0 });
-        expect(gate.isRewardRowBindingActive('mainnet', 100)).to.equal(false);
-        expect(gate.isRewardRowBindingActive('testnet', 100)).to.equal(false);
-        expect(gate.isRewardRowBindingActive('mainnet', registry.UNARMED + 1)).to.equal(false);
-        expect(gate.isRewardRowBindingActive('testnet', registry.UNARMED + 1)).to.equal(false);
+        expect(row).to.deep.equal({
+            mainnet: 0,
+            'BTC:testnet': 165210,
+            'LTC:testnet': 5133800,
+            'DOGE:testnet': 68146200,
+            testnet: 165210,
+            regtest: 0
+        });
+        expect(gate.isRewardRowBindingActive('mainnet', 1)).to.equal(true);
+        expect(gate.isRewardRowBindingActive('testnet', 165209)).to.equal(false);
+        expect(gate.isRewardRowBindingActive('testnet', 165210)).to.equal(true);
         expect(gate.isRewardRowBindingActive('regtest', 0)).to.equal(true);
     });
 });

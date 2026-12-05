@@ -18,6 +18,14 @@ const HUB_ROOT = path.resolve(__dirname, '../../../..');
 const INDEXER_ROOT = process.env.XCHAIN_INDEXER_DIR ||
     path.resolve(HUB_ROOT, '..', 'xchain-indexer');
 const KEY = 'revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION';
+const RELEASE_ROW = {
+    mainnet: 0,
+    'BTC:testnet': 165210,
+    'LTC:testnet': 5133800,
+    'DOGE:testnet': 68146200,
+    testnet: 165210,
+    regtest: 0,
+};
 
 function sibling(relative){
     const file = path.join(INDEXER_ROOT, relative);
@@ -104,16 +112,14 @@ describe('cross-chain revive discriminator', function(){
         const indexerRegistry = require(sibling('src/protocol_changes.js'));
         const hub = hubRegistry.get(KEY), indexer = indexerRegistry.get(KEY);
         assert.deepEqual(hub, indexer);
-        assert.equal(hub.mainnet, hubRegistry.UNARMED);
-        assert.equal(hub.testnet, hubRegistry.UNARMED);
-        assert.equal(hub.regtest, 0);
+        assert.deepEqual(hub, RELEASE_ROW);
     });
 
     it('preserves unarmed round ids and changes each armed generation', function(){
         const revive = require(path.join(HUB_ROOT,
             'src/consensus/cross_chain/revive_discriminator.js'));
-        const before = { transfer_id: 'id', snapshot_block: 100, network: 'mainnet', push_generation: 5 };
-        const after = { transfer_id: 'id', snapshot_block: 100, network: 'mainnet', push_generation: 6 };
+        const before = { transfer_id: 'id', snapshot_block: 165209, network: 'testnet', push_generation: 5 };
+        const after = { transfer_id: 'id', snapshot_block: 165209, network: 'testnet', push_generation: 6 };
         assert.equal(revive.bridgeRoundId(before), revive.bridgeRoundId(after));
         before.network = 'regtest';
         after.network = 'regtest';
@@ -141,8 +147,8 @@ describe('cross-chain revive discriminator', function(){
     it('byte-matches legacy canonicals below the gate', function(){
         const row = rows();
         for(const value of Object.values(row)) {
-            value.network = 'mainnet';
-            value.snapshot_block = 1000000;
+            value.network = 'testnet';
+            value.snapshot_block = 165209;
         }
         for(const copies of canonicals(row)) assert.ok(copies.every(copy => copy === copies[0]));
         assert.match(canonicals(row)[0][0], new RegExp('^EQUIV\\|XDEX\\|' + row.dex.match_id + '\\|0\\|\\|'));
