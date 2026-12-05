@@ -158,7 +158,7 @@ addGate('anchor/publisher/legacy_reward_pin.LEGACY_ANCHOR_REWARD_PIN', 'time', {
 
 // Bind each revived cross-chain row to its independently verified reorg generation.
 // Keep public networks waiting for a coordinated hub and indexer activation.
-addGate('consensus/cross_chain/revive_discriminator.REVIVE_DISCRIMINATOR_ACTIVATION', 'height', {
+addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'height', {
     mainnet: UNARMED,
     testnet: UNARMED,
     regtest: 0,

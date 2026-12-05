@@ -17,7 +17,7 @@ const path = require('node:path');
 const HUB_ROOT = path.resolve(__dirname, '../../../..');
 const INDEXER_ROOT = process.env.XCHAIN_INDEXER_DIR ||
     path.resolve(HUB_ROOT, '..', 'xchain-indexer');
-const KEY = 'consensus/cross_chain/revive_discriminator.REVIVE_DISCRIMINATOR_ACTIVATION';
+const KEY = 'revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION';
 
 function sibling(relative){
     const file = path.join(INDEXER_ROOT, relative);
