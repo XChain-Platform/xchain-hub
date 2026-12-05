@@ -16,38 +16,21 @@
 
 const nodeUtil = require('node:util');
 const gateRegistry = require('../../consensus/gate_registry.js');
-const {
-    CANONICAL_REORG_BUFFER,
-} = require('../../consensus/snapshot_reorg_buffer.js');
-const {
-    snapshotCheckpointBlock,
-    snapshotCheckpointCanonical,
-} = require('../../consensus/snapshot_checkpoint/canonical.js');
+const { snapshotCheckpointCanonical } = require(
+    '../../consensus/snapshot_checkpoint/canonical.js');
 const { getLogger } = require('../../observability');
 const { onCapabilitySnapshotWritten } = require('../../lib/capability_snapshot_write.js');
 const { XSNP_SIGN_REQ, XSNP_SIGN, XSNP_FINALIZED } = require('./constants.js');
-const {
-    SNAPSHOT_LEADER_SKIP,
-    snapshotLeaderDecision,
-} = require('./leader.js');
-const { pickDueSnapshot } = require('./due.js');
-const { learnBtcChainId, readIndexerChainId } = require('./chain_identity.js');
-const { snapshotCheckpointFromBlockHashes } = require('./payload.js');
+const checkpointDue = require('./checkpoint_due.js');
 const { createSnapshotSignedRecord } = require('./signed_record.js');
+const reconcile = require('./reconcile.js');
 const snapshotRound = require('./round.js');
 const snapshotStats = require('./stats.js');
 
 const logger = getLogger();
 const SNAPSHOT_CHECKPOINT_ACTIVATION =
     'anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION';
-const DUE_LIMIT = 10;
 const REGTEST_FALLBACK_POLL_MS = 1000;
-const RECONCILE_WINDOW = 16;
-const RECONCILE_PAGE_SIZE = 50;
-const RECONCILE_FAILURE_LIMIT = 3;
-const RECONCILE_INVALIDATION_LIMIT = 3;
-const RECONCILE_PENDING_LIMIT = RECONCILE_INVALIDATION_LIMIT + 1;
-const RECONCILE_RPC_LIMIT = 1 + RECONCILE_WINDOW + RECONCILE_PENDING_LIMIT;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
 function payloadMatches(left, right) {
@@ -57,26 +40,6 @@ function payloadMatches(left, right) {
     } catch (_) {
         return false;
     }
-}
-
-function checkpointPayloadMatches(left, right) {
-    return !!left && !!right &&
-        typeof left.block_hash === 'string' &&
-        left.block_hash.toLowerCase() === right.block_hash &&
-        typeof left.state_root === 'string' &&
-        left.state_root.toLowerCase() === right.state_root &&
-        Number(left.state_root_version) === right.state_root_version;
-}
-
-function mismatchFingerprint(stored, canonical) {
-    return [stored.block_hash, stored.state_root, stored.state_root_version,
-        canonical.block_hash, canonical.state_root, canonical.state_root_version]
-        .join('|').toLowerCase();
-}
-
-function snapshotBlocks(rows) {
-    if (!Array.isArray(rows)) return [];
-    return rows.map(row => row && typeof row === 'object' ? row.snapshot_block : row);
 }
 
 function distinctValidators(validators) {
@@ -141,7 +104,7 @@ class SnapshotCheckpointEngine {
                 await this.learnReconcileChainIdentity();
                 const invalidated = await this.reconcileStoredCheckpoints({ full: true });
                 if (invalidated > 0) {
-                    for (let i = 0; i < DUE_LIMIT; i++) {
+                    for (let i = 0; i < checkpointDue.DUE_LIMIT; i++) {
                         if (!await this.checkpointNextDue()) break;
                     }
                 }
@@ -307,7 +270,7 @@ class SnapshotCheckpointEngine {
                     'SnapshotCheckpointEngine: tick reconcile deferred:',
                     error && error.message));
             }
-            for (let i = 0; i < DUE_LIMIT; i++) {
+            for (let i = 0; i < checkpointDue.DUE_LIMIT; i++) {
                 if (!await this.checkpointNextDue()) break;
             }
             this._lastTickOkAt = Date.now();
@@ -324,317 +287,41 @@ class SnapshotCheckpointEngine {
     }
 
     async captureReconcileChainIdentity() {
-        if (this.reconcileChainId || !this.db || typeof this.db.getChainId !== 'function') return;
-        try {
-            const stored = await this.db.getChainId('BTC', this.network);
-            if (typeof stored === 'string' && HEX_64.test(stored))
-                this.reconcileChainId = stored.toLowerCase();
-        } catch (_) { /* learnBtcChainId retains its own guarded fallback */ }
+        return reconcile.captureReconcileChainIdentity(this);
     }
 
     async learnReconcileChainIdentity() {
-        await this.captureReconcileChainIdentity();
-        const learned = await learnBtcChainId(this);
-        if (learned && (!this.reconcileChainId || this.network === 'regtest'))
-            this.reconcileChainId = learned;
-        return learned;
+        return reconcile.learnReconcileChainIdentity(this);
     }
 
     async reconcileChainIdentity() {
-        const learned = await this.learnReconcileChainIdentity();
-        const expected = this.reconcileChainId || learned;
-        if (!expected) {
-            logger.warn('SnapshotCheckpointEngine: checkpoint reconcile deferred without a ' +
-                'learned BTC/' + this.network + ' chain id');
-            return false;
-        }
-        const alreadyVerified = this.reconcileIdentityReady === true;
-        this.reconcileIdentityReady = false;
-        const actual = alreadyVerified
-            ? this.reconcileIdentityActual
-            : await readIndexerChainId(this);
-        this.reconcileIdentityActual = null;
-        if (!actual) {
-            logger.warn('SnapshotCheckpointEngine: checkpoint reconcile deferred because the ' +
-                'BTC/' + this.network + ' indexer identity is unavailable');
-            return false;
-        }
-        if (actual !== expected) {
-            logger.error('SnapshotCheckpointEngine: checkpoint reconcile stopped for BTC/' +
-                this.network + ' indexer chain identity mismatch');
-            return false;
-        }
-        return true;
+        return reconcile.reconcileChainIdentity(this);
     }
 
     async reconcileStoredCheckpoints(options = {}) {
-        if (typeof this.db.listActiveSnapshotCheckpoints !== 'function' ||
-            typeof this.db.invalidateSnapshotCheckpoint !== 'function') return 0;
-        if (!await this.reconcileChainIdentity()) return 0;
-
-        const context = {
-            observedAt: Date.now(),
-            invalidatedCount: 0,
-            consecutiveFailures: 0,
-            stop: false,
-        };
-        const oneHeight = Number(options.blockIndex);
-        if (Number.isSafeInteger(oneHeight) && oneHeight >= 0) {
-            const stored = await this.db.getSnapshotCheckpoint('BTC', this.network, oneHeight);
-            await this.reconcileTargets([{ block_index: oneHeight, stored }], context);
-            return context.invalidatedCount;
-        }
-
-        if (options.full === true) {
-            const seen = new Set();
-            let beforeBlockIndex;
-            while (!context.stop) {
-                const rows = await this.db.listActiveSnapshotCheckpoints('BTC', this.network, {
-                    beforeBlockIndex,
-                    limit: RECONCILE_PAGE_SIZE,
-                });
-                if (!Array.isArray(rows) || rows.length === 0) break;
-                for (const row of rows) seen.add(Number(row.block_index));
-                await this.reconcileTargets(rows.map(stored => ({
-                    block_index: Number(stored.block_index), stored,
-                })), context);
-                const cursor = Number(rows[rows.length - 1].block_index);
-                if (rows.length < RECONCILE_PAGE_SIZE || !Number.isSafeInteger(cursor) ||
-                    cursor <= 0) break;
-                beforeBlockIndex = cursor;
-            }
-            if (!context.stop) {
-                const heldOnly = this.signedRecord.entries(this.network)
-                    .filter(held => !seen.has(held.block_index));
-                await this.reconcileTargets(heldOnly.map(held => ({
-                    block_index: held.block_index, stored: null,
-                })), context);
-            }
-            return context.invalidatedCount;
-        }
-
-        const heights = await this.btcHeights() || {};
-        const chainHeight = Number(heights.chainHeight);
-        if (!Number.isSafeInteger(chainHeight) || chainHeight < 0) {
-            logger.warn('SnapshotCheckpointEngine: checkpoint reconcile deferred without a ' +
-                'BTC/' + this.network + ' chain height');
-            return 0;
-        }
-        const minBlockIndex = Math.max(0, chainHeight - RECONCILE_WINDOW + 1);
-        const rowLimit = RECONCILE_WINDOW;
-        const rows = await this.db.listActiveSnapshotCheckpoints('BTC', this.network, {
-            minBlockIndex,
-            maxBlockIndex: chainHeight,
-            limit: rowLimit,
-        });
-        const targets = new Map();
-        for (const stored of rows || []) {
-            const blockIndex = Number(stored && stored.block_index);
-            if (Number.isSafeInteger(blockIndex) && blockIndex >= minBlockIndex &&
-                blockIndex <= chainHeight) targets.set(blockIndex, { block_index: blockIndex, stored });
-        }
-        for (const held of this.signedRecord.entries(this.network)) {
-            if (held.block_index >= minBlockIndex && held.block_index <= chainHeight &&
-                !targets.has(held.block_index)) {
-                targets.set(held.block_index, { block_index: held.block_index, stored: null });
-            }
-        }
-        const newest = [...targets.values()]
-            .sort((left, right) => right.block_index - left.block_index)
-            .slice(0, rowLimit);
-        const pending = [];
-        const pendingIndexes = new Set();
-        for (const mismatch of [
-            ...this.reconcileMismatches.values(),
-            ...this.reconcileFenceMismatches.values(),
-        ]) {
-            const blockIndex = Number(mismatch && mismatch.blockIndex);
-            if (mismatch && mismatch.network === this.network &&
-                Number.isSafeInteger(blockIndex) && blockIndex >= 0 &&
-                !targets.has(blockIndex) && !pendingIndexes.has(blockIndex)) {
-                pendingIndexes.add(blockIndex);
-                pending.push(blockIndex);
-                if (pending.length >= RECONCILE_PENDING_LIMIT) break;
-            }
-        }
-        for (const blockIndex of pending) {
-            const stored = await this.db.getSnapshotCheckpoint(
-                'BTC', this.network, blockIndex);
-            newest.push({ block_index: blockIndex, stored });
-        }
-        await this.reconcileTargets(newest, context);
-        return context.invalidatedCount;
+        return reconcile.reconcileStoredCheckpoints(this, options);
     }
 
     async reconcileCheckpointHeight(blockIndex) {
-        const height = Number(blockIndex);
-        if (!Number.isSafeInteger(height) || height < 0) return 0;
-        const key = this.network + '|' + height;
-        const now = Date.now();
-        const previous = this.peerReconcileAt.get(key);
-        if (previous !== undefined && now - previous < this.pollMs) return 0;
-        this.peerReconcileAt.set(key, now);
-        while (this.peerReconcileAt.size > 512)
-            this.peerReconcileAt.delete(this.peerReconcileAt.keys().next().value);
-        return this.reconcileStoredCheckpoints({ blockIndex });
+        return reconcile.reconcileCheckpointHeight(this, blockIndex);
     }
 
     async reconcileTargets(targets, context) {
-        for (const target of targets) {
-            if (context.stop) break;
-            const blockIndex = Number(target && target.block_index);
-            if (!Number.isSafeInteger(blockIndex) || blockIndex < 0) continue;
-            try {
-                await this.reconcileTarget(target.stored, blockIndex, context);
-            } catch (error) {
-                context.consecutiveFailures += 1;
-                logger.warn(nodeUtil.format(
-                    'SnapshotCheckpointEngine: could not reconcile BTC/' + this.network + '/' +
-                    blockIndex + ':', error && error.message));
-                if (context.consecutiveFailures >= RECONCILE_FAILURE_LIMIT) {
-                    context.stop = true;
-                    logger.error('SnapshotCheckpointEngine: checkpoint reconcile stopped after ' +
-                        RECONCILE_FAILURE_LIMIT + ' consecutive failures');
-                }
-            }
-        }
+        return reconcile.reconcileTargets(this, targets, context);
     }
 
     async reconcileTarget(stored, blockIndex, context) {
-        const block = await this.indexerCall('getblockhashes', {
-            block_index: blockIndex,
-        });
-        const canonical = snapshotCheckpointFromBlockHashes(
-            this.network, block, blockIndex);
-        if (!canonical) {
-            throw new Error('canonical checkpoint unavailable');
-        }
-        context.consecutiveFailures = 0;
-
-        const mismatchKey = this.network + '|' + blockIndex;
-        const held = this.signedRecord.held(this.network, blockIndex);
-        if (!held || checkpointPayloadMatches(held, canonical)) {
-            this.reconcileFenceMismatches.delete(mismatchKey);
-        } else {
-            const fingerprint = mismatchFingerprint(held, canonical);
-            const previous = this.reconcileFenceMismatches.get(mismatchKey);
-            if (!previous || previous.fingerprint !== fingerprint) {
-                this.reconcileFenceMismatches.set(mismatchKey, {
-                    fingerprint,
-                    observedAt: context.observedAt,
-                    network: this.network,
-                    blockIndex,
-                });
-            } else if (context.observedAt - previous.observedAt >= this.pollMs) {
-                this.signedRecord.forget(this.network, blockIndex);
-                this.reconcileFenceMismatches.delete(mismatchKey);
-                logger.warn('SnapshotCheckpointEngine: cleared stale signed payload for BTC/' +
-                    this.network + '/' + blockIndex);
-            }
-        }
-        if (!stored) {
-            this.reconcileMismatches.delete(mismatchKey);
-            return;
-        }
-
-        if (checkpointPayloadMatches(stored, canonical)) {
-            this.reconcileMismatches.delete(mismatchKey);
-            return;
-        }
-        const fingerprint = mismatchFingerprint(stored, canonical);
-        const previous = this.reconcileMismatches.get(mismatchKey);
-        if (!previous || previous.fingerprint !== fingerprint) {
-            this.reconcileMismatches.set(mismatchKey, {
-                fingerprint,
-                observedAt: context.observedAt,
-                network: this.network,
-                blockIndex,
-            });
-            return;
-        }
-        if (context.observedAt - previous.observedAt < this.pollMs) return;
-
-        if (context.invalidatedCount >= RECONCILE_INVALIDATION_LIMIT) {
-            context.stop = true;
-            logger.error('SnapshotCheckpointEngine: checkpoint reconcile stopped before more ' +
-                'than ' + RECONCILE_INVALIDATION_LIMIT + ' invalidations in one pass');
-            return;
-        }
-        const invalidated = await this.db.invalidateSnapshotCheckpoint(
-            'BTC', this.network, blockIndex, stored.block_hash);
-        if (!invalidated) return;
-        context.invalidatedCount += 1;
-        this.reconcileMismatches.delete(mismatchKey);
-        this.reconcileFenceMismatches.delete(mismatchKey);
-        this.signedRecord.forget(this.network, blockIndex);
-        logger.warn('SnapshotCheckpointEngine: invalidated reorged BTC/' +
-            this.network + '/' + blockIndex + ' snapshot checkpoint');
+        return reconcile.reconcileTarget(this, stored, blockIndex, context);
     }
 
     // One due snapshot: true only when this hub alone stored a new checkpoint for it.
     async checkpointNextDue() {
-        const roundInFlight = this.snapshotRounds.size > 0;
-        const rows = await this.db.listUncheckpointedSnapshotBlocks(
-            this.network, this.gateHeight(), CANONICAL_REORG_BUFFER, DUE_LIMIT);
-        const heights = await this.btcHeights() || {};
-        const due = pickDueSnapshot(snapshotBlocks(rows), {
-            inFlight: roundInFlight,
-            gateActive: block => this.gateActive(block),
-            blockOf: block => snapshotCheckpointBlock(block, this.network),
-            committedHeight: heights.committedHeight,
-            chainHeight: heights.chainHeight,
-            confirmations: this.confirmations,
-        });
-        if (!due) {
-            if (!roundInFlight) snapshotStats.recordDue(this, null, null);
-            return false;
-        }
-
-        const validators = await this.resolveValidators(due.snapshot_block);
-        const myPubkey = this.localPubkey();
-        const overdue = Number(heights.chainHeight) - due.block_index - this.confirmations;
-        snapshotStats.recordDue(this, due, overdue);
-        const decision = snapshotLeaderDecision(
-            due.block_index, validators, myPubkey, overdue);
-        if (!decision.leads) {
-            this.declineLeadership(due, decision);
-            return false;
-        }
-        const rank = decision.rank;
-        if (rank > 0) {
-            logger.info('SnapshotCheckpointEngine: leading BTC/' + this.network + '/' +
-                due.block_index + ' as fallback ' + rank + ', ' + overdue + ' blocks past due');
-        }
-
-        const block = await this.indexerCall('getblockhashes', {
-            block_index: due.block_index,
-        });
-        const cp = snapshotCheckpointFromBlockHashes(
-            this.network, block, due.block_index);
-        if (!cp) {
-            logger.warn('SnapshotCheckpointEngine: refusing rootless or malformed BTC block ' +
-                due.block_index);
-            return false;
-        }
-        if (!await this.claimPayload(cp)) return false;
-
-        const signature = {
-            pubkey: myPubkey,
-            sig: this.identity.sign(snapshotCheckpointCanonical(cp)),
-        };
-        if (validators.length === 1) return this.persistSoleCheckpoint(cp, signature);
-        await this.leadRound(cp, validators, due.snapshot_block, signature);
-        return false;
+        return checkpointDue.checkpointNextDue(this);
     }
 
     // Record why this hub does not lead a due snapshot and re-arm the wait when it must.
     declineLeadership(due, decision) {
-        const { reason, rank, waitBlocks } = decision;
-        this.noteSkip(reason, {
-            snapshotBlock: due.snapshot_block, blockIndex: due.block_index, rank, waitBlocks,
-        });
-        if (reason === SNAPSHOT_LEADER_SKIP.FALLBACK_WAIT ||
-            reason === SNAPSHOT_LEADER_SKIP.MISSING_DEPTH) this.scheduleFallbackTick();
+        return checkpointDue.declineLeadership(this, due, decision);
     }
 
     async claimPayload(cp) {
@@ -687,11 +374,11 @@ function numberOption(primary, secondary, fallback, allowZero) {
 module.exports = Object.assign(SnapshotCheckpointEngine, {
     SnapshotCheckpointEngine,
     SNAPSHOT_CHECKPOINT_ACTIVATION,
-    RECONCILE_FAILURE_LIMIT,
-    RECONCILE_INVALIDATION_LIMIT,
-    RECONCILE_PAGE_SIZE,
-    RECONCILE_RPC_LIMIT,
-    RECONCILE_WINDOW,
+    RECONCILE_FAILURE_LIMIT: reconcile.RECONCILE_FAILURE_LIMIT,
+    RECONCILE_INVALIDATION_LIMIT: reconcile.RECONCILE_INVALIDATION_LIMIT,
+    RECONCILE_PAGE_SIZE: reconcile.RECONCILE_PAGE_SIZE,
+    RECONCILE_RPC_LIMIT: reconcile.RECONCILE_RPC_LIMIT,
+    RECONCILE_WINDOW: reconcile.RECONCILE_WINDOW,
     XSNP_SIGN_REQ,
     XSNP_SIGN,
     XSNP_FINALIZED,

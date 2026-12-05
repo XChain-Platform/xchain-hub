@@ -89,7 +89,9 @@ describe('snapshot checkpoints hub table', function () {
             /WHERE chain = \? AND network = \? AND block_index = \? AND invalidated_at IS NULL LIMIT 1$/);
         expect(db.calls[0].args).to.deep.equal(['BTC', 'regtest', 994]);
     });
+});
 
+describe('snapshot checkpoints hub table', function () {
     it('lists only needed active checkpoint columns in a bounded descending window', async function () {
         const rows = [{ block_index: 994 }];
         const db = recordingDb(rows);

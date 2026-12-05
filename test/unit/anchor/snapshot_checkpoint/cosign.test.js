@@ -69,6 +69,16 @@ function ageReconcileObservation(engine, blockIndex) {
     mismatch.observedAt -= engine.pollMs;
 }
 
+async function finalizedFixture() {
+    const mesh = await startMesh({ n: 4 });
+    const cp = await checkpoint(mesh);
+    const signatures = mesh.nodes.map(node => ({
+        pubkey: node.pubkey,
+        sig: node.identity.sign(snapshotCheckpointCanonical(cp)),
+    }));
+    return { mesh, cp, signatures };
+}
+
 describe('snapshot checkpoint co-sign round', function () {
     for (const n of [3, 4]) {
         it('persists the same quorum row across ' + n + ' honest hubs', async function () {
@@ -208,7 +218,9 @@ describe('snapshot checkpoint co-sign refusals', function () {
             await stopMesh(mesh);
         }
     });
+});
 
+describe('snapshot checkpoint co-sign refusals', function () {
     it('refuses a second payload for the same checkpoint block', async function () {
         const mesh = await startMesh({ n: 3 });
         try {
@@ -236,7 +248,9 @@ describe('snapshot checkpoint co-sign refusals', function () {
             await stopMesh(mesh);
         }
     });
+});
 
+describe('snapshot checkpoint co-sign refusals', function () {
     it('reconciles a conflicting stored row when a sign request arrives', async function () {
         const mesh = await startMesh({ n: 3 });
         try {
@@ -268,16 +282,6 @@ describe('snapshot checkpoint co-sign refusals', function () {
 });
 
 describe('snapshot checkpoint finalized refusal', function () {
-    async function finalizedFixture() {
-        const mesh = await startMesh({ n: 4 });
-        const cp = await checkpoint(mesh);
-        const signatures = mesh.nodes.map(node => ({
-            pubkey: node.pubkey,
-            sig: node.identity.sign(snapshotCheckpointCanonical(cp)),
-        }));
-        return { mesh, cp, signatures };
-    }
-
     it('does not persist a below-quorum FINALIZED message', async function () {
         const { mesh, cp, signatures } = await finalizedFixture();
         try {
@@ -292,7 +296,9 @@ describe('snapshot checkpoint finalized refusal', function () {
             await stopMesh(mesh);
         }
     });
+});
 
+describe('snapshot checkpoint finalized refusal', function () {
     it('does not persist a FINALIZED message with a forged quorum member', async function () {
         const { mesh, cp, signatures } = await finalizedFixture();
         try {
@@ -308,7 +314,9 @@ describe('snapshot checkpoint finalized refusal', function () {
             await stopMesh(mesh);
         }
     });
+});
 
+describe('snapshot checkpoint finalized refusal', function () {
     it('reconciles a conflicting stored row when a FINALIZED message arrives', async function () {
         const { mesh, cp, signatures } = await finalizedFixture();
         try {

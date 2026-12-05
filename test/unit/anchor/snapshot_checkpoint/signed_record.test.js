@@ -65,7 +65,9 @@ describe('snapshot signed record', function () {
             state_root_version: first.state_root_version,
         });
     });
+});
 
+describe('snapshot signed record', function () {
     it('holds blocks and networks independently', function () {
         const record = createSnapshotSignedRecord();
         expect(record.claim(checkpoint(100))).to.equal(true);
