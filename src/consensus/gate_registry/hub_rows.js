@@ -121,10 +121,10 @@ addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { ma
 // Exercise the same strict PROPOSE bytes from genesis on regtest.
 addGate('oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION', 'height', {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 });
 
@@ -132,10 +132,10 @@ addGate('oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION', 'h
 // Exercise the same complete-head binding from genesis on regtest.
 addGate('anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIVE_CONTENT_BINDING_ACTIVATION', 'height', {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 });
 
@@ -143,10 +143,10 @@ addGate('anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIV
 // Persist each slashable XORACLEB slot from genesis on regtest.
 addGate('oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION', 'height', {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 });
 
@@ -154,10 +154,10 @@ addGate('oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION', 'height', 
 // Resolve the block-pinned oracle_publish set under the same rule from genesis on regtest.
 addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION', 'height', {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 });
 
@@ -180,9 +180,9 @@ addGate('anchor/publisher/legacy_reward_pin.LEGACY_ANCHOR_REWARD_PIN', 'time', {
 // Activate the independently verified reorg generation from genesis on regtest.
 addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'height', {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 });

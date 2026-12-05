@@ -265,7 +265,7 @@ function registerFeature19insertMatchRowRetractedRowRevivePart1() {
     let eng = new CrossChainDexEngine(hub);
     let row = feature19insertMatchRowRetractedRowReviveReviveRow();
     row.network = 'testnet';
-    row.snapshot_block = 165209;
+    row.snapshot_block = 165449;
     await eng.insertMatchRow(row);
     expect(q.getCall(1).args[0]).to.not.match(/a_push_generation = \?/);
     expect(q.getCall(1).args[1]).to.deep.equal(['[]', 0, 1700000000, 'm'.repeat(64)]);

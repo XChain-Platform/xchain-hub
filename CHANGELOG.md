@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pushed tip reads no longer clear the consensus input streak.
 - A checkpoint whose canonical form throws is refused.
 - Merged catch-up rounds are verified once.
+- Reorged snapshot checkpoints are invalidated and rebuilt through the normal signing path.
+- Checkpoint reorg observations must repeat across polling intervals before invalidation.
+- Snapshot checkpoint reconciliation is bounded and stays resilient to peer and indexer outages.
+- Older hubs skip checkpoint invalidation migration until the checkpoint table exists.
 
 ### Security
 - Hub peers, feeds and admin surfaces are hardened against hostile input.
@@ -39,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Object values in co-signed stored fields are refused.
 - JSON-RPC ids that are not a string, number or null are refused.
 - Log scrubbing now covers headers objects and more secret shapes.
+- Archived bodies must match their signed v1 content hashes.
+- Malformed oracle round timestamps are refused before they enter follower state.
+- Batch co-signers durably claim each slashable slot before signing a payload.
+- Gossip signatures are authenticated before snapshot or capability reads.
+- Federated reward snapshots are bound to checkpoint rows before signer selection.
+- Revived cross-chain rows sign an independently verified reorg generation into their canonical bytes.
 
 ## [0.28.0] - 2026-11-22
 

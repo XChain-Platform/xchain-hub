@@ -19,10 +19,10 @@ const registry = require('../../../../src/consensus/gate_registry.js');
 
 const RELEASE_ROW = {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 };
 
@@ -39,8 +39,8 @@ describe('release gate arming', function(){
         it('arms ' + key + ' at the release boundaries', function(){
             assert.deepEqual(registry.get(key), RELEASE_ROW);
             assert.equal(registry.activeAt(key, 'mainnet', 'BTC', 1, null), true);
-            assert.equal(registry.activeAt(key, 'testnet', 'BTC', 165209, null), false);
-            assert.equal(registry.activeAt(key, 'testnet', 'BTC', 165210, null), true);
+            assert.equal(registry.activeAt(key, 'testnet', 'BTC', 165449, null), false);
+            assert.equal(registry.activeAt(key, 'testnet', 'BTC', 165450, null), true);
         });
     }
 });

@@ -20,10 +20,10 @@ const INDEXER_ROOT = process.env.XCHAIN_INDEXER_DIR ||
 const KEY = 'revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION';
 const RELEASE_ROW = {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0,
 };
 
@@ -118,8 +118,8 @@ describe('cross-chain revive discriminator', function(){
     it('preserves unarmed round ids and changes each armed generation', function(){
         const revive = require(path.join(HUB_ROOT,
             'src/consensus/cross_chain/revive_discriminator.js'));
-        const before = { transfer_id: 'id', snapshot_block: 165209, network: 'testnet', push_generation: 5 };
-        const after = { transfer_id: 'id', snapshot_block: 165209, network: 'testnet', push_generation: 6 };
+        const before = { transfer_id: 'id', snapshot_block: 165449, network: 'testnet', push_generation: 5 };
+        const after = { transfer_id: 'id', snapshot_block: 165449, network: 'testnet', push_generation: 6 };
         assert.equal(revive.bridgeRoundId(before), revive.bridgeRoundId(after));
         before.network = 'regtest';
         after.network = 'regtest';
@@ -148,7 +148,7 @@ describe('cross-chain revive discriminator', function(){
         const row = rows();
         for(const value of Object.values(row)) {
             value.network = 'testnet';
-            value.snapshot_block = 165209;
+            value.snapshot_block = 165449;
         }
         for(const copies of canonicals(row)) assert.ok(copies.every(copy => copy === copies[0]));
         assert.match(canonicals(row)[0][0], new RegExp('^EQUIV\\|XDEX\\|' + row.dex.match_id + '\\|0\\|\\|'));
