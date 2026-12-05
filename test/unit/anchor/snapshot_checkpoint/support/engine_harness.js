@@ -42,6 +42,7 @@ function harness(options = {}) {
     const pubkey = options.pubkey || key('1');
     const due = (options.due || [106]).slice();
     const rows = new Map();
+    const invalidatedRows = [];
     const validators = options.validators || [{ pubkey }];
     let tip = options.tip === undefined ? 1000 : options.tip;
     let committedHeight = options.committedHeight === undefined ? tip : options.committedHeight;
@@ -57,6 +58,17 @@ function harness(options = {}) {
             .map(snapshotBlock => ({ snapshot_block: snapshotBlock }))),
         getSnapshotCheckpoint: sinon.spy(async (chain, cpNetwork, blockIndex) =>
             rows.get([chain, cpNetwork, blockIndex].join('|')) || null),
+        listActiveSnapshotCheckpoints: sinon.spy(async (chain, cpNetwork) =>
+            [...rows.values()].filter(row => row.chain === chain && row.network === cpNetwork)
+                .sort((left, right) => left.block_index - right.block_index)),
+        invalidateSnapshotCheckpoint: sinon.spy(async (chain, cpNetwork, blockIndex, blockHash) => {
+            const rowKey = [chain, cpNetwork, blockIndex].join('|');
+            const row = rows.get(rowKey);
+            if (!row || row.block_hash !== blockHash) return false;
+            rows.delete(rowKey);
+            invalidatedRows.push(Object.assign({}, row, { invalidated_at: new Date() }));
+            return true;
+        }),
         insertSnapshotCheckpoint: sinon.spy(async cp => {
             const rowKey = [cp.chain, cp.network, cp.block_index].join('|');
             if (rows.has(rowKey)) return false;
@@ -97,6 +109,7 @@ function harness(options = {}) {
         source,
         db,
         rows,
+        invalidatedRows,
         identity,
         peerManager,
         setTip(value) {

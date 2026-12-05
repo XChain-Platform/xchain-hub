@@ -198,16 +198,6 @@ function registerRefusalTests() {
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
     });
 
-    it('refuses a payload that conflicts with the row already stored at B', async function () {
-        const h = harness({
-            stored: [checkpoint('regtest', 100, { block_hash: hash('c') })],
-        });
-        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [{ snapshot_block: 106 }]);
-        await h.engine.tick();
-        expect(h.identity.sign.called).to.equal(false);
-        expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-    });
-
     it('keeps the first signed payload and refuses another payload for the same B', async function () {
         const h = harness({ validators: [{ pubkey: key('1') }, { pubkey: key('2') }] });
         sinon.stub(h.engine, 'leadRound').resolves();
@@ -218,6 +208,63 @@ function registerRefusalTests() {
         expect(h.identity.sign.calledOnce).to.equal(true);
         expect(h.engine.leadRound.calledOnce).to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
+    });
+}
+
+function registerReorgTests() {
+    it('invalidates a reorged checkpoint, hides it, and signs its canonical replacement', async function () {
+        const h = harness();
+        await h.engine.tick();
+        h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
+
+        await h.engine.tick();
+
+        expect(h.invalidatedRows).to.have.length(1);
+        expect(h.invalidatedRows[0]).to.include({
+            block_index: 100,
+            block_hash: hash('a'),
+            state_root: hash('b'),
+        });
+        expect(await h.db.getSnapshotCheckpoint('BTC', 'regtest', 100)).to.include({
+            block_hash: hash('c'),
+            state_root: hash('d'),
+        });
+        expect(h.identity.sign.callCount).to.equal(2);
+    });
+
+    it('leaves an unchanged checkpoint untouched', async function () {
+        const h = harness();
+        await h.engine.tick();
+        const stored = Object.assign({}, h.rows.get('BTC|regtest|100'));
+
+        await h.engine.tick();
+
+        expect(h.db.invalidateSnapshotCheckpoint.called).to.equal(false);
+        expect(h.invalidatedRows).to.deep.equal([]);
+        expect(h.rows.get('BTC|regtest|100')).to.deep.equal(stored);
+        expect(h.identity.sign.calledOnce).to.equal(true);
+    });
+
+    it('repairs a stale checkpoint during startup', async function () {
+        const stale = checkpoint('regtest', 100, {
+            block_hash: hash('a'),
+            state_root: hash('b'),
+            validator_signatures: '[{"pubkey":"old"}]',
+        });
+        const h = harness({
+            stored: [stale],
+            block: block(100, { block_hash: hash('c'), state_root: hash('d') }),
+        });
+
+        await h.engine.start();
+        await h.engine.stop();
+
+        expect(h.invalidatedRows).to.have.length(1);
+        expect(h.rows.get('BTC|regtest|100')).to.include({
+            block_hash: hash('c'),
+            state_root: hash('d'),
+        });
+        expect(h.identity.sign.calledOnce).to.equal(true);
     });
 }
 
@@ -260,5 +307,6 @@ describe('SnapshotCheckpointEngine', function () {
     registerSoleValidatorTests();
     registerLeaderTests();
     registerRefusalTests();
+    registerReorgTests();
     registerStatsTests();
 });

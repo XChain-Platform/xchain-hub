@@ -112,6 +112,15 @@ class SnapshotCheckpointEngine {
         if (!this.source || !this.db) return;
         this._startedAt = Date.now();
         snapshotRound.start(this);
+        if (this.identity) {
+            await learnBtcChainId(this);
+            const invalidated = await this.reconcileStoredCheckpoints();
+            if (invalidated > 0) {
+                for (let i = 0; i < DUE_LIMIT; i++) {
+                    if (!await this.checkpointNextDue()) break;
+                }
+            }
+        }
         this.pollTimer = setInterval(() => {
             this.tick().catch(error => logger.error(nodeUtil.format(
                 'SnapshotCheckpointEngine: tick error:', error && error.message)));
@@ -261,6 +270,7 @@ class SnapshotCheckpointEngine {
         try {
             // Before the scan: the scan only lists sets stamped with the stored chain id.
             await learnBtcChainId(this);
+            await this.reconcileStoredCheckpoints();
             for (let i = 0; i < DUE_LIMIT; i++) {
                 if (!await this.checkpointNextDue()) break;
             }
@@ -275,6 +285,38 @@ class SnapshotCheckpointEngine {
                 this.requestTick();
             }
         }
+    }
+
+    async reconcileStoredCheckpoints() {
+        if (typeof this.db.listActiveSnapshotCheckpoints !== 'function' ||
+            typeof this.db.invalidateSnapshotCheckpoint !== 'function') return 0;
+        const rows = await this.db.listActiveSnapshotCheckpoints('BTC', this.network);
+        let invalidatedCount = 0;
+        for (const stored of rows || []) {
+            const blockIndex = Number(stored && stored.block_index);
+            if (!Number.isSafeInteger(blockIndex) || blockIndex < 0) continue;
+            const block = await this.indexerCall('getblockhashes', {
+                block_index: blockIndex,
+            });
+            const canonical = snapshotCheckpointFromBlockHashes(
+                this.network, block, blockIndex);
+            if (!canonical) {
+                logger.warn('SnapshotCheckpointEngine: could not verify canonical BTC/' +
+                    this.network + '/' + blockIndex);
+                continue;
+            }
+            if (typeof stored.block_hash === 'string' &&
+                stored.block_hash.toLowerCase() === canonical.block_hash) continue;
+
+            const invalidated = await this.db.invalidateSnapshotCheckpoint(
+                'BTC', this.network, blockIndex, stored.block_hash);
+            if (!invalidated) continue;
+            invalidatedCount += 1;
+            this.signedRecord.forget(this.network, blockIndex);
+            logger.warn('SnapshotCheckpointEngine: invalidated reorged BTC/' +
+                this.network + '/' + blockIndex + ' snapshot checkpoint');
+        }
+        return invalidatedCount;
     }
 
     // One due snapshot: true only when this hub alone stored a new checkpoint for it.

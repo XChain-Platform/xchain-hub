@@ -58,11 +58,17 @@ function createSnapshotSignedRecord(memory = SNAPSHOT_SIGNED_MEMORY) {
         return payload === undefined ? null : Object.assign({}, payload);
     }
 
+    function forget(network, blockIndex) {
+        if(typeof network !== 'string' || network.length === 0 ||
+            !Number.isSafeInteger(blockIndex) || blockIndex < 0) return false;
+        return records.delete(network + '|' + blockIndex);
+    }
+
     function size() {
         return records.size;
     }
 
-    return { claim, held, size };
+    return { claim, forget, held, size };
 }
 
 module.exports = { SNAPSHOT_SIGNED_MEMORY, createSnapshotSignedRecord };
