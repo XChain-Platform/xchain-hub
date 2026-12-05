@@ -43,10 +43,11 @@ const SNAPSHOT_CHECKPOINT_ACTIVATION =
 const DUE_LIMIT = 10;
 const REGTEST_FALLBACK_POLL_MS = 1000;
 const RECONCILE_WINDOW = 16;
-const RECONCILE_RPC_LIMIT = 12;
 const RECONCILE_PAGE_SIZE = 50;
 const RECONCILE_FAILURE_LIMIT = 3;
 const RECONCILE_INVALIDATION_LIMIT = 3;
+const RECONCILE_PENDING_LIMIT = RECONCILE_INVALIDATION_LIMIT + 1;
+const RECONCILE_RPC_LIMIT = 1 + RECONCILE_WINDOW + RECONCILE_PENDING_LIMIT;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
 function payloadMatches(left, right) {
@@ -68,8 +69,9 @@ function checkpointPayloadMatches(left, right) {
 }
 
 function mismatchFingerprint(stored, canonical) {
-    return [stored.block_hash, canonical.block_hash, canonical.state_root,
-        canonical.state_root_version].join('|').toLowerCase();
+    return [stored.block_hash, stored.state_root, stored.state_root_version,
+        canonical.block_hash, canonical.state_root, canonical.state_root_version]
+        .join('|').toLowerCase();
 }
 
 function snapshotBlocks(rows) {
@@ -123,8 +125,9 @@ class SnapshotCheckpointEngine {
         this.fallbackTimer = null;
         this.stopWrittenListener = null;
         this.skipLogKeys = new Map();
-        this.reconcilePass = 0;
         this.reconcileMismatches = new Map();
+        this.reconcileFenceMismatches = new Map();
+        this.peerReconcileAt = new Map();
         snapshotStats.initialize(this);
         snapshotRound.initialize(this);
     }
@@ -297,7 +300,13 @@ class SnapshotCheckpointEngine {
         try {
             // Before the scan: the scan only lists sets stamped with the stored chain id.
             await this.learnReconcileChainIdentity();
-            await this.reconcileStoredCheckpoints();
+            try {
+                await this.reconcileStoredCheckpoints();
+            } catch (error) {
+                logger.warn(nodeUtil.format(
+                    'SnapshotCheckpointEngine: tick reconcile deferred:',
+                    error && error.message));
+            }
             for (let i = 0; i < DUE_LIMIT; i++) {
                 if (!await this.checkpointNextDue()) break;
             }
@@ -358,21 +367,13 @@ class SnapshotCheckpointEngine {
         return true;
     }
 
-    nextReconcilePass() {
-        const pass = ++this.reconcilePass;
-        for (const [key, mismatch] of this.reconcileMismatches) {
-            if (mismatch.pass < pass - 1) this.reconcileMismatches.delete(key);
-        }
-        return pass;
-    }
-
     async reconcileStoredCheckpoints(options = {}) {
         if (typeof this.db.listActiveSnapshotCheckpoints !== 'function' ||
             typeof this.db.invalidateSnapshotCheckpoint !== 'function') return 0;
         if (!await this.reconcileChainIdentity()) return 0;
 
         const context = {
-            pass: this.nextReconcilePass(),
+            observedAt: Date.now(),
             invalidatedCount: 0,
             consecutiveFailures: 0,
             stop: false,
@@ -420,7 +421,7 @@ class SnapshotCheckpointEngine {
             return 0;
         }
         const minBlockIndex = Math.max(0, chainHeight - RECONCILE_WINDOW + 1);
-        const rowLimit = RECONCILE_RPC_LIMIT - 1;
+        const rowLimit = RECONCILE_WINDOW;
         const rows = await this.db.listActiveSnapshotCheckpoints('BTC', this.network, {
             minBlockIndex,
             maxBlockIndex: chainHeight,
@@ -441,11 +442,40 @@ class SnapshotCheckpointEngine {
         const newest = [...targets.values()]
             .sort((left, right) => right.block_index - left.block_index)
             .slice(0, rowLimit);
+        const pending = [];
+        const pendingIndexes = new Set();
+        for (const mismatch of [
+            ...this.reconcileMismatches.values(),
+            ...this.reconcileFenceMismatches.values(),
+        ]) {
+            const blockIndex = Number(mismatch && mismatch.blockIndex);
+            if (mismatch && mismatch.network === this.network &&
+                Number.isSafeInteger(blockIndex) && blockIndex >= 0 &&
+                !targets.has(blockIndex) && !pendingIndexes.has(blockIndex)) {
+                pendingIndexes.add(blockIndex);
+                pending.push(blockIndex);
+                if (pending.length >= RECONCILE_PENDING_LIMIT) break;
+            }
+        }
+        for (const blockIndex of pending) {
+            const stored = await this.db.getSnapshotCheckpoint(
+                'BTC', this.network, blockIndex);
+            newest.push({ block_index: blockIndex, stored });
+        }
         await this.reconcileTargets(newest, context);
         return context.invalidatedCount;
     }
 
     async reconcileCheckpointHeight(blockIndex) {
+        const height = Number(blockIndex);
+        if (!Number.isSafeInteger(height) || height < 0) return 0;
+        const key = this.network + '|' + height;
+        const now = Date.now();
+        const previous = this.peerReconcileAt.get(key);
+        if (previous !== undefined && now - previous < this.pollMs) return 0;
+        this.peerReconcileAt.set(key, now);
+        while (this.peerReconcileAt.size > 512)
+            this.peerReconcileAt.delete(this.peerReconcileAt.keys().next().value);
         return this.reconcileStoredCheckpoints({ blockIndex });
     }
 
@@ -481,24 +511,48 @@ class SnapshotCheckpointEngine {
         }
         context.consecutiveFailures = 0;
 
-        const held = this.signedRecord.held(this.network, blockIndex);
-        if (held && !checkpointPayloadMatches(held, canonical)) {
-            this.signedRecord.forget(this.network, blockIndex);
-            logger.warn('SnapshotCheckpointEngine: cleared stale signed payload for BTC/' +
-                this.network + '/' + blockIndex);
-        }
-        if (!stored) return;
-
         const mismatchKey = this.network + '|' + blockIndex;
+        const held = this.signedRecord.held(this.network, blockIndex);
+        if (!held || checkpointPayloadMatches(held, canonical)) {
+            this.reconcileFenceMismatches.delete(mismatchKey);
+        } else {
+            const fingerprint = mismatchFingerprint(held, canonical);
+            const previous = this.reconcileFenceMismatches.get(mismatchKey);
+            if (!previous || previous.fingerprint !== fingerprint) {
+                this.reconcileFenceMismatches.set(mismatchKey, {
+                    fingerprint,
+                    observedAt: context.observedAt,
+                    network: this.network,
+                    blockIndex,
+                });
+            } else if (context.observedAt - previous.observedAt >= this.pollMs) {
+                this.signedRecord.forget(this.network, blockIndex);
+                this.reconcileFenceMismatches.delete(mismatchKey);
+                logger.warn('SnapshotCheckpointEngine: cleared stale signed payload for BTC/' +
+                    this.network + '/' + blockIndex);
+            }
+        }
+        if (!stored) {
+            this.reconcileMismatches.delete(mismatchKey);
+            return;
+        }
+
         if (checkpointPayloadMatches(stored, canonical)) {
             this.reconcileMismatches.delete(mismatchKey);
             return;
         }
         const fingerprint = mismatchFingerprint(stored, canonical);
         const previous = this.reconcileMismatches.get(mismatchKey);
-        this.reconcileMismatches.set(mismatchKey, { fingerprint, pass: context.pass });
-        if (!previous || previous.pass !== context.pass - 1 ||
-            previous.fingerprint !== fingerprint) return;
+        if (!previous || previous.fingerprint !== fingerprint) {
+            this.reconcileMismatches.set(mismatchKey, {
+                fingerprint,
+                observedAt: context.observedAt,
+                network: this.network,
+                blockIndex,
+            });
+            return;
+        }
+        if (context.observedAt - previous.observedAt < this.pollMs) return;
 
         if (context.invalidatedCount >= RECONCILE_INVALIDATION_LIMIT) {
             context.stop = true;
@@ -511,6 +565,7 @@ class SnapshotCheckpointEngine {
         if (!invalidated) return;
         context.invalidatedCount += 1;
         this.reconcileMismatches.delete(mismatchKey);
+        this.reconcileFenceMismatches.delete(mismatchKey);
         this.signedRecord.forget(this.network, blockIndex);
         logger.warn('SnapshotCheckpointEngine: invalidated reorged BTC/' +
             this.network + '/' + blockIndex + ' snapshot checkpoint');

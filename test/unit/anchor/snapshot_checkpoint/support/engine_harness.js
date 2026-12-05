@@ -98,7 +98,7 @@ function harness(options = {}) {
         identity,
         network,
         confirmations: options.confirmations === undefined ? 6 : options.confirmations,
-        pollMs: 60000,
+        pollMs: options.pollMs === undefined ? 60000 : options.pollMs,
         resolveSnapshotBlock: sinon.spy(async () => tip),
         resolveSnapshotCheckpointHeights: sinon.spy(async () => ({
             committedHeight,

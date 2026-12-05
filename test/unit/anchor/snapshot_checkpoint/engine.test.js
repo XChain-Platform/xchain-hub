@@ -229,12 +229,14 @@ function registerRefusalTests() {
 
 function registerReorgTests() {
     it('invalidates a reorged checkpoint, hides it, and signs its canonical replacement', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
         const h = harness({ tip: 106 });
         await h.engine.tick();
         h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
 
         await h.engine.tick();
         expect(h.invalidatedRows).to.have.length(0);
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
         await h.engine.tick();
 
         expect(h.invalidatedRows).to.have.length(1);
@@ -263,7 +265,8 @@ function registerReorgTests() {
         expect(h.identity.sign.calledOnce).to.equal(true);
     });
 
-    it('repairs a stale checkpoint during startup', async function () {
+    it('repairs and re-signs a stale checkpoint below the tick window after restart', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
         const stale = checkpoint('regtest', 100, {
             block_hash: hash('a'),
             state_root: hash('b'),
@@ -272,11 +275,12 @@ function registerReorgTests() {
         const h = harness({
             stored: [stale],
             block: block(100, { block_hash: hash('c'), state_root: hash('d') }),
-            tip: 106,
+            tip: 1000,
         });
 
         await h.engine.start();
         expect(h.invalidatedRows).to.have.length(0);
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
         await h.engine.tick();
         await h.engine.stop();
 
@@ -328,6 +332,7 @@ function registerReorgTests() {
     });
 
     it('invalidates several stale rows only after a confirming pass', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
         const stored = [100, 101].map(height => checkpoint('regtest', height));
         const h = harness({
             stored,
@@ -340,12 +345,14 @@ function registerReorgTests() {
 
         await h.engine.reconcileStoredCheckpoints();
         expect(h.invalidatedRows).to.have.length(0);
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
         await h.engine.reconcileStoredCheckpoints();
 
         expect(h.invalidatedRows.map(row => row.block_index)).to.deep.equal([101, 100]);
     });
 
     it('caps mass invalidation at three rows in one pass', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
         const stored = [100, 101, 102, 103, 104]
             .map(height => checkpoint('regtest', height));
         const h = harness({
@@ -358,6 +365,7 @@ function registerReorgTests() {
         });
 
         await h.engine.reconcileStoredCheckpoints();
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
         await h.engine.reconcileStoredCheckpoints();
 
         expect(h.invalidatedRows.map(row => row.block_index)).to.deep.equal([104, 103, 102]);
@@ -365,8 +373,10 @@ function registerReorgTests() {
     });
 
     it('bounds poll reconciliation to the newest sixteen BTC heights', async function () {
+        const inWindow = Array.from({ length: 16 }, (_, index) =>
+            checkpoint('regtest', 985 + index));
         const h = harness({
-            stored: [checkpoint('regtest', 984), checkpoint('regtest', 985)],
+            stored: [checkpoint('regtest', 984), ...inWindow],
             due: [],
             tip: 1000,
         });
@@ -374,20 +384,93 @@ function registerReorgTests() {
         await h.engine.reconcileStoredCheckpoints();
 
         expect(h.db.listActiveSnapshotCheckpoints.firstCall.args).to.deep.equal([
-            'BTC', 'regtest', { minBlockIndex: 985, maxBlockIndex: 1000, limit: 11 },
+            'BTC', 'regtest', { minBlockIndex: 985, maxBlockIndex: 1000, limit: 16 },
         ]);
         expect(h.source.indexerCall.args.map(args => args[2].block_index))
-            .to.deep.equal([1, 985]);
+            .to.deep.equal([1, ...Array.from({ length: 16 }, (_, index) => 1000 - index)]);
     });
 
-    it('clears a stale signed fence even when no checkpoint row exists', async function () {
+    it('keeps a signed fence after one transient bad canonical read', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
         const h = harness({ due: [], tip: 106 });
         expect(h.engine.signedRecord.claim(checkpoint('regtest', 100))).to.equal(true);
         h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
 
         await h.engine.reconcileCheckpointHeight(100);
+        h.setBlock(block(100));
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
+        await h.engine.reconcileCheckpointHeight(100);
+
+        expect(h.engine.signedRecord.held('regtest', 100)).to.include({
+            block_hash: hash('a'),
+            state_root: hash('b'),
+        });
+    });
+
+    it('requires two separated observations before clearing a stale signed fence', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
+        const h = harness({ due: [], tip: 106 });
+        expect(h.engine.signedRecord.claim(checkpoint('regtest', 100))).to.equal(true);
+        h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
+
+        await h.engine.reconcileCheckpointHeight(100);
+        expect(h.engine.signedRecord.held('regtest', 100)).to.include({
+            block_hash: hash('a'),
+            state_root: hash('b'),
+        });
+        clock.setSystemTime(Date.now() + h.engine.pollMs);
+        await h.engine.reconcileCheckpointHeight(100);
 
         expect(h.engine.signedRecord.held('regtest', 100)).to.equal(null);
+    });
+
+    it('keeps independent mismatch ages across interleaved peer and tick checks', async function () {
+        const clock = sinon.useFakeTimers({ now: 100000 });
+        const stored = [100, 101].map(height => checkpoint('regtest', height));
+        const h = harness({
+            stored,
+            due: [],
+            tip: 106,
+            indexerCall: async height => height === 1
+                ? block(1, { block_hash: hash('1') })
+                : block(height, { block_hash: hash('c'), state_root: hash('d') }),
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+        await h.engine.reconcileCheckpointHeight(101);
+        expect(h.invalidatedRows).to.deep.equal([]);
+        clock.setSystemTime(Date.now() + h.engine.pollMs - 1);
+        await h.engine.reconcileStoredCheckpoints();
+        expect(h.invalidatedRows).to.deep.equal([]);
+        clock.setSystemTime(Date.now() + 1);
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.invalidatedRows.map(row => row.block_index)).to.deep.equal([101, 100]);
+    });
+
+    it('rate-limits peer-triggered reconciliation independently per height', async function () {
+        const stored = [100, 101].map(height => checkpoint('regtest', height));
+        const h = harness({ stored, due: [], tip: 106 });
+
+        await h.engine.reconcileCheckpointHeight(100);
+        await h.engine.reconcileCheckpointHeight(100);
+        await h.engine.reconcileCheckpointHeight(101);
+
+        const checked = h.source.indexerCall.args.map(args => args[2].block_index);
+        expect(checked.filter(height => height === 100)).to.have.length(1);
+        expect(checked.filter(height => height === 101)).to.have.length(1);
+    });
+
+    it('continues due checkpoint work when tick reconciliation throws', async function () {
+        const h = harness({ due: [] });
+        sinon.stub(h.engine, 'reconcileStoredCheckpoints')
+            .rejects(new Error('reconcile query unavailable'));
+        sinon.stub(h.engine, 'checkpointNextDue').resolves(false);
+
+        await h.engine.tick();
+
+        expect(h.engine.checkpointNextDue.calledOnce).to.equal(true);
+        expect(h.engine.getStats().tick_failures).to.equal(0);
     });
 
     it('does not trust checkpoint replies from another chain identity', async function () {

@@ -63,6 +63,12 @@ function expectNoCadenceMessages(mesh) {
     expect(mesh.sent.filter(row => /^XCHK_/.test(row.type))).to.deep.equal([]);
 }
 
+function ageReconcileObservation(engine, blockIndex) {
+    const mismatch = engine.reconcileMismatches.get(engine.network + '|' + blockIndex);
+    expect(mismatch).to.be.an('object');
+    mismatch.observedAt -= engine.pollMs;
+}
+
 describe('snapshot checkpoint co-sign round', function () {
     for (const n of [3, 4]) {
         it('persists the same quorum row across ' + n + ' honest hubs', async function () {
@@ -248,10 +254,12 @@ describe('snapshot checkpoint co-sign refusals', function () {
             leader.hub.getPeerManager().broadcast('XSNP_SIGN_REQ', request);
             await flush();
             expect(repliesFrom(mesh, target)).to.have.length(0);
+            ageReconcileObservation(target.engine, cp.block_index);
+            await target.engine.reconcileStoredCheckpoints();
             leader.hub.getPeerManager().broadcast('XSNP_SIGN_REQ', request);
             await flush();
 
-            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(2);
+            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(1);
             expect(repliesFrom(mesh, target)).to.have.length(1);
         } finally {
             await stopMesh(mesh);
@@ -315,10 +323,12 @@ describe('snapshot checkpoint finalized refusal', function () {
 
             mesh.nodes[0].hub.getPeerManager().broadcast('XSNP_FINALIZED', message);
             await flush();
+            ageReconcileObservation(target.engine, cp.block_index);
+            await target.engine.reconcileStoredCheckpoints();
             mesh.nodes[0].hub.getPeerManager().broadcast('XSNP_FINALIZED', message);
             await flush();
 
-            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(2);
+            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(1);
             expect(await target.db.getSnapshotCheckpoint(
                 'BTC', mesh.network, cp.block_index)).to.include({
                 block_hash: cp.block_hash,
