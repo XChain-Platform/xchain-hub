@@ -58,7 +58,8 @@ function registerGateTests() {
             const h = harness({ network });
             await h.engine.tick();
             expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-            expect(h.source.indexerCall.called).to.equal(false);
+            expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+                .to.equal(true);
             expect(h.identity.sign.called).to.equal(false);
         });
     }
@@ -139,7 +140,8 @@ function registerSoleValidatorTests() {
     it('waits until the BTC tip reaches the checkpoint plus confirmations', async function () {
         const h = harness({ tip: 105 });
         await h.engine.tick();
-        expect(h.source.indexerCall.called).to.equal(false);
+        expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+            .to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
 
         h.setTip(106);
@@ -198,16 +200,6 @@ function registerRefusalTests() {
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
     });
 
-    it('refuses a payload that conflicts with the row already stored at B', async function () {
-        const h = harness({
-            stored: [checkpoint('regtest', 100, { block_hash: hash('c') })],
-        });
-        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [{ snapshot_block: 106 }]);
-        await h.engine.tick();
-        expect(h.identity.sign.called).to.equal(false);
-        expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-    });
-
     it('keeps the first signed payload and refuses another payload for the same B', async function () {
         const h = harness({ validators: [{ pubkey: key('1') }, { pubkey: key('2') }] });
         sinon.stub(h.engine, 'leadRound').resolves();
@@ -218,6 +210,20 @@ function registerRefusalTests() {
         expect(h.identity.sign.calledOnce).to.equal(true);
         expect(h.engine.leadRound.calledOnce).to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
+    });
+
+    it('refuses a payload that conflicts with the row already stored at B', async function () {
+        const stored = checkpoint('regtest', 100, { block_hash: hash('c') });
+        const h = harness({ stored: [stored], tip: 106 });
+        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [
+            { snapshot_block: 106 },
+        ]);
+
+        expect(await h.engine.checkpointNextDue()).to.equal(false);
+
+        expect(h.identity.sign.called).to.equal(false);
+        expect(h.db.invalidateSnapshotCheckpoint.called).to.equal(false);
+        expect(h.rows.get('BTC|regtest|100')).to.equal(stored);
     });
 }
 

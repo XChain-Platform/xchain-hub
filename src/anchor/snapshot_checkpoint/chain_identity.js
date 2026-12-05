@@ -108,12 +108,20 @@ async function learnBtcChainId(engine) {
     try {
         const stored = await db.getChainId('BTC', engine.network);
         const now = Date.now();
-        if (engine.chainIdReadAt !== undefined && now - engine.chainIdReadAt < REREAD_MS)
-            return stored;
+        if (engine.chainIdReadAt !== undefined && now - engine.chainIdReadAt < REREAD_MS) {
+            if (stored) engine.btcChainId = stored;
+            return stored || engine.btcChainId || null;
+        }
         engine.chainIdReadAt = now;
         const resolved = await readIndexerChainId(engine);
-        if (!resolved) return stored;
+        if (!resolved) {
+            if (stored) engine.btcChainId = stored;
+            return stored || engine.btcChainId || null;
+        }
         await adoptChainId(engine, stored, resolved);
+        engine.btcChainId = resolved;
+        engine.reconcileIdentityActual = resolved;
+        engine.reconcileIdentityReady = true;
         return resolved;
     } catch (error) {
         logger.warn(nodeUtil.format(

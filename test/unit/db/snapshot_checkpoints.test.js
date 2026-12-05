@@ -52,7 +52,9 @@ describe('snapshot checkpoints hub table', function () {
         expect(sql).to.match(/id\s+BIGINT\s+NOT NULL\s+AUTO_INCREMENT/);
         expect(sql).to.match(/state_root_version\s+INT\s+NOT NULL/);
         expect(sql).to.match(/validator_signatures\s+MEDIUMTEXT\s+NOT NULL/);
-        expect(sql).to.match(/UNIQUE KEY uq_snap_ckpt\s*\(chain, network, block_index\)/);
+        expect(sql).to.match(/invalidated_at\s+DATETIME\s+NULL\s+DEFAULT NULL/);
+        expect(sql).to.match(/active_block_index\s+BIGINT UNSIGNED\s+GENERATED ALWAYS/);
+        expect(sql).to.match(/UNIQUE KEY uq_snap_ckpt_active\s*\(chain, network, active_block_index\)/);
     });
 
     it('inserts idempotently and reports whether a row was written', async function () {
@@ -84,8 +86,40 @@ describe('snapshot checkpoints hub table', function () {
 
         expect(await db.getSnapshotCheckpoint('BTC', 'regtest', 994)).to.equal(checkpoint);
         expect(db.calls[0].sql).to.match(
-            /WHERE chain = \? AND network = \? AND block_index = \? LIMIT 1$/);
+            /WHERE chain = \? AND network = \? AND block_index = \? AND invalidated_at IS NULL LIMIT 1$/);
         expect(db.calls[0].args).to.deep.equal(['BTC', 'regtest', 994]);
+    });
+});
+
+describe('snapshot checkpoints hub table', function () {
+    it('lists only needed active checkpoint columns in a bounded descending window', async function () {
+        const rows = [{ block_index: 994 }];
+        const db = recordingDb(rows);
+
+        expect(await db.listActiveSnapshotCheckpoints('BTC', 'regtest', {
+            minBlockIndex: 980,
+            maxBlockIndex: 1000,
+            beforeBlockIndex: 999,
+            limit: 250,
+        })).to.equal(rows);
+        expect(db.calls[0]).to.deep.equal({
+            sql: 'SELECT block_index, block_hash, state_root, state_root_version ' +
+                'FROM snapshot_checkpoints WHERE chain = ? AND network = ? ' +
+                'AND invalidated_at IS NULL AND block_index >= ? AND block_index <= ? ' +
+                'AND block_index < ? ORDER BY block_index DESC LIMIT ?',
+            args: ['BTC', 'regtest', 980, 1000, 999, 100],
+        });
+    });
+
+    it('marks only the matching active checkpoint invalid', async function () {
+        const db = recordingDb({ affectedRows: 1 });
+        const blockHash = 'a'.repeat(64);
+
+        expect(await db.invalidateSnapshotCheckpoint('BTC', 'regtest', 994, blockHash))
+            .to.equal(true);
+        expect(db.calls[0].sql).to.include('SET invalidated_at = CURRENT_TIMESTAMP');
+        expect(db.calls[0].sql).to.include('AND invalidated_at IS NULL');
+        expect(db.calls[0].args).to.deep.equal(['BTC', 'regtest', 994, blockHash]);
     });
 
     it('lists ascending distinct due blocks and caps the parameterized limit', async function () {
@@ -100,6 +134,7 @@ describe('snapshot checkpoints hub table', function () {
         expect(db.calls[0].sql).to.include('cs.snapshot_block >= ?');
         expect(db.calls[0].sql).to.include('NOT EXISTS');
         expect(db.calls[0].sql).to.include('sc.block_index = cs.snapshot_block - ?');
+        expect(db.calls[0].sql).to.include('sc.invalidated_at IS NULL');
         expect(db.calls[0].sql).to.match(/ORDER BY cs\.snapshot_block ASC LIMIT \?$/);
         expect(db.calls[0].args).to.deep.equal(['regtest', 1000, 'BTC', 'regtest', 6, 100]);
     });

@@ -16,31 +16,20 @@
 
 const nodeUtil = require('node:util');
 const gateRegistry = require('../../consensus/gate_registry.js');
-const {
-    CANONICAL_REORG_BUFFER,
-} = require('../../consensus/snapshot_reorg_buffer.js');
-const {
-    snapshotCheckpointBlock,
-    snapshotCheckpointCanonical,
-} = require('../../consensus/snapshot_checkpoint/canonical.js');
+const { snapshotCheckpointCanonical } = require(
+    '../../consensus/snapshot_checkpoint/canonical.js');
 const { getLogger } = require('../../observability');
 const { onCapabilitySnapshotWritten } = require('../../lib/capability_snapshot_write.js');
 const { XSNP_SIGN_REQ, XSNP_SIGN, XSNP_FINALIZED } = require('./constants.js');
-const {
-    SNAPSHOT_LEADER_SKIP,
-    snapshotLeaderDecision,
-} = require('./leader.js');
-const { pickDueSnapshot } = require('./due.js');
-const { learnBtcChainId } = require('./chain_identity.js');
-const { snapshotCheckpointFromBlockHashes } = require('./payload.js');
+const checkpointDue = require('./checkpoint_due.js');
 const { createSnapshotSignedRecord } = require('./signed_record.js');
+const reconcile = require('./reconcile.js');
 const snapshotRound = require('./round.js');
 const snapshotStats = require('./stats.js');
 
 const logger = getLogger();
 const SNAPSHOT_CHECKPOINT_ACTIVATION =
     'anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION';
-const DUE_LIMIT = 10;
 const REGTEST_FALLBACK_POLL_MS = 1000;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
@@ -51,11 +40,6 @@ function payloadMatches(left, right) {
     } catch (_) {
         return false;
     }
-}
-
-function snapshotBlocks(rows) {
-    if (!Array.isArray(rows)) return [];
-    return rows.map(row => row && typeof row === 'object' ? row.snapshot_block : row);
 }
 
 function distinctValidators(validators) {
@@ -104,6 +88,9 @@ class SnapshotCheckpointEngine {
         this.fallbackTimer = null;
         this.stopWrittenListener = null;
         this.skipLogKeys = new Map();
+        this.reconcileMismatches = new Map();
+        this.reconcileFenceMismatches = new Map();
+        this.peerReconcileAt = new Map();
         snapshotStats.initialize(this);
         snapshotRound.initialize(this);
     }
@@ -112,6 +99,21 @@ class SnapshotCheckpointEngine {
         if (!this.source || !this.db) return;
         this._startedAt = Date.now();
         snapshotRound.start(this);
+        if (this.identity) {
+            try {
+                await this.learnReconcileChainIdentity();
+                const invalidated = await this.reconcileStoredCheckpoints({ full: true });
+                if (invalidated > 0) {
+                    for (let i = 0; i < checkpointDue.DUE_LIMIT; i++) {
+                        if (!await this.checkpointNextDue()) break;
+                    }
+                }
+            } catch (error) {
+                logger.warn(nodeUtil.format(
+                    'SnapshotCheckpointEngine: startup reconcile deferred:',
+                    error && error.message));
+            }
+        }
         this.pollTimer = setInterval(() => {
             this.tick().catch(error => logger.error(nodeUtil.format(
                 'SnapshotCheckpointEngine: tick error:', error && error.message)));
@@ -260,8 +262,15 @@ class SnapshotCheckpointEngine {
         this.ticking = true;
         try {
             // Before the scan: the scan only lists sets stamped with the stored chain id.
-            await learnBtcChainId(this);
-            for (let i = 0; i < DUE_LIMIT; i++) {
+            await this.learnReconcileChainIdentity();
+            try {
+                await this.reconcileStoredCheckpoints();
+            } catch (error) {
+                logger.warn(nodeUtil.format(
+                    'SnapshotCheckpointEngine: tick reconcile deferred:',
+                    error && error.message));
+            }
+            for (let i = 0; i < checkpointDue.DUE_LIMIT; i++) {
                 if (!await this.checkpointNextDue()) break;
             }
             this._lastTickOkAt = Date.now();
@@ -277,70 +286,42 @@ class SnapshotCheckpointEngine {
         }
     }
 
+    async captureReconcileChainIdentity() {
+        return reconcile.captureReconcileChainIdentity(this);
+    }
+
+    async learnReconcileChainIdentity() {
+        return reconcile.learnReconcileChainIdentity(this);
+    }
+
+    async reconcileChainIdentity() {
+        return reconcile.reconcileChainIdentity(this);
+    }
+
+    async reconcileStoredCheckpoints(options = {}) {
+        return reconcile.reconcileStoredCheckpoints(this, options);
+    }
+
+    async reconcileCheckpointHeight(blockIndex) {
+        return reconcile.reconcileCheckpointHeight(this, blockIndex);
+    }
+
+    async reconcileTargets(targets, context) {
+        return reconcile.reconcileTargets(this, targets, context);
+    }
+
+    async reconcileTarget(stored, blockIndex, context) {
+        return reconcile.reconcileTarget(this, stored, blockIndex, context);
+    }
+
     // One due snapshot: true only when this hub alone stored a new checkpoint for it.
     async checkpointNextDue() {
-        const roundInFlight = this.snapshotRounds.size > 0;
-        const rows = await this.db.listUncheckpointedSnapshotBlocks(
-            this.network, this.gateHeight(), CANONICAL_REORG_BUFFER, DUE_LIMIT);
-        const heights = await this.btcHeights() || {};
-        const due = pickDueSnapshot(snapshotBlocks(rows), {
-            inFlight: roundInFlight,
-            gateActive: block => this.gateActive(block),
-            blockOf: block => snapshotCheckpointBlock(block, this.network),
-            committedHeight: heights.committedHeight,
-            chainHeight: heights.chainHeight,
-            confirmations: this.confirmations,
-        });
-        if (!due) {
-            if (!roundInFlight) snapshotStats.recordDue(this, null, null);
-            return false;
-        }
-
-        const validators = await this.resolveValidators(due.snapshot_block);
-        const myPubkey = this.localPubkey();
-        const overdue = Number(heights.chainHeight) - due.block_index - this.confirmations;
-        snapshotStats.recordDue(this, due, overdue);
-        const decision = snapshotLeaderDecision(
-            due.block_index, validators, myPubkey, overdue);
-        if (!decision.leads) {
-            this.declineLeadership(due, decision);
-            return false;
-        }
-        const rank = decision.rank;
-        if (rank > 0) {
-            logger.info('SnapshotCheckpointEngine: leading BTC/' + this.network + '/' +
-                due.block_index + ' as fallback ' + rank + ', ' + overdue + ' blocks past due');
-        }
-
-        const block = await this.indexerCall('getblockhashes', {
-            block_index: due.block_index,
-        });
-        const cp = snapshotCheckpointFromBlockHashes(
-            this.network, block, due.block_index);
-        if (!cp) {
-            logger.warn('SnapshotCheckpointEngine: refusing rootless or malformed BTC block ' +
-                due.block_index);
-            return false;
-        }
-        if (!await this.claimPayload(cp)) return false;
-
-        const signature = {
-            pubkey: myPubkey,
-            sig: this.identity.sign(snapshotCheckpointCanonical(cp)),
-        };
-        if (validators.length === 1) return this.persistSoleCheckpoint(cp, signature);
-        await this.leadRound(cp, validators, due.snapshot_block, signature);
-        return false;
+        return checkpointDue.checkpointNextDue(this);
     }
 
     // Record why this hub does not lead a due snapshot and re-arm the wait when it must.
     declineLeadership(due, decision) {
-        const { reason, rank, waitBlocks } = decision;
-        this.noteSkip(reason, {
-            snapshotBlock: due.snapshot_block, blockIndex: due.block_index, rank, waitBlocks,
-        });
-        if (reason === SNAPSHOT_LEADER_SKIP.FALLBACK_WAIT ||
-            reason === SNAPSHOT_LEADER_SKIP.MISSING_DEPTH) this.scheduleFallbackTick();
+        return checkpointDue.declineLeadership(this, due, decision);
     }
 
     async claimPayload(cp) {
@@ -393,6 +374,11 @@ function numberOption(primary, secondary, fallback, allowZero) {
 module.exports = Object.assign(SnapshotCheckpointEngine, {
     SnapshotCheckpointEngine,
     SNAPSHOT_CHECKPOINT_ACTIVATION,
+    RECONCILE_FAILURE_LIMIT: reconcile.RECONCILE_FAILURE_LIMIT,
+    RECONCILE_INVALIDATION_LIMIT: reconcile.RECONCILE_INVALIDATION_LIMIT,
+    RECONCILE_PAGE_SIZE: reconcile.RECONCILE_PAGE_SIZE,
+    RECONCILE_RPC_LIMIT: reconcile.RECONCILE_RPC_LIMIT,
+    RECONCILE_WINDOW: reconcile.RECONCILE_WINDOW,
     XSNP_SIGN_REQ,
     XSNP_SIGN,
     XSNP_FINALIZED,

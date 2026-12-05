@@ -58,11 +58,31 @@ function createSnapshotSignedRecord(memory = SNAPSHOT_SIGNED_MEMORY) {
         return payload === undefined ? null : Object.assign({}, payload);
     }
 
+    function forget(network, blockIndex) {
+        if(typeof network !== 'string' || network.length === 0 ||
+            !Number.isSafeInteger(blockIndex) || blockIndex < 0) return false;
+        return records.delete(network + '|' + blockIndex);
+    }
+
     function size() {
         return records.size;
     }
 
-    return { claim, held, size };
+    function entries(network) {
+        if(typeof network !== 'string' || network.length === 0) return [];
+        const prefix = network + '|';
+        const result = [];
+        for(const [recordKey, payload] of records) {
+            if(!recordKey.startsWith(prefix)) continue;
+            const blockIndex = Number(recordKey.slice(prefix.length));
+            if(Number.isSafeInteger(blockIndex) && blockIndex >= 0) {
+                result.push(Object.assign({ block_index: blockIndex }, payload));
+            }
+        }
+        return result;
+    }
+
+    return { claim, entries, forget, held, size };
 }
 
 module.exports = { SNAPSHOT_SIGNED_MEMORY, createSnapshotSignedRecord };
