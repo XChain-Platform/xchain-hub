@@ -6,6 +6,11 @@
       "hash": "8c346e8b1cd6de45830f5118c9e98f8dc14642a442125e84510bf0693d8de7ca",
       "twins": []
     },
+    "anchor/publisher/reward/row_binding_gate": {
+      "path": "src/anchor/publisher/reward/row_binding_gate.js",
+      "hash": "87057f1777b1a23d696190bb48ba4a9550c93cb4c2fb5c616bd06439f471c4ec",
+      "twins": []
+    },
     "anchor_reward_activation": {
       "path": "src/consensus/gates/anchor_reward_gate.js",
       "hash": "7a99b4caa82fe705870a3c7d9dc1faeb4def1da1306e615bbfdaf850ba33947b",
@@ -30,9 +35,14 @@
       "hash": "550c123deb96e43a0c2f9d2d66e44a586922a810eee6a032e0acb90b80750eed",
       "twins": []
     },
+    "consensus/cross_chain/revive_discriminator": {
+      "path": "src/consensus/cross_chain/revive_discriminator.js",
+      "hash": "7ad58ccd6f6c2d9c09a148211063bc4f49e4175147f0b91de886dd1c2bd53b41",
+      "twins": []
+    },
     "consensus_rules_digest": {
       "path": "src/consensus_rules_digest.js",
-      "hash": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
+      "hash": "e5d1470d61b2d2304b7fec9c5025e66995e3cc9e6005b2dd222de026cfd272cc",
       "twins": [
         "xchain-indexer"
       ],
@@ -830,7 +840,7 @@
       "id": "price_scale_activation",
       "from": "49dd656650002b1570d1e1733f140f37f4ffd334ebeeae9daf6d9ff6f2cbf2ef",
       "to": "35f58aae3ea07744fbbf63c26f43db78d67c99c3d3a98baed66b7ca9ac95dc6d",
-      "reason": "XC\u002d3351 gate retirement",
+      "reason": "XC-3351 gate retirement",
       "date": "2026-10-18"
     },
     {
@@ -859,6 +869,27 @@
       "from": null,
       "to": "8c346e8b1cd6de45830f5118c9e98f8dc14642a442125e84510bf0693d8de7ca",
       "reason": "archive v1 content binding activation",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "anchor/publisher/reward/row_binding_gate",
+      "from": null,
+      "to": "87057f1777b1a23d696190bb48ba4a9550c93cb4c2fb5c616bd06439f471c4ec",
+      "reason": "finding 21285 reward row binding gate",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "consensus/cross_chain/revive_discriminator",
+      "from": null,
+      "to": "7ad58ccd6f6c2d9c09a148211063bc4f49e4175147f0b91de886dd1c2bd53b41",
+      "reason": "finding 21292 revive generation discriminator",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "consensus_rules_digest",
+      "from": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
+      "to": "e5d1470d61b2d2304b7fec9c5025e66995e3cc9e6005b2dd222de026cfd272cc",
+      "reason": "register the STRICT_WIRE_ROUND_TIME, V1_ARCHIVE_CONTENT_BINDING, BATCH_SLOT_CLAIM, REWARD_ROW_BINDING and REVIVE_DISCRIMINATOR activation rows",
       "date": "2026-12-05"
     }
   ]
