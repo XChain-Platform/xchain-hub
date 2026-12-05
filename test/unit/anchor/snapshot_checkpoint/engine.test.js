@@ -58,7 +58,8 @@ function registerGateTests() {
             const h = harness({ network });
             await h.engine.tick();
             expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-            expect(h.source.indexerCall.called).to.equal(false);
+            expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+                .to.equal(true);
             expect(h.identity.sign.called).to.equal(false);
         });
     }
@@ -139,7 +140,8 @@ function registerSoleValidatorTests() {
     it('waits until the BTC tip reaches the checkpoint plus confirmations', async function () {
         const h = harness({ tip: 105 });
         await h.engine.tick();
-        expect(h.source.indexerCall.called).to.equal(false);
+        expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+            .to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
 
         h.setTip(106);
@@ -209,14 +211,30 @@ function registerRefusalTests() {
         expect(h.engine.leadRound.calledOnce).to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
     });
+
+    it('refuses a payload that conflicts with the row already stored at B', async function () {
+        const stored = checkpoint('regtest', 100, { block_hash: hash('c') });
+        const h = harness({ stored: [stored], tip: 106 });
+        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [
+            { snapshot_block: 106 },
+        ]);
+
+        expect(await h.engine.checkpointNextDue()).to.equal(false);
+
+        expect(h.identity.sign.called).to.equal(false);
+        expect(h.db.invalidateSnapshotCheckpoint.called).to.equal(false);
+        expect(h.rows.get('BTC|regtest|100')).to.equal(stored);
+    });
 }
 
 function registerReorgTests() {
     it('invalidates a reorged checkpoint, hides it, and signs its canonical replacement', async function () {
-        const h = harness();
+        const h = harness({ tip: 106 });
         await h.engine.tick();
         h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
 
+        await h.engine.tick();
+        expect(h.invalidatedRows).to.have.length(0);
         await h.engine.tick();
 
         expect(h.invalidatedRows).to.have.length(1);
@@ -233,7 +251,7 @@ function registerReorgTests() {
     });
 
     it('leaves an unchanged checkpoint untouched', async function () {
-        const h = harness();
+        const h = harness({ tip: 106 });
         await h.engine.tick();
         const stored = Object.assign({}, h.rows.get('BTC|regtest|100'));
 
@@ -254,9 +272,12 @@ function registerReorgTests() {
         const h = harness({
             stored: [stale],
             block: block(100, { block_hash: hash('c'), state_root: hash('d') }),
+            tip: 106,
         });
 
         await h.engine.start();
+        expect(h.invalidatedRows).to.have.length(0);
+        await h.engine.tick();
         await h.engine.stop();
 
         expect(h.invalidatedRows).to.have.length(1);
@@ -265,6 +286,147 @@ function registerReorgTests() {
             state_root: hash('d'),
         });
         expect(h.identity.sign.calledOnce).to.equal(true);
+    });
+
+    it('contains a thrown indexer error to its row and continues the scan', async function () {
+        const stored = [100, 101, 102].map(height => checkpoint('regtest', height));
+        const h = harness({
+            stored,
+            due: [],
+            tip: 102,
+            indexerCall: async height => {
+                if (height === 1) return block(1, { block_hash: hash('1') });
+                if (height === 101) throw new Error('transient indexer fault');
+                return block(height);
+            },
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.source.indexerCall.args.map(args => args[2].block_index))
+            .to.deep.equal([1, 102, 101, 100]);
+        expect(h.invalidatedRows).to.deep.equal([]);
+    });
+
+    it('stops after consecutive unavailable rows from a lagging indexer', async function () {
+        const stored = [100, 101, 102, 103].map(height => checkpoint('regtest', height));
+        const h = harness({
+            stored,
+            due: [],
+            tip: 104,
+            indexerCall: async height => {
+                if (height === 1) return block(1, { block_hash: hash('1') });
+                return height > 100 ? null : block(height);
+            },
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.source.indexerCall.args.map(args => args[2].block_index))
+            .to.deep.equal([1, 103, 102, 101]);
+        expect(h.invalidatedRows).to.deep.equal([]);
+    });
+
+    it('invalidates several stale rows only after a confirming pass', async function () {
+        const stored = [100, 101].map(height => checkpoint('regtest', height));
+        const h = harness({
+            stored,
+            due: [],
+            tip: 106,
+            indexerCall: async height => height === 1
+                ? block(1, { block_hash: hash('1') })
+                : block(height, { block_hash: hash('c'), state_root: hash('d') }),
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+        expect(h.invalidatedRows).to.have.length(0);
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.invalidatedRows.map(row => row.block_index)).to.deep.equal([101, 100]);
+    });
+
+    it('caps mass invalidation at three rows in one pass', async function () {
+        const stored = [100, 101, 102, 103, 104]
+            .map(height => checkpoint('regtest', height));
+        const h = harness({
+            stored,
+            due: [],
+            tip: 106,
+            indexerCall: async height => height === 1
+                ? block(1, { block_hash: hash('1') })
+                : block(height, { block_hash: hash('c'), state_root: hash('d') }),
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.invalidatedRows.map(row => row.block_index)).to.deep.equal([104, 103, 102]);
+        expect([...h.rows.values()].map(row => row.block_index).sort()).to.deep.equal([100, 101]);
+    });
+
+    it('bounds poll reconciliation to the newest sixteen BTC heights', async function () {
+        const h = harness({
+            stored: [checkpoint('regtest', 984), checkpoint('regtest', 985)],
+            due: [],
+            tip: 1000,
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.db.listActiveSnapshotCheckpoints.firstCall.args).to.deep.equal([
+            'BTC', 'regtest', { minBlockIndex: 985, maxBlockIndex: 1000, limit: 11 },
+        ]);
+        expect(h.source.indexerCall.args.map(args => args[2].block_index))
+            .to.deep.equal([1, 985]);
+    });
+
+    it('clears a stale signed fence even when no checkpoint row exists', async function () {
+        const h = harness({ due: [], tip: 106 });
+        expect(h.engine.signedRecord.claim(checkpoint('regtest', 100))).to.equal(true);
+        h.setBlock(block(100, { block_hash: hash('c'), state_root: hash('d') }));
+
+        await h.engine.reconcileCheckpointHeight(100);
+
+        expect(h.engine.signedRecord.held('regtest', 100)).to.equal(null);
+    });
+
+    it('does not trust checkpoint replies from another chain identity', async function () {
+        const h = harness({
+            network: 'testnet',
+            stored: [checkpoint('testnet', 100)],
+            due: [],
+            tip: 106,
+            indexerChainId: hash('2'),
+        });
+
+        await h.engine.reconcileStoredCheckpoints();
+
+        expect(h.db.listActiveSnapshotCheckpoints.called).to.equal(false);
+        expect(h.db.invalidateSnapshotCheckpoint.called).to.equal(false);
+    });
+
+    it('pages one full descending sweep during startup', async function () {
+        const stored = Array.from({ length: 51 }, (_, index) =>
+            checkpoint('regtest', index + 2));
+        const h = harness({ stored, due: [], tip: 60 });
+
+        await h.engine.start();
+        await h.engine.stop();
+
+        expect(h.db.listActiveSnapshotCheckpoints.callCount).to.equal(2);
+        expect(h.db.listActiveSnapshotCheckpoints.firstCall.args[2])
+            .to.deep.equal({ beforeBlockIndex: undefined, limit: 50 });
+        expect(h.db.listActiveSnapshotCheckpoints.secondCall.args[2])
+            .to.deep.equal({ beforeBlockIndex: 3, limit: 50 });
+    });
+
+    it('continues startup when the reconcile query is unavailable', async function () {
+        const h = harness({ due: [] });
+        h.db.listActiveSnapshotCheckpoints = sinon.stub().rejects(new Error('migration pending'));
+
+        await h.engine.start();
+        expect(h.engine.pollTimer).to.not.equal(null);
+        await h.engine.stop();
     });
 }
 

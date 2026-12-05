@@ -26,6 +26,9 @@ const COLUMNS = [
     'chain', 'network', 'block_index', 'block_hash', 'state_root',
     'state_root_version', 'validator_signatures'
 ];
+const RECONCILE_COLUMNS = [
+    'block_index', 'block_hash', 'state_root', 'state_root_version'
+];
 
 module.exports = {
     async deleteSnapshotCheckpointsByChainAndNetwork(chain, network) {
@@ -51,11 +54,29 @@ module.exports = {
         return rows && rows.length ? rows[0] : null;
     },
 
-    async listActiveSnapshotCheckpoints(chain, network) {
+    async listActiveSnapshotCheckpoints(chain, network, options = {}) {
+        const requestedLimit = Number(options.limit);
+        const limit = Number.isSafeInteger(requestedLimit)
+            ? Math.max(1, Math.min(100, requestedLimit))
+            : 100;
+        const where = ['chain = ?', 'network = ?', 'invalidated_at IS NULL'];
+        const args = [chain, network];
+        if (Number.isSafeInteger(options.minBlockIndex) && options.minBlockIndex >= 0) {
+            where.push('block_index >= ?');
+            args.push(options.minBlockIndex);
+        }
+        if (Number.isSafeInteger(options.maxBlockIndex) && options.maxBlockIndex >= 0) {
+            where.push('block_index <= ?');
+            args.push(options.maxBlockIndex);
+        }
+        if (Number.isSafeInteger(options.beforeBlockIndex) && options.beforeBlockIndex > 0) {
+            where.push('block_index < ?');
+            args.push(options.beforeBlockIndex);
+        }
+        args.push(limit);
         return this.doQuery(
-            'SELECT * FROM snapshot_checkpoints WHERE chain = ? AND network = ? ' +
-            'AND invalidated_at IS NULL ORDER BY block_index ASC',
-            [chain, network]);
+            'SELECT ' + RECONCILE_COLUMNS.join(', ') + ' FROM snapshot_checkpoints WHERE ' +
+            where.join(' AND ') + ' ORDER BY block_index DESC LIMIT ?', args);
     },
 
     async invalidateSnapshotCheckpoint(chain, network, blockIndex, blockHash) {

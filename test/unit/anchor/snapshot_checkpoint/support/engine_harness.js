@@ -48,6 +48,7 @@ function harness(options = {}) {
     let committedHeight = options.committedHeight === undefined ? tip : options.committedHeight;
     let chainHeight = options.chainHeight === undefined ? tip : options.chainHeight;
     let indexerBlock = options.block || null;
+    let chainId = options.chainId || hash('1');
 
     for (const cp of options.stored || []) {
         rows.set([cp.chain, cp.network, cp.block_index].join('|'), cp);
@@ -58,9 +59,18 @@ function harness(options = {}) {
             .map(snapshotBlock => ({ snapshot_block: snapshotBlock }))),
         getSnapshotCheckpoint: sinon.spy(async (chain, cpNetwork, blockIndex) =>
             rows.get([chain, cpNetwork, blockIndex].join('|')) || null),
-        listActiveSnapshotCheckpoints: sinon.spy(async (chain, cpNetwork) =>
+        getChainId: sinon.spy(async () => chainId),
+        setChainId: sinon.spy(async (chain, cpNetwork, value) => { chainId = value; }),
+        listActiveSnapshotCheckpoints: sinon.spy(async (chain, cpNetwork, scan = {}) =>
             [...rows.values()].filter(row => row.chain === chain && row.network === cpNetwork)
-                .sort((left, right) => left.block_index - right.block_index)),
+                .filter(row => !Number.isSafeInteger(scan.minBlockIndex) ||
+                    row.block_index >= scan.minBlockIndex)
+                .filter(row => !Number.isSafeInteger(scan.maxBlockIndex) ||
+                    row.block_index <= scan.maxBlockIndex)
+                .filter(row => !Number.isSafeInteger(scan.beforeBlockIndex) ||
+                    row.block_index < scan.beforeBlockIndex)
+                .sort((left, right) => right.block_index - left.block_index)
+                .slice(0, scan.limit || 100)),
         invalidateSnapshotCheckpoint: sinon.spy(async (chain, cpNetwork, blockIndex, blockHash) => {
             const rowKey = [chain, cpNetwork, blockIndex].join('|');
             const row = rows.get(rowKey);
@@ -96,10 +106,15 @@ function harness(options = {}) {
         })),
         resolveCapabilityValidators: sinon.spy(async () => validators),
         indexerCall: sinon.spy(async (chain, method, params) => {
-            const answer = indexerBlock || block(params.block_index);
             expect(chain).to.equal('BTC');
             expect(method).to.equal('getblockhashes');
-            expect(params).to.deep.equal({ block_index: answer.block_index });
+            if (typeof options.indexerCall === 'function')
+                return options.indexerCall(params.block_index);
+            const answer = params.block_index === 1
+                ? block(1, { block_hash: options.indexerChainId || chainId })
+                : indexerBlock && indexerBlock.block_index === params.block_index
+                    ? indexerBlock
+                    : block(params.block_index);
             return Object.assign({}, answer);
         }),
     };

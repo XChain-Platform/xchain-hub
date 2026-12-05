@@ -230,6 +230,33 @@ describe('snapshot checkpoint co-sign refusals', function () {
             await stopMesh(mesh);
         }
     });
+
+    it('reconciles a conflicting stored row when a sign request arrives', async function () {
+        const mesh = await startMesh({ n: 3 });
+        try {
+            const cp = await checkpoint(mesh);
+            const leader = mesh.leaderAt(cp.block_index);
+            const target = mesh.nodes.find(node => node !== leader);
+            await target.db.insertSnapshotCheckpoint({
+                ...cp,
+                block_hash: 'e'.repeat(64),
+                validator_signatures: '[]',
+            });
+            sinon.spy(target.engine, 'reconcileCheckpointHeight');
+            const request = buildSnapshotSignRequest(leader.identity, SNAPSHOT_BLOCK, cp);
+
+            leader.hub.getPeerManager().broadcast('XSNP_SIGN_REQ', request);
+            await flush();
+            expect(repliesFrom(mesh, target)).to.have.length(0);
+            leader.hub.getPeerManager().broadcast('XSNP_SIGN_REQ', request);
+            await flush();
+
+            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(2);
+            expect(repliesFrom(mesh, target)).to.have.length(1);
+        } finally {
+            await stopMesh(mesh);
+        }
+    });
 });
 
 describe('snapshot checkpoint finalized refusal', function () {
@@ -269,6 +296,34 @@ describe('snapshot checkpoint finalized refusal', function () {
             expect(await target.db.getSnapshotCheckpoint(
                 'BTC', mesh.network, cp.block_index)).to.equal(null);
             expectNoCadenceMessages(mesh);
+        } finally {
+            await stopMesh(mesh);
+        }
+    });
+
+    it('reconciles a conflicting stored row when a FINALIZED message arrives', async function () {
+        const { mesh, cp, signatures } = await finalizedFixture();
+        try {
+            const target = mesh.nodes[1];
+            await target.db.insertSnapshotCheckpoint({
+                ...cp,
+                state_root: 'e'.repeat(64),
+                validator_signatures: '[]',
+            });
+            sinon.spy(target.engine, 'reconcileCheckpointHeight');
+            const message = buildSnapshotFinalized(SNAPSHOT_BLOCK, cp, signatures.slice(0, 3));
+
+            mesh.nodes[0].hub.getPeerManager().broadcast('XSNP_FINALIZED', message);
+            await flush();
+            mesh.nodes[0].hub.getPeerManager().broadcast('XSNP_FINALIZED', message);
+            await flush();
+
+            expect(target.engine.reconcileCheckpointHeight.callCount).to.equal(2);
+            expect(await target.db.getSnapshotCheckpoint(
+                'BTC', mesh.network, cp.block_index)).to.include({
+                block_hash: cp.block_hash,
+                state_root: cp.state_root,
+            });
         } finally {
             await stopMesh(mesh);
         }

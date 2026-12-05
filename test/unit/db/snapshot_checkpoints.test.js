@@ -90,15 +90,22 @@ describe('snapshot checkpoints hub table', function () {
         expect(db.calls[0].args).to.deep.equal(['BTC', 'regtest', 994]);
     });
 
-    it('lists only active checkpoints in height order', async function () {
+    it('lists only needed active checkpoint columns in a bounded descending window', async function () {
         const rows = [{ block_index: 994 }];
         const db = recordingDb(rows);
 
-        expect(await db.listActiveSnapshotCheckpoints('BTC', 'regtest')).to.equal(rows);
+        expect(await db.listActiveSnapshotCheckpoints('BTC', 'regtest', {
+            minBlockIndex: 980,
+            maxBlockIndex: 1000,
+            beforeBlockIndex: 999,
+            limit: 250,
+        })).to.equal(rows);
         expect(db.calls[0]).to.deep.equal({
-            sql: 'SELECT * FROM snapshot_checkpoints WHERE chain = ? AND network = ? ' +
-                'AND invalidated_at IS NULL ORDER BY block_index ASC',
-            args: ['BTC', 'regtest'],
+            sql: 'SELECT block_index, block_hash, state_root, state_root_version ' +
+                'FROM snapshot_checkpoints WHERE chain = ? AND network = ? ' +
+                'AND invalidated_at IS NULL AND block_index >= ? AND block_index <= ? ' +
+                'AND block_index < ? ORDER BY block_index DESC LIMIT ?',
+            args: ['BTC', 'regtest', 980, 1000, 999, 100],
         });
     });
 
