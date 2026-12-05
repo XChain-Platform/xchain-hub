@@ -88,6 +88,7 @@ function memDb(rows) {
         queries: 0,
         async doQuery(sql, params) {
             this.queries++;
+            if (/consensus_state/.test(sql)) return [];
             if (!/FROM price_snapshots/.test(sql)) throw new Error('unexpected query: ' + sql);
             let [first, last, status] = params;
             return this.rows

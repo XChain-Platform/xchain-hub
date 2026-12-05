@@ -29,6 +29,7 @@ const swq = require('../../consensus/stake_weighted_quorum.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { XANCREWARD, XANCPUB_SIGN_REQ, XANCPUB_SIGN } = require('./constants.js');
 const attestRoundMethods = require('./attest_round.js');
+const rowBindingGate = require('./reward/row_binding_gate.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -278,7 +279,9 @@ module.exports = {
             return { network, snapshotBlock, rewardType, chain, publisher, txid, sender, roundRef, version, blockIndex, cpSeq };
     },
 
-    async federatedRewardSigningSet(d, network, snapshotBlock, sender, publisher){
+    async federatedRewardSigningSet(d, network, snapshotBlock, sender, publisher, signatureVerified){
+        if(!signatureVerified && !ValidatorIdentity.verify(
+            this.rewardFederationCanonical(d), String(d.sig || ''), sender)) return null;
         // The signing/quorum set at the reward's snapshot_block, resolved LOCALLY. This is the
         // same set + weighting the indexer re-verifies against, so a quorum this hub accepts is
         // one the derive path will accept too.
@@ -287,10 +290,23 @@ module.exports = {
         if(pubkeys.size === 0) return null;                                       // unresolved set: fail closed, exactly like every other path here
         if(!pubkeys.has(sender))    return null;                                  // relayer is not one of ours
         if(!pubkeys.has(publisher)) return null;                                  // the earner must itself hold oracle_publish, or the indexer drops it anyway
-        if(!ValidatorIdentity.verify(this.rewardFederationCanonical(d), String(d.sig || ''), sender)) return null;
             return { signingSet, pubkeys };
     },
 
+    async federatedRewardLocalRow(tuple){
+        if(!rowBindingGate.isRewardRowBindingActive(tuple.network, tuple.snapshotBlock)) return true;
+        let rows = await this.db.getStateCheckpointByChain(
+            tuple.chain, tuple.network, tuple.blockIndex, tuple.cpSeq);
+        if(!rows || rows.length === 0) return false;
+        let row = rows[0];
+        if(tuple.rewardType === 'anchor_archive')
+            return Number(row.snapshot_block) === tuple.snapshotBlock;
+        if(String(row.anchor_txid || '').toLowerCase() !== tuple.txid) return false;
+        let stamped = await this.db.getStateCheckpointsMaxSnapshotBlockByAnchorTxid(
+            tuple.network, tuple.txid);
+        return Boolean(stamped && stamped[0] &&
+            Number(stamped[0].last_block) === tuple.snapshotBlock);
+    },
     federatedAttestSigners(d, network, snapshotBlock, rewardType, roundRef, publisher, pubkeys){
         // Rebuild the XANCPUB canonical from the tuple and the FROZEN amount. Nothing from the
         // wire enters it, so an inflated reward_amount cannot be co-signed into existence.
@@ -341,9 +357,8 @@ module.exports = {
     // this hub's OWN state; the message supplies identity, never authority:
     //   1. the derive flag-day gate, per the row's own snapshot_block, so an inert network
     //      writes nothing at all;
-    //   2. the sender's signature over the transport canonical, and the sender's membership
-    //      in OUR oracle_publish set at snapshot_block (anti-flood: an outsider cannot make
-    //      us run the verification work, let alone queue an entry);
+    //   2. the sender's signature over the transport canonical, then the gated local-row
+    //      binding, before any block-pinned oracle_publish lookup;
     //   3. the XANCPUB quorum, re-verified against OUR OWN oracle_publish set at
     //      snapshot_block with the canonical rebuilt LOCALLY from the tuple and the FROZEN
     //      amount, so a forged, short, or amount-inflated quorum verifies against nothing;
@@ -359,8 +374,9 @@ module.exports = {
         let tuple = this.federatedRewardTuple(d);
         if(!tuple) return;
         let { network, snapshotBlock, rewardType, chain, publisher, txid, sender, roundRef, version, blockIndex, cpSeq } = tuple;
-
-        let set = await this.federatedRewardSigningSet(d, network, snapshotBlock, sender, publisher);
+        if(!ValidatorIdentity.verify(this.rewardFederationCanonical(d), String(d.sig || ''), sender)) return;
+        if(!(await this.federatedRewardLocalRow(tuple))) return;
+        let set = await this.federatedRewardSigningSet(d, network, snapshotBlock, sender, publisher, true);
         if(!set) return;
         let { signingSet, pubkeys } = set;
         let { signers, sigs } = this.federatedAttestSigners(d, network, snapshotBlock, rewardType, roundRef, publisher, pubkeys);

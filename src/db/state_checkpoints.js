@@ -187,6 +187,11 @@ module.exports = {
         return this.doQuery('SELECT MAX(snapshot_block) AS last_block FROM state_checkpoints WHERE network = ?', [network]);
     },
 
+    // Reads the bundle snapshot stamped by one anchor transaction.
+    async getStateCheckpointsMaxSnapshotBlockByAnchorTxid(network, anchorTxid) {
+        return this.doQuery('SELECT MAX(snapshot_block) AS last_block FROM state_checkpoints WHERE network = ? AND anchor_txid = ?', [network, anchorTxid]);
+    },
+
     // Updates state_checkpoints.
     // Moved here from src/anchor/publisher.js:1329, src/anchor/publisher.js:3240.
     async updateStateCheckpoint(txid, chain, network, block_index, checkpoint_seq) {

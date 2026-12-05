@@ -55,12 +55,13 @@ const logger = getLogger();
 // with a proposal.
 const leaderPart   = require('./batch_signer/leader.js');
 const followerPart = require('./batch_signer/follower.js');
+const slotClaimPart = require('./batch_signer/slot_claim.js');
 const followerHandleSignReq = followerPart.handleSignReq;
 const followerSignIfReproduced = followerPart.signIfReproduced;
 const followerMethods = Object.assign({}, followerPart);
 delete followerMethods.handleSignReq;
 delete followerMethods.signIfReproduced;
-const PARTS = [leaderPart, followerMethods];
+const PARTS = [leaderPart, followerMethods, slotClaimPart];
 
 const XPRICEB_SIGN_REQ = 'XPRICEB_SIGN_REQ';
 const XPRICEB_SIGN     = 'XPRICEB_SIGN';
