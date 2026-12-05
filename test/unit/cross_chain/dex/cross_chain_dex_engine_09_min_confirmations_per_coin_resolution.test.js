@@ -230,8 +230,10 @@ const feature19insertMatchRowRetractedRowReviveReviveRow = () => ({
   b_ownership: 0,
   b_payout_addr: 'Lb',
   b_payout_legs: null,
-  a_push_generation: 0,
-  b_push_generation: 0
+  a_push_generation: 5,
+  b_push_generation: 6,
+  snapshot_block: 100,
+  network: 'regtest'
 });
 function registerFeature19insertMatchRowRetractedRowRevivePart1() {
   it('revives a retracted row to finalized when INSERT IGNORE no-ops', async function () {
@@ -250,7 +252,22 @@ function registerFeature19insertMatchRowRetractedRowRevivePart1() {
     expect(inserted).to.be.true;
     let updateSql = q.getCall(1).args[0];
     expect(updateSql).to.match(/UPDATE cross_chain_matches SET status = 'finalized'/);
+    expect(updateSql).to.match(/a_push_generation = \?, b_push_generation = \?/);
+    expect(q.getCall(1).args[1]).to.deep.equal(['[]', 0, 1700000000, 5, 6, 'm'.repeat(64)]);
     expect(updateSql).to.match(/status = 'retracted'/);
+  });
+  it('keeps the legacy revive update byte-compatible while the gate is unarmed', async function () {
+    let hub = makeDexHub();
+    let q = sinon.stub();
+    q.onCall(0).resolves({ affectedRows: 0 });
+    q.onCall(1).resolves({ affectedRows: 1 });
+    hub.db.doQuery = q;
+    let eng = new CrossChainDexEngine(hub);
+    let row = feature19insertMatchRowRetractedRowReviveReviveRow();
+    row.network = 'mainnet';
+    await eng.insertMatchRow(row);
+    expect(q.getCall(1).args[0]).to.not.match(/a_push_generation = \?/);
+    expect(q.getCall(1).args[1]).to.deep.equal(['[]', 0, 1700000000, 'm'.repeat(64)]);
   });
   it('stays a no-op when the existing row is already finalized (no double-count)', async function () {
     let hub = makeDexHub();
