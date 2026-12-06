@@ -28,12 +28,12 @@ const hubConfig = require('../config');
 const { selectReading } = require('../peers/hub_db/landing_watermark.js');
 const nodeUtil = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
-const { getLogger } = require('../observability');
+const { getLogger } = require('../observability'); const { boundedErrorCode } = require('../observability/bounded_error_code.js');
 const { lagRefusal, resolveBtcCheckpointHeights } = require('./btc_checkpoint_heights.js');
 const logger = getLogger(); const { REASONS, classifyFetchError } = require('../validators/consensus_input_monitor.js');
-// A null tip ends rounds before any snapshot fetch, so only this feeds the gate monitor; failures only (the stake-share watcher reads this path too).
+// Feed direct-path failures to the gate monitor; no success twin, since a pushed-tip read never
+// contacts the indexer and would zero the streak and 429 backoff the snapshot fetches build.
 const tipFailed = (hub, reason, why) => { const m = hub.capabilitySnapshot && hub.capabilitySnapshot.monitor; if(m && m.recordFailure) try { m.recordFailure('getlatestblock', reason, why); } catch (_) { /* observability only */ } };
-
 // One store per asynchronous proposal flow. The WeakMap keeps separate hub instances
 // isolated even when tests or embedded callers deliberately use more than one in a scope.
 const admissionTipMemo = new AsyncLocalStorage();
@@ -97,7 +97,7 @@ class ChainTips {
             return directHeight;
         } catch (err) {
             logger.error(nodeUtil.format('XChainHub: failed to resolve BTC latest block from indexer:', err));
-            tipFailed(this, classifyFetchError(err), 'getlatestblock: ' + (err && err.message)); return null;
+            tipFailed(this, classifyFetchError(err), 'getlatestblock: ' + boundedErrorCode(err)); return null;
         }
     }
 

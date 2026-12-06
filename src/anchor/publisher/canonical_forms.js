@@ -24,7 +24,6 @@
 'use strict';
 
 const crypto = require('crypto');
-const { MATCH_KEYS, CALL_KEYS } = require('./constants.js');
 const checkpointForms = require('../checkpoint_engine/canonical_forms.js');
 const { hasSupersedeFields } = require('../checkpoint_engine/supersede_suffix.js');
 const eq = require('../../consensus/equivocation_header.js');
@@ -36,7 +35,7 @@ const { foldArchiveSuffix } = require('./fold/wrapper_canonical.js');
 const { foldArchiveSplitter, NO_HEAD_ROOM } = require('./fold/archive_head_budget.js');
 const { foldArchiveAnchorRequest, foldArchiveRowMatches } = require('./fold/archive_existence.js');
 const { listIdsOf } = require('./archive/list/list_rows_select.js');
-const rewardMembershipKeys = require('./archive/reward_membership/keys.js');
+const recordShapes = require('./canonical/record_shapes.js');
 const ANCHOR_FOLD_GATE = 'anchor_fold_activation.ANCHOR_FOLD_ACTIVATION';
 // Folds send and reward only v3; a non-v3 row (say a v1 archive head) is undetermined, never adopted
 const FOLD_SECTION_VERSION = 3;
@@ -100,7 +99,7 @@ function foldArchiveResult(ctx, cp, batchSeq, archive, wire, splitter, wrapperSe
         })),
         priceIds: rows.prices.map(r => ({
             round_number: Number(r.round_number), coin_pair: String(r.coin_pair),
-            status: String(r.status), batch_block_time: Number(r.batch_block_time),
+            status: String(r.status), batch_block_time: Number(r.batch_block_time), reference_block: Number(r.reference_block), source_action_index: r.source_action_index == null ? null : Number(r.source_action_index),
             proof_sha: crypto.createHash('sha256').update(String(r.consensus_proof)).digest('hex')
         })),
         tombstoneIds: rows.tombstones.map(r => ({
@@ -137,12 +136,16 @@ const foldPublisherMethods = {
         if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
         let wire = this.archiveWire(archive.json, splitter);
         let canonical = foldArchiveCanonical(wrapper, batchSeq, archive.count, wire.crc, wire.chunks.length);
-        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
-        let signatures = [];
-        if(me && signingSet.some(v => String(v.pubkey).toLowerCase() === me))
-            signatures.push({ pubkey: me, sig: this.identity.sign(canonical) });
         return foldArchiveResult(this, cp, batchSeq, archive, wire, splitter, wrapperSectionIndex,
-                                 signatures, canonical, signingSet, rows, rewardRows);
+                                 [], canonical, signingSet, rows, rewardRows);
+    },
+
+    async finalizeFoldArchiveSection(draft){
+        if(!draft || !(await this.claimArchiveWrapperSlot(draft.canonical))) return null;
+        const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
+        if(me && draft.validators.some(v => String(v.pubkey).toLowerCase() === me))
+            draft.signatures.push({ pubkey: me, sig: this.identity.sign(draft.canonical) });
+        return draft;
     },
 
     foldArchiveRequest(round){
@@ -157,7 +160,9 @@ const foldPublisherMethods = {
         };
     },
 
-    // Never checks the sender's election, so it claims the wrapper slot only once `admitted` (this envelope's bundle verdict) is true.
+    // The bundle verdict supplies the sender election check. Observe its signed archive
+    // request before a higher seq declines co-signing, but claim the wrapper slot only
+    // after every archive check succeeds.
     async coSignFoldArchiveRequest(envelope, admitted){
         let d = envelope && envelope.data;
         let a = d && d.archive;
@@ -181,16 +186,24 @@ const foldPublisherMethods = {
         let local = await this.db.getStateCheckpointByChain(
             String(cp.chain), String(d.network), Number(cp.block_index), Number(cp.checkpoint_seq));
         let mine = this.ownArchiveWrapper(local, cp);
-        if(!mine || Number(await this.getNextBatchSeq()) !== Number(a.batch_seq)) return null;
-        let canonical = foldArchiveCanonical(local[0], Number(a.batch_seq), Number(a.match_count),
+        let batchSeq = Number(a.batch_seq);
+        if(!mine || !Number.isSafeInteger(batchSeq)) return null;
+        let nextSeq = Number(await this.getNextBatchSeq());
+        if(batchSeq < nextSeq) return null;
+        let canonical = foldArchiveCanonical(local[0], batchSeq, Number(a.match_count),
                                              String(a.batch_crc32), Number(a.total_chunks));
         if(!ValidatorIdentity.verify(canonical, String(a.sig || ''), sender)) return null;
+        // Await admission before signing-set and body verification because this
+        // observation also serves hubs that cannot co-sign or reject the body bytes.
+        if((await admitted) !== true) return null;
+        this.recordObservedArchiveLeader(batchSeq, sender, cp);
+        if(nextSeq !== batchSeq) return null;
         let signingSet = await this.archiveSigningSet(mine);
         if(!signingSet.some(v => String(v.pubkey).toLowerCase() === myPubkey)) return null;
         let archive = this.decodeArchiveProposal(a);
         if(!archive || !(await this.verifyArchiveAgainstLocal(
             archive, Number(mine.snapshot_block), mine.network))) return null;
-        if((await admitted) !== true || !(await this.claimArchiveWrapperSlot(canonical))) return null;
+        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
         return {
             batchSeq: Number(a.batch_seq), sender, cp, archive, batchCrc32: String(a.batch_crc32).toLowerCase(),
             matchCount: Number(a.match_count), totalChunks: Number(a.total_chunks),
@@ -250,8 +263,10 @@ const foldPublisherMethods = {
             timer = setTimeout(() => resolve(null), waitMs);
             if(timer.unref) timer.unref();
         });
-        try { return await Promise.race([this.buildFoldArchiveSection(group, network), timeout]); }
+        let draft;
+        try { draft = await Promise.race([this.buildFoldArchiveSection(group, network), timeout]); }
         finally { if(timer) clearTimeout(timer); }
+        return draft ? this.finalizeFoldArchiveSection(draft) : null;
     },
 
     suppressLegacyArchiveLeg(){
@@ -297,15 +312,17 @@ const foldPublisherMethods = {
 
     async completeFoldArchive(archiveSection, signer, txid){
         if(!archiveSection) return;
-        await this.markArchiveSent(String(archiveSection.cp.network), archiveSection.batchSeq, txid);
+        // Record the possibly spent seq before any database bookkeeping can fail.
         this.noteOwnArchiveSeq(archiveSection.batchSeq);
+        await this.markArchiveSent(String(archiveSection.cp.network), archiveSection.batchSeq, txid);
         let broadcaster = signer && signer.broadcastFn
             ? signer.broadcastFn : ((p) => this.defaultBroadcast(p, signer, { allowUnconfirmed: true }));
         let lostChunks = await this.broadcastArchiveChunks(archiveSection, archiveSection.batchSeq,
                                                            broadcaster, archiveSection.cp);
         // Count a partial archive's seq as consumed, as followers do from our FINALIZED: its
         // rows may stamp nothing, and the fold co-sign needs every hub to draw the same next seq
-        if(lostChunks > 0) this.noteConsumedBatchSeq(archiveSection.batchSeq, 'own partial fold archive ' + txid);
+        if(lostChunks > 0) this.noteConsumedBatchSeq(archiveSection.batchSeq, 'own partial fold archive ' + txid,
+                                                    'own-partial-fold');
         let ids = this.archiveBackfillIds(archiveSection, lostChunks, true, false);
         let backfillArgs = [archiveSection.batchSeq, ids.matchIds, txid, ids.callIds, ids.rewardIds,
                             ids.bridgeIds, ids.policyIds, ids.checkpointIds,
@@ -325,6 +342,7 @@ module.exports = {
     hasSupersedeFields,
     foldArchiveCanonical,
     foldPublisherMethods,
+    ...recordShapes,
 
     // Deterministic publisher ordering (AttestationRound's responsible-set
     // idiom): sort the eligible set by SHA256(key ‖ pubkey) ascending. Every
@@ -336,65 +354,4 @@ module.exports = {
         }).sort((a, b) => (a.hash < b.hash) ? -1 : (a.hash > b.hash ? 1 : 0)).map(e => e.pubkey);
     },
 
-    // Fixed-key-order match record (shared with the follower verifier + recovery).
-    serializeMatch(m){
-        let out = {};
-        for(let k of MATCH_KEYS){
-            let v = m[k];
-            if(k === 'id' || k === 'a_action_index' || k === 'b_action_index' || k === 'snapshot_block' || k === 'effective_time')
-                out[k] = Number(v);
-            else if(k === 'finalizing_view')
-                out[k] = Number(v) || 0;   // EQUIV VIEW; archived so recovery rebuilds the exact signed bytes
-            else if(k === 'a_ownership' || k === 'b_ownership')
-                out[k] = Number(v) ? 1 : 0;
-            else if(k === 'a_tick' || k === 'b_tick')
-                out[k] = (v == null) ? null : String(v);
-            else if(k === 'a_payout_legs' || k === 'b_payout_legs'){
-                // Omit-when-null: legs only exist at/above the CROSS_CHAIN_ROYALTY flag-day
-                // (create-side deny below it), so legs-less archives stay byte-identical to
-                // those built by pre-royalty hubs and recovery tolerates both shapes.
-                if(v != null) out[k] = String(v);
-            }
-            else
-                out[k] = String(v == null ? '' : v);
-        }
-        return out;
-    },
-
-    // Fixed-key-order XCALL relay record (shared with the follower verifier +
-    // recovery). result_status / return_payload_b64 are null on dispatch rows.
-    serializeCall(c){
-        let out = {};
-        for(let k of CALL_KEYS){
-            let v = c[k];
-            if(k === 'id' || k === 'snapshot_block' || k === 'source_action_index' || k === 'source_contract_index' ||
-               k === 'target_contract_index' || k === 'gas_limit' || k === 'cross_hops' || k === 'effective_time')
-                out[k] = Number(v);
-            else if(k === 'finalizing_view')
-                out[k] = Number(v) || 0;   // EQUIV VIEW; archived so recovery rebuilds the exact signed bytes
-            else if(k === 'result_status' || k === 'return_payload_b64')
-                out[k] = (v == null) ? null : String(v);
-            else
-                out[k] = String(v == null ? '' : v);
-        }
-        return out;
-    },
-
-    // Fixed-key-order anchor-publish reward record (shared with the follower
-    // verifier + recovery). `source` is the earn-time staking address pinned by
-    // the archive builder. Recovery restores rewards into the BTC indexer DB
-    // BEFORE the reindex, so it cannot resolve sources itself, and a later
-    // re-stake of the pubkey from a different address must not move the credit.
-    serializeReward(r, source){
-        return {
-            validator_pubkey: String(r.validator_pubkey).toLowerCase(),
-            source:           String(source),
-            round_number:     Number(r.round_number),
-            reward_type:      String(r.reward_type),
-            amount:           String(r.amount),
-            block_index:      Number(r.block_index)
-        };
-    },
-    archiveBodyRewardKey: rewardMembershipKeys.archiveBodyRewardKey,
-    finalizedRewardKey: rewardMembershipKeys.finalizedRewardKey
 };

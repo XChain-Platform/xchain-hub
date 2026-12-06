@@ -20,6 +20,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { referenceSignerScenario } = require('../../helpers/reference_signer_psbt.js');
 
 const SRC = path.join(__dirname, '..', '..', '..', 'docs', 'examples', 'doge-signer.example.js');
 const source = fs.readFileSync(SRC, 'utf8').replace(/^#!.*\n/, '');
@@ -30,18 +31,26 @@ describe('docs/examples/doge-signer (static contract)', function () {
     });
 
     it('builds on the published xchain-sdk', function () {
-        assert.ok(/require\(\s*['"]xchain-sdk['"]/.test(source));
+        assert.ok(/require\(\s*['"]@dankest-llc\/xchain-sdk['"]/.test(source));
     });
 
     it('validates the required publisher credentials (fail-closed at load)', function () {
         assert.ok(/DOGE_WIF/.test(source));
         assert.ok(/DOGE_ADDRESS/.test(source));
         assert.ok(/DOGE_ENCODER_URL/.test(source));
+        assert.ok(/DOGE_MAX_PUBLISH_FEE_SATS/.test(source));
+        assert.ok(/DOGE_MAX_PHASE_FUNDING_SATS/.test(source));
     });
 
     it('exports the broadcast signer entry point', function () {
         assert.ok(/broadcast/.test(source), 'a signer module exposes broadcast');
         assert.ok(/module\.exports/.test(source));
+    });
+
+    it('binds the submitted payload before the reference wallet signs', function () {
+        const bindAt = source.indexOf('assertCarrierBinding({');
+        const signAt = source.indexOf('sdk.wallet.signPsbt(encoded.psbt');
+        assert.ok(bindAt > -1 && signAt > bindAt);
     });
 
     // The declaration is what stops the hub wiring this DOGE-key module into a
@@ -56,15 +65,25 @@ describe('docs/examples/doge-signer (static contract)', function () {
 // Load the reference signer for real, with the SDK and dotenv stubbed, so the
 // two-phase pipeline can be driven end to end. The file's load-time credential
 // gate is satisfied from the sandbox env rather than bypassed.
-function loadSigner(encoder, wallet) {
+function loadSigner(encoder, wallet, options) {
+    const opts = options || {};
     const sandboxModule = { exports: {} };
     const sandboxRequire = (id) => {
         if (id === 'path')      return path;
         if (id === 'dotenv')    return { config: () => ({ parsed: {} }) };
-        if (id === 'xchain-sdk') return { XChainSDK: function () {
+        if (id === '@dankest-llc/xchain-sdk') return { XChainSDK: function () {
             this.requireEncoder = () => encoder;
             this.wallet = wallet;
         } };
+        if (id.endsWith('/src/carrier/reconcile_encoded.js')) return opts.realGuards
+            ? require(id) : { reconcileEncoded: () => ({ phaseFunding: [] }) };
+        if (id.endsWith('/src/carrier/bind_action_carrier.js')) return opts.realGuards
+            ? require(id) : { assertCarrierBinding: () => undefined,
+                assertPhaseFundingBound: () => undefined };
+        if (id.endsWith('/src/carrier/bind_reveal_inputs.js')) return opts.realGuards
+            ? require(id) : { assertRevealInputsBound: () => undefined };
+        if (id.endsWith('/src/protocol/networks.js')) return opts.realGuards
+            ? require(id) : { getNetwork: () => ({}) };
         throw new Error('unexpected require in the reference signer: ' + id);
     };
     vm.runInNewContext(source, {
@@ -74,15 +93,59 @@ function loadSigner(encoder, wallet) {
         __dirname: path.dirname(SRC),
         console,
         process:  { env: {
-            DOGE_NETWORK:     'dogecoin-testnet',
+            DOGE_NETWORK:     opts.network || 'dogecoin-testnet',
             DOGE_WIF:         'test-wif',
-            DOGE_ADDRESS:     'test-address',
-            DOGE_ENCODER_URL: 'http://encoder.invalid'
+            DOGE_ADDRESS:     opts.address || 'test-address',
+            DOGE_ENCODER_URL: 'http://encoder.invalid',
+            DOGE_MAX_PUBLISH_FEE_SATS: '100000000',
+            DOGE_MAX_PHASE_FUNDING_SATS: '100000000'
         } },
         Number, String, Error, Promise, Object
     }, { filename: 'doge-signer.example.js' });
     return sandboxModule.exports;
 }
+
+function realSigner(options){
+    const { getNetwork } = require('@dankest-llc/xchain-sdk/src/protocol/networks.js');
+    const scenario = referenceSignerScenario(getNetwork('dogecoin-testnet'), options);
+    const signer = loadSigner(scenario.encoder, scenario.wallet, {
+        realGuards: true,
+        address: scenario.address
+    });
+    return { signer, scenario };
+}
+
+describe('docs/examples/doge-signer (real intent checks)', function(){
+    it('refuses a walletSign output drain before the wallet sees it', async function(){
+        const { signer, scenario } = realSigner();
+
+        await assert.rejects(() => signer.walletSign(scenario.drainPsbt),
+            error => error.code === 'UNRECONCILED_OUTPUT');
+        assert.strictEqual(scenario.calls.sign, 0);
+    });
+
+    it('refuses an unbound phase-one funding leg before signing or broadcasting', async function(){
+        const { signer, scenario } = realSigner({ extraCommitLeg: true });
+
+        await assert.rejects(() => signer.broadcast(scenario.payload),
+            error => error.code === 'UNBOUND_PHASE_FUNDING_LEG');
+        assert.strictEqual(scenario.calls.sign, 0);
+        assert.strictEqual(scenario.calls.revealSign, 0);
+        assert.strictEqual(scenario.calls.broadcast, 0);
+        assert.strictEqual(scenario.calls.createParams.attachPrevTx, true);
+    });
+
+    it('refuses an extra reveal carrier input before any transaction is broadcast', async function(){
+        const { signer, scenario } = realSigner({ extraRevealInput: true });
+
+        await assert.rejects(() => signer.broadcast(scenario.payload),
+            error => error.code === 'REVEAL_INPUTS_REFUSED');
+        assert.strictEqual(scenario.calls.sign, 1);
+        assert.strictEqual(scenario.calls.revealSign, 0);
+        assert.strictEqual(scenario.calls.broadcast, 0);
+        assert.strictEqual(scenario.calls.spendParams.attachPrevTx, true);
+    });
+});
 
 // The reason this matters: the hub reads a definitive encoder rejection as a
 // clean pre-send failure and requeues, which re-enters broadcast(), runs

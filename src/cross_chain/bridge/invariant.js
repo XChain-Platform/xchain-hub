@@ -111,11 +111,16 @@ module.exports = {
     // finalized policy seq per tick.
     async collectInvariantEntries(tick, network, now){
         let out     = {};
-        let entry   = (t, c) => {
-            out[t] = out[t] || {};
-            out[t][c] = out[t][c] || { escrow: null, supply: null, in_flight: '0', delta: null, finalized_policy_seq: null };
-            return out[t][c];
+        // Ticks and chain codes come from stored rows, so each slot is created as an own
+        // property: a key spelled '__proto__' stays an ordinary entry instead of walking
+        // into Object.prototype.
+        let own     = (obj, key, make) => {
+            if(!Object.prototype.hasOwnProperty.call(obj, key))
+                Object.defineProperty(obj, key, { value: make(), enumerable: true, writable: true, configurable: true });
+            return obj[key];
         };
+        let entry   = (t, c) => own(own(out, t, () => ({})), c,
+            () => ({ escrow: null, supply: null, in_flight: '0', delta: null, finalized_policy_seq: null }));
 
         // XCHAIN is always present (D28 of the token spec), so an explorer or watch item can
         // read the base asset's invariant on a chain that has never carried a token leg.

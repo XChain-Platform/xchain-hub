@@ -121,7 +121,8 @@ module.exports = {
         for(let rr of (archive.rewards || [])){
             if(!(await this.verifyArchivedReward(rr, archive))) return false;
         }
-        let groups = this.archivedSnapshotGroups(archive);
+        const groups = this.archivedSnapshotGroups(archive);
+        if(!groups) return false;
         if(!this.seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock)) return false;
         return this.verifyArchivedSnapshotGroups(groups, archive);
     },
@@ -317,48 +318,39 @@ module.exports = {
         }
         return true;
     },
-
-        // Key the inner map on `pubkey|source`, NOT pubkey alone. At/above
-        // STAKE_WEIGHTED_QUORUM the snapshot is one row per (source, pubkey), so a key
-        // delegated by two sources contributes TWO rows; a pubkey-only map collapsed
-        // them to one, making archived.size < resolved.length so `resolved.length !==
-        // archived.size` rejected every archive containing a multi-source key (the
-        // co-sign stall). The builder (buildArchive) already emits both rows, so the
-        // verifier is the odd one out. Inert below SWQ, where source='' and there is one
-        // row per pubkey (key becomes `pubkey|`).
+        // Key rows on `pubkey|source` so distinct delegations remain distinct.
+        // Reject repeated keys because recovery retains both rows and uses the first
+        // source weight, while overwriting here would verify the last row.
     archivedSnapshotGroups(archive){
-    let groups = new Map();              // block|capability -> Map<pubkey|source, {amount, source}>
-    for(let s of (archive.capability_snapshots || [])){
-        let key = Number(s.snapshot_block) + '|' + String(s.capability);
-        if(!groups.has(key)) groups.set(key, new Map());
-        let sSource = String(s.source != null ? s.source : '');
-        groups.get(key).set(String(s.signing_pubkey).toLowerCase() + '|' + sSource,
-                            { amount: String(s.amount), source: sSource });
+    const groups = new Map();            // block|capability -> Map<pubkey|source, {amount, source}>
+    for(const s of (archive.capability_snapshots || [])){
+        if(!s || !Number.isSafeInteger(s.snapshot_block) || s.snapshot_block < 0 || typeof s.capability !== 'string'){
+            logger.warn('StateAnchorPublisher: archive capability_snapshots has malformed group identity; NOT signing');
+            return null;
+        }
+        const key = s.snapshot_block + '|' + s.capability;
+        if(!groups.has(key)){
+            const rows = new Map(); rows.snapshotBlock = s.snapshot_block; rows.capability = s.capability;
+            groups.set(key, rows);
+        }
+        const sSource = String(s.source != null ? s.source : '');
+        const rowKey = String(s.signing_pubkey).toLowerCase() + '|' + sSource;
+        const group = groups.get(key);
+        if(group.has(rowKey)){
+            logger.warn('StateAnchorPublisher: archive capability_snapshots repeats row ' + key + '|' +
+                        String(s.signing_pubkey).substring(0, 12) + '...|' + sSource + '; NOT signing');
+            return null;
+        }
+        group.set(rowKey, { amount: String(s.amount), source: sSource });
     }
         return groups;
     },
-
-        // COMPLETENESS. `groups` is derived from archive.capability_snapshots, which is
-        // ATTACKER-SUPPLIED, so iterating it alone only proves the groups the leader chose
-        // to include are honest. A Byzantine elected leader that DROPS a whole
-        // (block, capability) group is never visited: the match/call/reward signature
-        // checks above resolve their sets LOCALLY, so they still pass, and this hub
-        // co-signs. The indexer's full-parse recovery then rebuilds each verification set
-        // FROM the archived rows (recovery.js setFor), gets an empty set for the omitted
-        // group and refuses the wrapper or the affected match/call: a quorum-signed but
-        // permanently unrecoverable anchor stranding settled cross_chain rows.
-        //
-        // Re-derive the group list exactly as the honest builder does (buildArchive
-        // `wants`) and seed any missing key with an EMPTY map, so the loop below judges it
-        // with the same `resolved.length !== archived.size` rule as every present group.
-        // Seeding rather than rejecting outright is deliberate: a group whose set OUR OWN
-        // resolution also finds empty is legitimately absent from an honest archive
-        // (buildArchive emits one row per member, so an empty set emits nothing), and
-        // rejecting it would stall co-signing on honest rounds.
-    // False when a required group sits at a non-numeric block (a malformed archive).
+    // Seed missing required groups because an honest empty set emits no rows, then resolve
+    // that empty group locally. Reject every extra attacker-supplied group.
     seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock){
     // The builder derives its groups from this same list, so a kind is demanded exactly where it is emitted
     let wants = archiveCapabilityWants(archive, wrapperSnapshotBlock, p => this.isSignatureProofedPrice(p));
+    const required = new Set();
     for(let w of wants){
         // An honest builder always emits a finite height; a non-numeric one is a
         // malformed archive, and letting it through would resolve a NaN-keyed set.
@@ -368,7 +360,15 @@ module.exports = {
             return false;
         }
         let key = Number(w.block) + '|' + w.capability;
-        if(!groups.has(key)) groups.set(key, new Map());
+        required.add(key);
+        if(!groups.has(key)){
+            const rows = new Map(); rows.snapshotBlock = Number(w.block); rows.capability = w.capability;
+            groups.set(key, rows);
+        }
+    }
+    for(const key of groups.keys()) if(!required.has(key)){
+        logger.warn('StateAnchorPublisher: archive has unexpected snapshot group ' + key + '; NOT signing');
+        return false;
     }
         return true;
     },
@@ -376,8 +376,8 @@ module.exports = {
     // Every group, present or seeded, must equal our own resolution of that set.
     async verifyArchivedSnapshotGroups(groups, archive){
     for(let [key, archived] of groups){
-        let [block, capability] = key.split('|');
-        let resolved = await this.resolveCapabilitySet(capability, Number(block), resolveQuorumNetwork(archive, this.network));
+        let resolved = await this.resolveCapabilitySet(archived.capability, archived.snapshotBlock,
+            resolveQuorumNetwork(archive, this.network));
         if(resolved.length !== archived.size){
             logger.warn("StateAnchorPublisher: archive snapshot group " + key + " size " + archived.size +
                          " differs from our resolution (" + resolved.length + ")");

@@ -15,9 +15,11 @@ const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 const vectors = require('../../../../../fixtures/anchor_archive_vectors.json');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
 
 const ACTIVE_BLOCK = 480;
-const PRE_GATE_BLOCK = 961000;
+const ARCHIVE_GATE = 'archive_rollcall_presence_activation.ARCHIVE_ROLLCALL_PRESENCE_ACTIVATION';
+const PRE_GATE_BLOCK = gateRegistry.get(ARCHIVE_GATE)['BTC:testnet'] - 1;
 const REWARD_BLOCK = 470;
 const SET = [{ pubkey: 'aa'.repeat(32), amount: '1', source: '' }];
 
@@ -63,10 +65,10 @@ describe('archive publish capability wants', function () {
 
     it('keeps the pre-gate archive bytes on the oracle_publish wrapper group', async function () {
         const pub = buildPub();
-        const result = await pub.buildArchive('mainnet', 7, [], PRE_GATE_BLOCK, [], [], {});
+        const result = await pub.buildArchive('testnet', 7, [], PRE_GATE_BLOCK, [], [], {});
         const pubkey = 'aa'.repeat(32);
-        const expected = '{"v":1,"network":"mainnet","batch_seq":7,"matches":[],"calls":[],' +
-            '"rewards":[],"capability_snapshots":[{"snapshot_block":961000,' +
+        const expected = '{"v":1,"network":"testnet","batch_seq":7,"matches":[],"calls":[],' +
+            '"rewards":[],"capability_snapshots":[{"snapshot_block":' + PRE_GATE_BLOCK + ',' +
             '"capability":"oracle_publish","signing_pubkey":"' + pubkey +
             '","amount":"1","source":""}]}';
 

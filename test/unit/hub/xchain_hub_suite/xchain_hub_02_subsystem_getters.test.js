@@ -111,6 +111,16 @@ function registerFeature12subsystemDelegatorsPart1() {
     });
   });
 }
+// Shared-scope params only, since node-local keys never reach a consensus round.
+const SHARED_FEE_PARAMS = {
+  BTC: {
+    mainnet: {
+      fees: {
+        GAS_PRICE: '1'
+      }
+    }
+  }
+};
 function registerFeature12subsystemDelegatorsPart2() {
   it('cross-chain + swap delegators: throw/default inactive, delegate active', async function () {
     try {
@@ -152,11 +162,7 @@ function registerFeature12subsystemDelegatorsPart2() {
     feature12subsystemDelegatorsHub.consensus = {
       propose: sinon.stub().resolves(true)
     };
-    expect(await feature12subsystemDelegatorsHub.addParametersFromJson({
-      BTC: {
-        X: '1'
-      }
-    })).to.equal(true);
+    expect(await feature12subsystemDelegatorsHub.addParametersFromJson(SHARED_FEE_PARAMS)).to.equal(true);
     expect(feature12subsystemDelegatorsHub.consensus.propose.calledOnce).to.be.true;
     let hub2 = new rootSuiteXChainHub('h', 1, 'd', 'u', 'p', null);
     hub2.db = rootSuiteMockDb;

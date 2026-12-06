@@ -154,6 +154,10 @@ function pinnedLookup(pinned) {
     };
 }
 
+exports.isForbiddenAddress = isForbiddenAddress;
+exports.resolvePinnedAddress = resolvePinnedAddress;
+exports.pinnedLookup = pinnedLookup;
+
 // Parses `payload` as an https URL. Throws on a non-string, an unparseable URL or
 // any other scheme.
 function parseHttpsUrl(payload) {

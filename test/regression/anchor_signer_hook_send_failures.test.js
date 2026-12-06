@@ -48,7 +48,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-anchor-dl-'));
 let dlSeq = 0;
 
 function mkPub() {
-    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: 'Dpub1' } });
+    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH' } });
     pub.chunkRetryDelayMs = 0;
     pub.rateLimitMaxWaitMs = 0;
     pub.ambiguousPollAttempts = 1;
@@ -160,7 +160,9 @@ function registerControlCases() {
                         if (utxoCalls < 3) throw Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
                         return [{ txid: 'a'.repeat(64), vout: 0, value: 1e8, confirmations: 6 }];
                     },
-                    createTx: async () => ({ psbt: 'psbt-1', encoding: 'OP_RETURN' }),
+                    createTx: async args => ({
+                        psbt: require('../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+                    }),
                     broadcastTx: async () => ({ txid: 'tx-ok' })
                 }
             };

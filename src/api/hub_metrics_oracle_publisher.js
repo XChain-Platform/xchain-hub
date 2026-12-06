@@ -55,6 +55,11 @@ const ORACLE_PUBLISHER_SERIES = {
             read: (publisher) => publisher.takeoverDeclinedReadError
         },
         {
+            name: 'xchain_oracle_publisher_takeover_read_retry_exhausted_total',
+            help: 'Takeover windows this hub stopped covering after its own DB stayed unreadable through every retry',
+            read: (publisher) => publisher.takeoverReadRetryExhausted
+        },
+        {
             name: 'xchain_oracle_publisher_takeover_deferred_total',
             help: 'Takeover attempts deferred because the leader may already have a batch in flight',
             read: (publisher) => publisher.takeoverDeferred

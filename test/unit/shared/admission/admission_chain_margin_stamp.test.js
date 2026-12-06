@@ -14,6 +14,7 @@ const { expect } = require('chai');
 const proxyquire = require('proxyquire');
 
 const ah = require('../../../../src/lib/admission_height.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const { AdmissionHeightWatermark } = require('../../../../src/peers/hub_db/admission_height_watermark.js');
 const { activationHeight } = require('../../../../src/consensus/gates/mirror_admission_margin_gate.js');
 const { AdmissionHeightWatermark: ConfiguredWatermark } = proxyquire(
@@ -28,6 +29,7 @@ const WINDOWS = {
     ORACLE_ROUND_INTERVAL:             200000,
     ADMISSION_ORACLE_INGEST_WINDOW_MS: 200000,
 };
+const ACTIVATION_KEY = 'mirror_admission_margin_activation.ADMIT_CHAIN_MARGIN_ACTIVATION';
 
 describe('admission chain margin stamp', function () {
     it('stamps each chain with the margin selected for that chain and rail', function () {
@@ -39,17 +41,20 @@ describe('admission chain margin stamp', function () {
             'price_snapshots', 'regtest')).to.deep.equal({ LTC: 117 });
     });
 
-    it('keeps the legacy LTC stamp below its testnet activation and on mainnet', function () {
-        // Shipped on the UNARMED sentinel; a cut replaces it with a sized height.
+    it('keeps the legacy LTC stamp below testnet activation and follows mainnet', function () {
         const activation = activationHeight('LTC', 'testnet');
         expect(activation).to.be.within(4900001, 9999999999);
-        expect(activationHeight('LTC', 'mainnet')).to.equal(null);
+        const mainnetActivation = gateRegistry.get(ACTIVATION_KEY)['LTC:mainnet'];
+        expect(activationHeight('LTC', 'mainnet')).to.equal(mainnetActivation);
         expect(ah.admitBlocks(['LTC'], { LTC: activation - 18 },
             'bridge_transfers', 'testnet')).to.deep.equal({ LTC: activation - 14 });
         expect(ah.admitBlocks(['LTC'], { LTC: activation - 18 },
             'price_snapshots', 'testnet')).to.deep.equal({ LTC: activation - 14 });
-        expect(ah.admitBlocks(['LTC'], { LTC: 3000000 },
-            'bridge_transfers', 'mainnet')).to.deep.equal({ LTC: 3000004 });
+        const mainnetTip = 3000000;
+        const mainnetMargin = Number.isFinite(mainnetActivation) &&
+            mainnetTip + 14 >= mainnetActivation ? 14 : 4;
+        expect(ah.admitBlocks(['LTC'], { LTC: mainnetTip },
+            'bridge_transfers', 'mainnet')).to.deep.equal({ LTC: mainnetTip + mainnetMargin });
     });
 
     it('switches margins only when the stamped height reaches the activation', function () {

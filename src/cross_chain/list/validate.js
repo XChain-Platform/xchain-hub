@@ -131,6 +131,12 @@ async function ownReadsPass(engine, row, heldState, metaActive){
 }
 
 module.exports = {
+    // FINAL_SYNC consults this before adopting a peer's row: the follower shape check
+    // plus a string id, since the canonical joins snapshot_id unconverted.
+    signedFieldTypesOk(row){
+        return !!row && typeof row.snapshot_id === 'string' && listRowShapeOk(row, this.network);
+    },
+
     async indexerCall(coin, method, params){
         const indexer = this.indexers[coin];
         if(!indexer || !indexer.url) throw new Error('no indexer url for ' + coin);

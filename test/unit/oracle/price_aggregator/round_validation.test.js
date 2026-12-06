@@ -6,6 +6,7 @@
 const { expect } = require('chai');
 const {
     validateRoundFields,
+    validateRoundPairs,
     validateRoundSigs
 } = require('../../../../src/oracle/price_aggregator/round_validation.js');
 
@@ -60,6 +61,31 @@ describe('round_validation validateRoundFields', function () {
 
     it('returns the out of band reason from the context', function () {
         expect(fields(makeRound(), makeCtx('out of band'))).to.deep.equal({ reason: 'out of band' });
+    });
+});
+
+describe('round_validation validateRoundPairs', function () {
+    const context = { hub: { network: 'mainnet' } };
+
+    it('accepts only the exact pair and price wire shape', function () {
+        const valid = makeRound();
+        expect(validateRoundPairs.call(context, valid, valid.timestamp)).to.equal(null);
+
+        for (const extra of [
+            { coinPair: 'LTC/USD' },
+            { coinPair: 'BTC/USD' },
+            { note: 'unsigned' }
+        ]) {
+            const round = makeRound({ pairs: [{ pair: 'BTC/USD', price: '1', ...extra }] });
+            expect(validateRoundPairs.call(context, round, round.timestamp)).to.equal('invalid pairs');
+        }
+    });
+
+    it('rejects non-string price values before canonicalization', function () {
+        for (const price of [['1'], ['1.00000000'], { toString: () => '1' }]) {
+            const round = makeRound({ pairs: [{ pair: 'BTC/USD', price }] });
+            expect(validateRoundPairs.call(context, round, round.timestamp)).to.equal('invalid pairs');
+        }
     });
 });
 

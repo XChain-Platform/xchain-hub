@@ -35,10 +35,12 @@ const { assertSingleTxEncoding } = require('../../../../src/lib/guards/two_phase
 // Every pipeline that builds a PSBT itself and hands it to the wallet hook.
 const CALL_SITES = [
     'src/anchor/publisher.js',
+    'src/attestation/batch_publisher/broadcast.js',
     'src/attestation/publisher.js',
     'src/attestation/relay.js',
     'src/oracle/publisher.js',
-    'src/consensus/full_node_challenge_round.js'
+    'src/consensus/full_node_challenge_round.js',
+    'src/rollcall/round/doge_rail.js'
 ];
 
 describe('two_phase_guard', function () {
@@ -107,16 +109,13 @@ function registerAcceptedEncodingTests() {
         // without the check re-opens the stranded-funds path on that rail alone.
         for (const rel of CALL_SITES) {
             const src = fs.readFileSync(path.resolve(__dirname, '../../../../', rel), 'utf8');
-            // A pipeline inside a feature directory reaches the guard through '../lib/'.
-            assert.ok(/require\(['"]\.\.?\/lib\/guards\/two_phase_guard\.js['"]\)/.test(src),
-                rel + ' does not require the shared two-phase guard');
-            const guardAt = src.indexOf('assertSingleTxEncoding(');
-            // The AWAITED call, not a comment or a hook-setter mention of the name.
-            const signAt  = src.search(/await\s+[A-Za-z_.]*walletSignFn\(/);
-            assert.ok(guardAt > -1, rel + ' never calls assertSingleTxEncoding');
-            assert.ok(signAt  > -1, rel + ' has no wallet-sign call to guard');
-            assert.ok(guardAt < signAt,
-                rel + ' must refuse a two-phase encoding BEFORE the wallet hook runs');
+            assert.ok(src.includes('psbt_intent_guard.js'),
+                rel + ' does not require the shared PSBT intent guard');
+            assert.ok(src.includes('signReconciled('), rel + ' never reconciles before signing');
+            assert.ok(/attachPrevTx\s*:\s*true/.test(src),
+                rel + ' does not request hash-bound previous transactions');
+            assert.ok(!/await\s+[A-Za-z_.]*walletSignFn\(/.test(src),
+                rel + ' still calls the wallet hook directly');
         }
     });
 }

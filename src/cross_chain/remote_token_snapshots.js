@@ -19,11 +19,15 @@ const { getLogger } = require('../observability');
 const { SNAPSHOT_BLOCK_TOLERANCE } = require('./bridge/constants.js');
 const gateRegistry = require('../consensus/gate_registry');
 const ah = require('../lib/admission_height.js');
+const { noObjectFields } = require('../lib/canonical_int.js');
 const logger = getLogger();
 
 const MAX_TOKEN_DECIMALS = 18;
 const REMOTE_TOKEN_TABLE = 'remote_token_snapshots';
 const REMOTE_TOKEN_ADMISSION_KEY = 'remote_token_admission_activation.REMOTE_TOKEN_ADMISSION_ACTIVATION';
+const REMOTE_TOKEN_ADMISSION_FIELDS = [
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 const MESSAGE_TYPES = Object.freeze({
     PROPOSE: 'XREMOTE_TOKEN_PROPOSE',
     PREPARE: 'XREMOTE_TOKEN_PREPARE',
@@ -38,7 +42,7 @@ function stringField(value){
 }
 
 function canonicalInteger(value){
-    if(value === null || value === undefined || value === '') return null;
+    if(value === null || value === undefined || value === '' || typeof value === 'object') return null;
     const number = Number(value);
     return Number.isSafeInteger(number) && number >= 0 && String(number) === String(value)
         ? number : null;
@@ -124,6 +128,10 @@ function remoteTokenAdmissionScope(row){
 
 function remoteTokenRowShapeOk(row){
     if(!row || typeof row !== 'object') return false;
+    if(!noObjectFields(row, REMOTE_TOKEN_ADMISSION_FIELDS)) return false;
+    for(const field of ['snapshot_id', 'network', 'coin', 'tick', 'owner']) {
+        if(typeof row[field] !== 'string') return false;
+    }
     if(!/^[0-9a-f]{64}$/.test(stringField(row.snapshot_id))) return false;
     if(!stringField(row.network) || !stringField(row.coin) ||
        !stringField(row.tick) || !stringField(row.owner)) return false;
@@ -186,6 +194,7 @@ function createRemoteTokenConsensus(parent, Consensus){
         identity: parent.identity,
         capSnapshot: parent.capSnapshot,
         canonicalMatch: (row, view) => canonicalRemoteTokenSnapshot(row, view),
+        signedFieldTypesOk: row => remoteTokenRowShapeOk(row),
         validateProposedMatch: row => parent.validateRemoteTokenSnapshot(row),
         admissionScope: row => remoteTokenAdmissionScope(row),
         persistCapabilitySnapshot: (...args) => parent.persistCapabilitySnapshot(...args)
@@ -297,6 +306,13 @@ const enginePart = {
 
     async writeFinalizedRemoteTokenSnapshot(event){
         const row = event.match;
+        if(!remoteTokenRowShapeOk(row)){
+            this._remoteTokenInflight.delete(row && row.snapshot_id);
+            if(this.remoteTokenConsensus &&
+               typeof this.remoteTokenConsensus.forgetFinalized === 'function')
+                this.remoteTokenConsensus.forgetFinalized(row && row.snapshot_id);
+            throw new Error('remote token finalized row contains a non-scalar field');
+        }
         row.validator_signatures = JSON.stringify(event.signatures || []);
         row.finalizing_view = event.view != null ? Number(event.view) : 0;
         row.status = 'finalized';

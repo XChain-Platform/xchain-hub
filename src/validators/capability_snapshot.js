@@ -83,26 +83,10 @@ class CapabilitySnapshot {
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
         // flushCapability deletes by the first two prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
+        this.advisorySnapshotTail = Promise.resolve();
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
         this.cacheTtlMs = 60 * 1000;
-        // Reorg-depth buffer (#S-F7): every snapshot resolves at
-        // (requested block - buffer), clamped at 0, instead of at the requested
-        // height itself. Callers pass a tip-derived height, and stake state at
-        // the tip is not reorg-safe: a shallow BTC reorg can rewrite the stake
-        // set of the last few blocks, so a snapshot locked AT tip can serve a
-        // pre-reorg validator set for up to the cache TTL. Resolving a few
-        // blocks below the tip pins the set to a buried, reorg-stable height.
-        // CONSENSUS-CRITICAL: the buffer is part of what every hub folds into
-        // the same round height, so it must be identical federation-wide (same
-        // tier as ORACLE_EPOCH_START). HUB_SNAPSHOT_REORG_BUFFER is limited to
-        // isolated standalone tests; every declared network refuses a divergent
-        // value because external verifiers use the shared protocol constant.
-        // Default 6 = the BTC confirmation depth the platform already treats as buried (XCHAIN_CONFIRMATIONS_BTC).
         this.reorgBufferBlocks = this.resolveReorgBuffer();
-        // Last time we alarmed on a truncated validator-set snapshot (#4479).
-        // Truncation is alarm-and-PROCEED (the snapshot is still usable and
-        // cross-hub deterministic), so it is not a monitor failure and keeps
-        // its own throttle stamp: one warning per cacheTtlMs, not one per call.
         this._truncWarnAt = 0;
         // Every path that returns a null snapshot reports here. The
         // monitor owns counting, per-reason log throttling and the alert flag
@@ -125,11 +109,25 @@ class CapabilitySnapshot {
         return (this.hub && this.hub.network) || '';
     }
 
+    getAdvisorySnapshot(capability, blockIndex, weighted) {
+        return (weighted ? this.getWeightSnapshot : this.getSnapshot).call(this, capability, blockIndex, true);
+    }
+
+    async postSnapshotRequest(url, body, config, advisory) {
+        if (!advisory) return postWith429Retry(url, body, config);
+        const previous = this.advisorySnapshotTail;
+        let release;
+        this.advisorySnapshotTail = new Promise(resolve => { release = resolve; });
+        await previous;
+        try { return await postWith429Retry(url, body, config); }
+        finally { release(); }
+    }
+
     // Fetch (or read from cache) the deterministic validator set for the given
     // capability at the given block boundary. Returns:
     //   { validators: [{pubkey, amount}, ...], count, blockIndex, capability, truncated }
     // Returns null when the indexer can't be reached or returns an error.
-    async getSnapshot(capability, blockIndex) {
+    async getSnapshot(capability, blockIndex, advisory) {
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -151,12 +149,12 @@ class CapabilitySnapshot {
             if (minStake !== null) params.min_stake = minStake;
 
             try {
-                let res = await postWith429Retry(url, {
+                let res = await this.postSnapshotRequest(url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getcapabilityvalidators',
                     params:  params
-                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 });
+                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 }, advisory);
                 let result = res && res.data && res.data.result;
                 if (!result || result.error) return this.fail('getcapabilityvalidators', REASONS.RPC_ERROR, rpcErrorDetail(result));
                 let validators = this.coerceValidators(result);
@@ -187,7 +185,7 @@ class CapabilitySnapshot {
     // each row carries { pubkey, source, weight } (the staking address + its
     // aggregate stake), so the quorum tally can dedupe by source. Cache key is
     // disjoint from the count snapshot ('w:' prefix). Returns null on indexer error.
-    async getWeightSnapshot(capability, blockIndex) {
+    async getWeightSnapshot(capability, blockIndex, advisory) {
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -211,12 +209,12 @@ class CapabilitySnapshot {
             if (minStake !== null) params.min_stake = minStake;
 
             try {
-                let res = await postWith429Retry(url, {
+                let res = await this.postSnapshotRequest(url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getstakeweightsbycapability',
                     params:  params
-                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 });
+                }, { headers: this.hub.btcIndexerHeaders(), timeout: 5000 }, advisory);
                 let result = res && res.data && res.data.result;
                 if (!result || result.error) return this.fail('getstakeweightsbycapability', REASONS.RPC_ERROR, rpcErrorDetail(result));
                 let validators = this.coerceValidators(result, { requireWeight: true });

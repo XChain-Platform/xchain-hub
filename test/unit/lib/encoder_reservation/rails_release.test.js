@@ -23,6 +23,7 @@ const fs         = require('fs');
 const path       = require('path');
 const sinon      = require('sinon');
 const { expect } = require('chai');
+const { psbtForAction } = require('../../../helpers/valid_psbt.js');
 
 const AttestationPublisher   = require('../../../../src/attestation/publisher');
 const batchBroadcast         = require('../../../../src/attestation/batch_publisher/broadcast.js');
@@ -31,13 +32,15 @@ const dogeRail               = require('../../../../src/rollcall/round/doge_rail
 const FullNodeChallengeRound = require('../../../../src/consensus/full_node_challenge_round');
 
 const TICKET = 'f'.repeat(32);
-const ADDR   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+const ADDR   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
 
 // A create_tx answer shaped like the real encoder's: `reservation` rides on every build.
 function reservingEncoder(answer) {
     return {
         getUtxos:      sinon.stub().resolves([{ txid: 'a'.repeat(64), vout: 0, value: 100000 }]),
-        createTx:      sinon.stub().resolves(Object.assign({ psbt: 'deadbeef', reservation: { id: TICKET } }, answer)),
+        createTx:      sinon.stub().callsFake(params => Promise.resolve(Object.assign({
+            psbt: psbtForAction(params.data), encoding: 'OP_RETURN', reservation: { id: TICKET }
+        }, answer))),
         broadcastTx:   sinon.stub().resolves({ txid: 'broadcast-txid' }),
         releaseInputs: sinon.stub().resolves({ found: true })
     };

@@ -126,6 +126,38 @@ describe('StateAnchorPublisher: fold archive own seq guard', function () {
 
 describe('StateAnchorPublisher: fold archive own seq floor refresh', function () {
 
+    it('finalizes only a draft that wins the archive subdeadline race', async function () {
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            const { pub } = mkFoldLeader();
+            const me = pub.identity.getPubkeyHex().toLowerCase();
+            const late = {};
+            late.promise = new Promise(resolve => { late.resolve = resolve; });
+            const timely = { canonical: 'timely', validators: [{ pubkey: me }], signatures: [] };
+            pub.archiveFoldSubdeadlineMs = 10;
+            pub.refreshOwnArchiveSeqFloor = sinon.stub().resolves();
+            pub.buildFoldArchiveSection = sinon.stub();
+            pub.buildFoldArchiveSection.onFirstCall().returns(late.promise);
+            pub.buildFoldArchiveSection.onSecondCall().resolves(timely);
+            pub.claimArchiveWrapperSlot = sinon.stub().resolves(true);
+
+            const timedOut = pub.collectFoldArchive([CP], 'regtest');
+            await clock.tickAsync(10);
+            expect(await timedOut).to.equal(null);
+            late.resolve({ canonical: 'late', validators: [{ pubkey: me }], signatures: [] });
+            await Promise.resolve();
+            expect(pub.claimArchiveWrapperSlot.called).to.equal(false);
+
+            const result = await pub.collectFoldArchive([CP], 'regtest');
+            expect(pub.claimArchiveWrapperSlot.calledOnceWithExactly('timely')).to.equal(true);
+            expect(result.signatures).to.deep.equal([
+                { pubkey: me, sig: pub.identity.sign('timely') }
+            ]);
+        } finally {
+            clock.restore();
+        }
+    });
+
     it('refreshes the own floor from the indexer before drawing, so a restart drops the spent seq', async function () {
         const { pub, indexerCalls } = mkFoldLeader({ indexerReply: { exists: true, match_batch_seq: SEQ } });
         expect(pub.ownArchiveSeqFloor()).to.equal(-1);

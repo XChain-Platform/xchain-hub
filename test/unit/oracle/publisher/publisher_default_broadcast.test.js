@@ -22,6 +22,7 @@ const sinon              = require('sinon');
 const { expect }         = require('chai');
 const AttestationPublisher = require('../../../../src/attestation/publisher');
 const OraclePublisher      = require('../../../../src/oracle/publisher');
+const { psbtForAction }     = require('../../../helpers/valid_psbt.js');
 
 // A minimal encoder stub that records the createTx arguments and returns canned
 // values for the rest of the pipeline.
@@ -37,7 +38,10 @@ function makeMockEncoder() {
     return {
         createTxArgs: null,
         getUtxos:    sinon.stub().resolves([{ txid: 'a'.repeat(64), vout: 0, value: 1 }]),
-        createTx:    function (args) { this.createTxArgs = args; return Promise.resolve({ psbt: 'deadbeef' }); },
+        createTx:    function (args) {
+            this.createTxArgs = args;
+            return Promise.resolve({ psbt: psbtForAction(args.data), encoding: 'OP_RETURN' });
+        },
         broadcastTx: sinon.stub().resolves({ txid: 'broadcast-txid' })
     };
 }
@@ -55,7 +59,7 @@ function oraclePublisherWith(utxos) {
     encoder.getUtxos = sinon.stub().resolves(utxos);
     pub.encoder       = encoder;
     pub.walletSignFn  = () => Promise.resolve('00'.repeat(32));
-    pub.dogeAddress   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+    pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
     pub.dogePubkeyHex = '02' + 'cd'.repeat(32);
     return { pub, encoder };
 }
@@ -79,7 +83,7 @@ function reservingEncoder(over) {
     const inner = encoder.createTx;
     encoder.createTx = function (args) {
         return inner.call(this, args).then(() => Object.assign({
-            psbt: 'deadbeef', reservation: { id: 'f'.repeat(32) }
+            psbt: psbtForAction(args.data), encoding: 'OP_RETURN', reservation: { id: 'f'.repeat(32) }
         }, over || {}));
     };
     encoder.releaseInputs = sinon.stub().resolves({ found: true });
@@ -90,7 +94,7 @@ function oraclePub(encoder, walletSign) {
     const pub = new OraclePublisher({});
     pub.encoder       = encoder;
     pub.walletSignFn  = walletSign || sinon.stub().resolves('00'.repeat(32));
-    pub.dogeAddress   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+    pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
     pub.dogePubkeyHex = '02' + 'cd'.repeat(32);
     return pub;
 }
@@ -105,7 +109,7 @@ describe('Publisher defaultBroadcast: pubkey field carries base58check address',
         const encoder = makeMockEncoder();
         pub.encoder      = encoder;
         pub.walletSignFn = () => Promise.resolve('00'.repeat(32));
-        pub.btcAddress   = '1AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';  // base58check P2PKH
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';  // base58check P2PKH
         pub.btcPubkeyHex = '02' + 'ab'.repeat(32);                  // 66-char hex pubkey
 
         const result = await pub.defaultBroadcast('ATTEST|1|...');
@@ -122,7 +126,7 @@ describe('Publisher defaultBroadcast: pubkey field carries base58check address',
         const encoder = makeMockEncoder();
         pub.encoder       = encoder;
         pub.walletSignFn  = () => Promise.resolve('00'.repeat(32));
-        pub.dogeAddress   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';  // base58check DOGE address
+        pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';  // base58check address that owns the fixture inputs
         pub.dogePubkeyHex = '02' + 'cd'.repeat(32);                 // 66-char hex pubkey
 
         const result = await pub.defaultBroadcast('PRICE|0|...');
@@ -182,7 +186,7 @@ describe('Publisher defaultBroadcast: oversized UTXO sets route to the encoder s
         encoder.getUtxos = sinon.stub().resolves(utxoSet(750));
         pub.encoder      = encoder;
         pub.walletSignFn = () => Promise.resolve('00'.repeat(32));
-        pub.btcAddress   = '1AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = '02' + 'ab'.repeat(32);
 
         await pub.defaultBroadcast('ATTEST|1|...');
@@ -215,7 +219,7 @@ describe('Publisher defaultBroadcast: refuses phase 1 of a two-transaction encod
         const walletSign = sinon.stub().resolves('00'.repeat(32));
         pub.encoder       = encoder;
         pub.walletSignFn  = walletSign;
-        pub.dogeAddress   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+        pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.dogePubkeyHex = '02' + 'cd'.repeat(32);
 
         let threw = null;
@@ -234,7 +238,7 @@ describe('Publisher defaultBroadcast: refuses phase 1 of a two-transaction encod
         const walletSign = sinon.stub().resolves('00'.repeat(32));
         pub.encoder      = encoder;
         pub.walletSignFn = walletSign;
-        pub.btcAddress   = '1AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = '02' + 'ab'.repeat(32);
 
         let threw = null;
@@ -261,11 +265,11 @@ describe('Publisher defaultBroadcast: refuses phase 1 of a two-transaction encod
         const encoder = makeMockEncoder();
         const inner = encoder.createTx;
         encoder.createTx = function (args) {
-            return inner.call(this, args).then(() => ({ psbt: 'deadbeef', encoding: 'OP_RETURN' }));
+            return inner.call(this, args).then(() => ({ psbt: psbtForAction(args.data), encoding: 'OP_RETURN' }));
         };
         pub.encoder       = encoder;
         pub.walletSignFn  = () => Promise.resolve('00'.repeat(32));
-        pub.dogeAddress   = 'DAaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQq';
+        pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.dogePubkeyHex = '02' + 'cd'.repeat(32);
 
         const result = await pub.defaultBroadcast('PRICE|0|...');

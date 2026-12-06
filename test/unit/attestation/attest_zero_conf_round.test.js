@@ -13,8 +13,8 @@
 // The zero-confirmation flip as AttestationRound sees it (spec §3): the
 // effective confirmation count, the poll gate it opens, the round-start line the
 // acceptance drill greps, the fetch counters, and the boot ordering assertion.
-// Regtest is armed at height 0 and mainnet carries the null sentinel, so the two
-// networks give the above-height and below-height behaviour without a fixture.
+// Regtest gives the above-height behavior. Mainnet expectations are derived from
+// the registry copy so the suite holds before and after its coordinated arming.
 
 const sinon      = require('sinon');
 const { expect } = require('chai');
@@ -298,10 +298,13 @@ describe('the poll gate reads confirmationsFor, not this.confirmations', functio
             expect(spy.firstCall.args[1], 'the tip is handed to the round').to.equal(500);
         });
 
-        it('holds a mainnet request until the tip reaches block_index + 3', async function () {
-            expect((await pollWith('mainnet', 500, 500)).called, 'at the request block').to.be.false;
-            expect((await pollWith('mainnet', 502, 500)).called, 'two blocks in').to.be.false;
-            expect((await pollWith('mainnet', 503, 500)).calledOnce, 'three blocks in').to.be.true;
+        it('holds or admits a mainnet request according to the registry height', async function () {
+            const threshold = zcMod.ATTEST_ZERO_CONF_ACTIVATION.mainnet;
+            const confirmations = threshold !== null && 500 >= threshold ? 0 : 3;
+            for (const tip of [500, 502, 503]) {
+                const spy = await pollWith('mainnet', tip, 500);
+                expect(spy.called, 'tip ' + tip).to.equal(tip >= 500 + confirmations);
+            }
         });
     });
 }
@@ -316,18 +319,26 @@ describe('confirmationsFor()', function () {
             expect(ar.confirmationsFor(500)).to.equal(0);
         });
 
-        it('is the operator tunable on mainnet, where the map holds the null sentinel', function () {
-            expect(zcMod.ATTEST_ZERO_CONF_ACTIVATION.mainnet, 'guard: mainnet must still be unratified').to.equal(null);
+        it('follows the mainnet activation height carried by the registry', function () {
+            const threshold = zcMod.ATTEST_ZERO_CONF_ACTIVATION.mainnet;
             let ar = new AttestationRound(makeHub({ network: 'mainnet' }), makeProviderRegistry());
-            expect(ar.confirmationsFor(0)).to.equal(3);
-            expect(ar.confirmationsFor(999999999)).to.equal(3);
+            for (const block of [0, 999999999]) {
+                const active = threshold !== null && block >= threshold;
+                expect(ar.confirmationsFor(block), 'block ' + block).to.equal(active ? 0 : 3);
+            }
         });
 
         it('carries the operator tunable below the height rather than a hard-coded 3', function () {
-            let ar = new AttestationRound(
-                makeHub({ network: 'mainnet', p2pConfig: { ATTESTATION_CONFIRMATIONS: '6' } }),
-                makeProviderRegistry());
-            expect(ar.confirmationsFor(500)).to.equal(6);
+            let saved = zcMod.ATTEST_ZERO_CONF_ACTIVATION.testnet;
+            zcMod.ATTEST_ZERO_CONF_ACTIVATION.testnet = 200000;
+            try {
+                let ar = new AttestationRound(
+                    makeHub({ network: 'testnet', p2pConfig: { ATTESTATION_CONFIRMATIONS: '6' } }),
+                    makeProviderRegistry());
+                expect(ar.confirmationsFor(500)).to.equal(6);
+            } finally {
+                zcMod.ATTEST_ZERO_CONF_ACTIVATION.testnet = saved;
+            }
         });
 
         it('flips exactly at the activation height and not one block below it', function () {

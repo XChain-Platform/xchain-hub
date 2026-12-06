@@ -68,7 +68,7 @@ module.exports = {
             'SELECT sc.chain, sc.network, sc.block_index, sc.checkpoint_seq, sc.snapshot_block, apc.txid, apc.sent_doge_height ' +
             'FROM anchor_published_checkpoints apc JOIN state_checkpoints sc ' +
             'ON sc.chain = apc.chain AND sc.network = apc.network AND sc.checkpoint_seq = apc.checkpoint_seq ' +
-            'WHERE apc.txid IS NOT NULL AND apc.sent_doge_height IS NOT NULL ' +
+            'WHERE apc.txid IS NOT NULL AND apc.sent_doge_height IS NOT NULL AND apc.settled_at IS NULL ' +
             'AND apc.sent_doge_height <= ? AND sc.anchor_txid = apc.txid ' +
             'ORDER BY apc.sent_doge_height ASC',
             [maxSentDogeHeight]);
@@ -107,7 +107,7 @@ module.exports = {
     // Inserts or updates a row in anchor_published_checkpoints.
     // Moved here from src/anchor/publisher.js:5567.
     async setAnchorPublishedCheckpoint(chain, network, checkpoint_seq) {
-        return this.doQuery('INSERT INTO anchor_published_checkpoints (chain, network, checkpoint_seq) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE intent_at = CURRENT_TIMESTAMP, sent_at = NULL, txid = NULL, sent_doge_height = NULL', [chain, network, checkpoint_seq]);
+        return this.doQuery('INSERT INTO anchor_published_checkpoints (chain, network, checkpoint_seq) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE intent_at = CURRENT_TIMESTAMP, sent_at = NULL, txid = NULL, sent_doge_height = NULL, settled_at = NULL', [chain, network, checkpoint_seq]);
     },
 
     // Updates anchor_published_archives.
@@ -125,18 +125,26 @@ module.exports = {
     // Updates anchor_published_checkpoints.
     // Moved here from src/anchor/publisher.js:5578.
     async updateAnchorPublishedCheckpoint(txid, sentDogeHeight, chain, network, checkpoint_seq) {
-        return this.doQuery('UPDATE anchor_published_checkpoints SET txid = ?, sent_doge_height = ?, sent_at = NOW() WHERE chain = ? AND network = ? AND checkpoint_seq = ?', [txid, sentDogeHeight, chain, network, checkpoint_seq]);
+        return this.doQuery('UPDATE anchor_published_checkpoints SET txid = ?, sent_doge_height = ?, sent_at = NOW(), settled_at = NULL WHERE chain = ? AND network = ? AND checkpoint_seq = ?', [txid, sentDogeHeight, chain, network, checkpoint_seq]);
     },
 
-    // Retention sweep: deletes confirmed anchor_published_checkpoints markers whose intent
+    // Marks every checkpoint section carried by a buried on-chain transaction as settled.
+    async updateAnchorPublishedCheckpointsSettled(txid) {
+        return this.doQuery(
+            'UPDATE anchor_published_checkpoints SET settled_at = NOW() ' +
+            'WHERE txid = ? AND sent_at IS NOT NULL AND settled_at IS NULL',
+            [txid]);
+    },
+
+    // Retention sweep: deletes settled anchor_published_checkpoints markers whose intent
     // is older than the window. Moved here from src/anchor/publisher.js:5670.
     //
-    // `sent_at IS NOT NULL` keeps every intent-only row, which is the only durable trace
-    // that DOGE may already have paid, and the cutoff is DB-clock arithmetic on intent_at,
+    // `settled_at IS NOT NULL` keeps every intent-only or unresolved row, and the cutoff
+    // is DB-clock arithmetic on intent_at,
     // the column anchorIntentHolds measures, so host/DB skew never folds into the window.
-    async deleteAnchorPublishedCheckpointsSentBefore(windowSec) {
+    async deleteAnchorPublishedCheckpointsSettledBefore(windowSec) {
         return this.doQuery(
-            'DELETE FROM anchor_published_checkpoints WHERE sent_at IS NOT NULL ' +
+            'DELETE FROM anchor_published_checkpoints WHERE settled_at IS NOT NULL ' +
             'AND intent_at < DATE_SUB(NOW(), INTERVAL ? SECOND)',
             [windowSec]);
     },

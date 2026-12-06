@@ -3,13 +3,18 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-const ValidatorIdentity = require('../../validators/identity.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
+const { boundedMemberSignatures } = require('../../lib/bounded_member_signatures.js');
+const { noObjectFields } = require('../../lib/canonical_int.js');
 const { resolveQuorumNetwork } = require('../quorum_network.js');
 const attestMethods = require('./attest_round.js');
 const archiveAttestMethods = require('./archive/attest.js');
 const rewardMethods = require('./reward.js');
 const { refusal, validatorLookupFailure } = require('../../peers/hub_db/catchup_verdicts.js');
+const REWARD_STORED_FIELDS = Object.freeze([
+    'chain', 'network', 'reward_type', 'round_reference', 'snapshot_block',
+    'publisher', 'reward_amount', 'publisher_attestations', 'doge_anchor_txid'
+]);
 
 function parseSignatures(value){
     if(Array.isArray(value)) return value;
@@ -34,16 +39,6 @@ function rewardShape(row){
     const expectedAmount = rewardType === 'anchor_archive' ? ar.ARCHIVE_REWARD_AMOUNT : ar.ANCHOR_REWARD_AMOUNT;
     if(String(row.reward_amount) !== String(expectedAmount)) return null;
     return { rewardType, snapshotBlock, roundReference, publisher };
-}
-
-function verifiedSigners(signatures, pubkeys, canonical){
-    const seen = new Set();
-    for(const signature of signatures){
-        const pubkey = String(signature && signature.pubkey || '').toLowerCase();
-        if(!pubkey || seen.has(pubkey) || !pubkeys.has(pubkey)) continue;
-        if(ValidatorIdentity.verify(canonical, String(signature.sig || ''), pubkey)) seen.add(pubkey);
-    }
-    return [...seen];
 }
 
 function hubFromContext(context){
@@ -79,7 +74,7 @@ async function resolveSigningSet(context, publisher, snapshotBlock, network){
 }
 
 async function verifyAnchorRewardCatchupRow(row, context){
-    if(!row) return false;
+    if(!noObjectFields(row, REWARD_STORED_FIELDS)) return false;
     try {
         const publisher = anchorPublisher(context);
         const shape = rewardShape(row);
@@ -100,7 +95,9 @@ async function verifyAnchorRewardCatchupRow(row, context){
         const canonical = shape.rewardType === 'anchor_archive'
             ? archiveAttestMethods.archiveAttestationCanonical(identity, shape.roundReference, shape.publisher)
             : attestMethods.attestationCanonical(identity, shape.publisher);
-        const signers = verifiedSigners(signatures, pubkeys, canonical);
+        const verified = boundedMemberSignatures(signatures, pubkeys, canonical);
+        if(verified === null) return false;
+        const signers = verified.map(entry => entry.pubkey);
         return rewardMethods.federationQuorumMet(
             set, pubkeys, signers, network, shape.snapshotBlock);
     } catch(error){

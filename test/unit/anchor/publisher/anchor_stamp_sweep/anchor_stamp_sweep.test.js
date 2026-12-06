@@ -28,12 +28,18 @@ function buildPublisher(options){
         chain: 'BTC', network: 'regtest', block_index: 900,
         checkpoint_seq: 100, anchor_txid: OWN_TXID
     };
-    const calls = { bounds: [], statuses: [], clears: [], queries: [] };
+    const calls = { bounds: [], statuses: [], clears: [], settles: [], queries: [] };
+    const settledTxids = new Set();
     const db = {
         async findOwnAnchorCheckpointStamps(bound){
             calls.bounds.push(bound);
             if(options.replaceStampAfterRead) checkpoint.anchor_txid = options.replaceStampAfterRead;
-            return rows;
+            return rows.filter(row => !settledTxids.has(row.txid));
+        },
+        async updateAnchorPublishedCheckpointsSettled(txid){
+            calls.settles.push(txid);
+            settledTxids.add(txid);
+            return { affectedRows: rows.filter(row => row.txid === txid).length };
         },
         async updateStateCheckpointClearStamp(txid, chain, network, blockIndex, checkpointSeq){
             calls.clears.push({ txid, chain, network, blockIndex, checkpointSeq });
@@ -86,10 +92,13 @@ describe('StateAnchorPublisher anchor stamp sweep', function () {
         expect(calls.clears).to.deep.equal([]);
     });
 
-    it('chain transaction keeps the own stamp after the burial horizon', async function () {
+    it('settles a chain transaction so a second sweep does not look it up again', async function () {
         const { pub, calls } = buildPublisher({ status: 'chain' });
 
         expect(await pub.sweepAnchorStamps()).to.equal(0);
+        expect(await pub.sweepAnchorStamps()).to.equal(0);
+        expect(calls.statuses).to.deep.equal([OWN_TXID]);
+        expect(calls.settles).to.deep.equal([OWN_TXID]);
         expect(calls.clears).to.deep.equal([]);
     });
 
@@ -216,5 +225,34 @@ describe('StateAnchorPublisher flush latch under a slow anchor stamp sweep', fun
         expect(Date.now() - started).to.be.below(1000);
         expect(pub._flushing).to.equal(false);
         expect((await pub.flush()).skipped).to.equal('test_stop');
+    });
+});
+
+describe('StateAnchorPublisher flush encoder call order', function () {
+    it('runs a stamp sweep after an unreadable-balance refusal', async function () {
+        const { pub } = buildPublisher({ status: 'mempool' });
+        const order = [];
+        pub.network = 'regtest';
+        pub.drainDeferredAnnouncements = async () => {};
+        pub.broadcastFn = async () => 'unused';
+        pub.setBalanceHook(async () => {
+            order.push('balance');
+            throw new Error('balance unavailable');
+        });
+        const realRefusal = pub.flushRefusal.bind(pub);
+        pub.flushRefusal = async signer => {
+            const result = await realRefusal(signer);
+            order.push('refused');
+            return result;
+        };
+        pub.encoder.getTxStatus = async () => {
+            order.push('sweep lookup');
+            return { status: 'mempool' };
+        };
+
+        const result = await pub.flush();
+
+        expect(result.skipped).to.equal('balance_unreadable');
+        expect(order).to.deep.equal(['balance', 'refused', 'sweep lookup']);
     });
 });

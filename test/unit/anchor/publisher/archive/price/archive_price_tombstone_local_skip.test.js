@@ -43,6 +43,41 @@ function price(coinPair, status, value){
     };
 }
 
+function registerAccentCollationCases(){
+    it('refuses an accent-equivalent price row beside a tombstone', async () => {
+        const pub = buildPub([]);
+        const rows = archive();
+        rows.price_snapshots = [price('BTÇ/USD', 'finalized', '62000.00')];
+
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(false);
+    });
+
+    it('refuses an accent-equivalent tombstone over a held finalized row', async () => {
+        const pub = buildPub([price('BTC/USD', 'finalized', '62000.00')]);
+
+        expect(await pub.verifyArchivedPriceTombstone(
+            { round_number: 12, coin_pair: 'BTĆ/USD' }, archive('BTĆ/USD'))).to.equal(false);
+    });
+
+    it('keeps a decomposed accent distinct like utf8_general_ci', async () => {
+        const pub = buildPub([]);
+        const rows = archive();
+        rows.price_snapshots = [price('BTC\u0327/USD', 'finalized', '62000.00')];
+
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(true);
+    });
+
+    it('keeps non-NFD letters in their utf8_general_ci weight class', async () => {
+        const pub = buildPub([]);
+        const rows = archive('BTØ/USD');
+        rows.price_snapshots = [price('btø/usd', 'finalized', '62000.00')];
+
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(false);
+        rows.price_snapshots = [price('BTO/USD', 'finalized', '62000.00')];
+        expect(await pub.verifyArchivedPriceTombstone(rows.price_tombstones[0], rows)).to.equal(true);
+    });
+}
+
 describe('archive price tombstone local skipped rows', () => {
     it('accepts a tombstone over a held skipped marker', async () => {
         const pub = buildPub([price('BTC/USD', 'skipped', null)]);
@@ -55,6 +90,8 @@ describe('archive price tombstone local skipped rows', () => {
 
         expect(await pub.verifyArchiveAgainstLocal(archive(), null, 'regtest')).to.equal(false);
     });
+
+    registerAccentCollationCases();
 
     for(const spelling of ['btc/usd', 'BTC/USD ']){
         it('refuses a ' + JSON.stringify(spelling) + ' tombstone over the folded live key', async () => {
@@ -84,5 +121,10 @@ describe('price database key folding', () => {
         expect(samePriceKey(base, { round_number: 12, coin_pair: 'BTC/USD ' })).to.equal(true);
         expect(samePriceKey(base, { round_number: 12, coin_pair: ' BTC/USD' })).to.equal(false);
         expect(samePriceKey(base, { round_number: 13, coin_pair: 'BTC/USD' })).to.equal(false);
+    });
+
+    it('matches accent-equivalent spellings under the recovery collation', () => {
+        const base = { round_number: 12, coin_pair: 'BTC/USD' };
+        expect(samePriceKey(base, { round_number: 12, coin_pair: 'BTĆ/USD' })).to.equal(true);
     });
 });

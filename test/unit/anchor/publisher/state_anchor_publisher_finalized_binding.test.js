@@ -16,7 +16,9 @@
 // The mesh harness lives in test/helpers/anchor_mesh.js.
 
 const { expect }            = require('chai');
-const { CP_ROW, matchRow, buildMesh, registerMeshHooks } = require('../../../helpers/anchor_mesh.js');
+const {
+    CP_ROW, matchRow, buildMesh, observeV1Archive, registerMeshHooks
+} = require('../../../helpers/anchor_mesh.js');
 const HubDbBroadcaster      = require('../../../../src/peers/hub_db_broadcaster.js');
 const { admitMarginBlocks } = require('../../../../src/consensus/gates/mirror_admission_gate.js');
 
@@ -42,24 +44,20 @@ function registerTxidBindingCases() {
         let bus = buildMesh(2);
         let follower = bus.nodes[0];
         let leader   = bus.nodes[1];
-        follower.pub.recordObservedArchiveLeader(11, leader.pubkey, CP_ROW);
+        const txid = 'ab'.repeat(32);
+        observeV1Archive(follower, bus, 11, leader, txid);
         let seen = null;
+        const indexerCall = follower.pub.indexerCall;
         follower.pub.indexerCall = async (coin, method, params) => {
-            seen = params;
-            // An honest indexer answers the announced v1 head txid with that head (version
-            // 1) whether or not the caller filtered by version, as the back-fill gate does not.
-            return { exists: true, checkpoint_anchored: true, status: 'valid',
-                     version: params.version != null ? Number(params.version) : 1,
-                     confirmations: follower.pub.dogeConfirmations, txid: params.txid,
-                     block_hash: CP_ROW.block_hash, ledger_hash: CP_ROW.ledger_hash,
-                     actions_hash: CP_ROW.actions_hash, contract_hash: CP_ROW.contract_hash };
+            if(method === 'getanchoraction') seen = params;
+            return indexerCall(coin, method, params);
         };
         let fMatches = [matchRow('m1', 'finalized')];
         await follower.pub.handleFinalized({ data: {
-            batch_seq: 11, txid: 'ab'.repeat(32), snapshot_block: 100, matches: fMatches, calls: [], rewards: [],
-            sig_pubkey: leader.pubkey, sig: leader.identity.sign(follower.pub.finalizedCanonical(11, 'ab'.repeat(32), fMatches.length))
+            batch_seq: 11, txid, snapshot_block: 100, matches: fMatches, calls: [], rewards: [],
+            sig_pubkey: leader.pubkey, sig: leader.identity.sign(follower.pub.finalizedCanonical(11, txid, fMatches.length))
         }});
-        expect(seen.txid, 'archive gate binds the announced v1 head txid').to.equal('ab'.repeat(32));
+        expect(seen.txid, 'archive gate binds the announced v1 head txid').to.equal(txid);
         expect(seen.version, 'archive gate binds ANCHOR v1').to.equal(1);
         expect(follower.rewards.some(r => r.type === 'anchor_archive'),
             'a verified archive anchor mirrors the reward').to.equal(true);

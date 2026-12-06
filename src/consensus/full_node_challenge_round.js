@@ -46,12 +46,11 @@
  *
  ********************************************************************/
 
-
 const axios             = require('axios');
 const ValidatorIdentity = require('../validators/identity.js');
-const { isAmbiguousSendError } = require('../lib/guards/idempotent_broadcast.js');
+const { isAmbiguousSendError, markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild } = require('../lib/encoder/encoder_reservation.js');
 const activation        = require('../lib/fullnode_activation.js');
 const hubConfig = require('../config');
@@ -90,6 +89,23 @@ const TRUNC_WARN_THROTTLE_MS = 3600000;
 // becomes null: an untagged wiring is not a claim about a chain.
 const _chainTag = (coin) => (coin === undefined || coin === null || String(coin).trim() === '')
     ? null : String(coin).trim().toUpperCase();
+
+async function buildVerdictPsbt(round, wire){
+    const utxos = await Promise.resolve().then(() => round.encoder.getUtxos(round.btcAddress))
+        .catch(e => { throw markNeverSent(e); });
+    if(!utxos || (Array.isArray(utxos) && utxos.length === 0))
+        throw markNeverSent(new Error('no UTXOs available for ' + round.btcAddress));
+    return Promise.resolve().then(() => round.encoder.createTx({
+        // Forward only within the encoder's caller-facing UTXO limit.
+        utxos:    forwardableUtxos(utxos, 'FullNodeChallengeRound'),
+        // Carry the base58check address expected by the P2SH encoder path.
+        pubkey:   round.btcAddress,
+        data:     wire,
+        change:   round.btcAddress,
+        encoding: 'P2SH',
+        attachPrevTx: true
+    })).catch(e => { throw markNeverSent(e); });
+}
 
 class FullNodeChallengeRound {
 
@@ -316,7 +332,7 @@ class FullNodeChallengeRound {
         let chainMismatch = this.signerChainMismatch();
         if(chainMismatch){
             if(!this._chainMismatchWarned){ this._chainMismatchWarned = true; logger.warn(chainMismatch); }
-            throw new Error(chainMismatch);
+            throw markNeverSent(new Error(chainMismatch));
         }
         if(this.broadcastFn) return await this.broadcastFn(wire);
         if(this.encoder && this.walletSignFn && this.btcAddress){
@@ -328,24 +344,7 @@ class FullNodeChallengeRound {
             // ignores it) and an absent pubkey is rejected up front with
             // RangeError('pubkey is required') -> -32602, so the fallback threw before a
             // PSBT was ever built and no NODEPROOF verdict could land on it.
-            let utxos = await this.encoder.getUtxos(this.btcAddress);
-            if(!utxos || (Array.isArray(utxos) && utxos.length === 0))
-                throw new Error('no UTXOs available for ' + this.btcAddress);
-            let built = await this.encoder.createTx({
-                // Forwarded only while inside the encoder's caller-facing
-                // MAX_UTXO_COUNT; past it the param is omitted so the encoder selects
-                // from its own uncapped fetch of this same address
-                // (lib/encoder/encoder_utxo_forward.js).
-                utxos:    forwardableUtxos(utxos, 'FullNodeChallengeRound'),
-                // The encoder's P2SH path runs bitcoin.address.fromBase58Check() on this
-                // field, so it must be the base58check address, not the raw hex pubkey.
-                pubkey:   this.btcAddress,
-                data:     wire,
-                change:   this.btcAddress,
-                // A NODEPROOF verdict carries the pass list plus a pubkey+sig pair per
-                // co-signer, far past the 80-byte OP_RETURN limit.
-                encoding: 'P2SH'
-            });
+            const built = await buildVerdictPsbt(this, wire);
             // create_tx answers with `psbt` (plus `revealPsbt` for TAPROOT) and never
             // psbtHex/hex, so the old alternates could only ever mask a missing PSBT by
             // handing undefined to the wallet signer.
@@ -358,16 +357,18 @@ class FullNodeChallengeRound {
                 // pipeline has no reveal, so broadcasting the P2SH funding tx would publish a
                 // NODEPROOF verdict no indexer can decode and strand the carrier value
                 // (lib/guards/two_phase_guard.js).
-                assertSingleTxEncoding(built, 'FullNodeChallengeRound');
-                txHex = await this.walletSignFn(built.psbt);
+                txHex = await signReconciled(this.walletSignFn, built, {
+                    coin: 'BTC', network: this.network, address: this.btcAddress,
+                    payload: wire, who: 'FullNodeChallengeRound'
+                });
                 if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
             } catch(e){
                 await abandonBuild(this.encoder, built, 'FullNodeChallengeRound');
-                throw e;
+                throw markNeverSent(e);
             }
             return await this.encoder.broadcastTx(txHex);
         }
-        throw new Error('no broadcast pipeline (set broadcast hook, or encoder + wallet-sign + BTC_ADDRESS)');
+        throw markNeverSent(new Error('no broadcast pipeline (set broadcast hook, or encoder + wallet-sign + BTC_ADDRESS)'));
     }
 }
 

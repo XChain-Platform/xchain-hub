@@ -118,3 +118,12 @@ describe('snapshot read caps', function () {
         expect(logger.warn.firstCall.args[0]).to.include('10 RPC');
     });
 });
+
+describe('snapshot response deadline', function () {
+    it('uses a positive override and falls back for zero', function () {
+        expect(caps.resolveRestSnapshotResponseDeadlineMs({ HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '750' }))
+            .to.equal(750);
+        expect(caps.resolveRestSnapshotResponseDeadlineMs({ HUB_SNAPSHOT_RESPONSE_DEADLINE_MS: '0' }))
+            .to.equal(120000);
+    });
+});

@@ -82,6 +82,10 @@ function evaluateAuthPosture(opts) {
             (validatorMode ? ' ON A VALIDATOR HUB' : '') +
             '. This is only safe behind a private network or an authenticating proxy; set a strong ' +
             'HUB_API_KEY for any shared or public-facing deployment.');
+        if (feedKey && validatorMode) {
+            warnings.push('WARNING: the public P2P feed will refuse indexer push writes until HUB_API_KEY is set; ' +
+                'retraction writes also accept HUB_REORG_API_KEY. Key the indexers that push to this validator.');
+        }
     } else if (allowUnauthenticated) {
         // Not dangerous, but a stale flag left behind after a key was introduced
         // reads as "this hub is keyless" to the next operator who greps for it.

@@ -52,8 +52,8 @@ it('never arms on a network whose height is the null sentinel', function () {
         // 0 attestations on any mainnet chain (measured 2026-09-09), so widening
         // reinterprets no admitted request.
         expect(wid.ATTEST_RESPONSIBLE_WIDENING_ACTIVATION.mainnet).to.equal(0);
-        expect(wid.widenSlots(0, 0, 30, 'mainnet'), 'the first segment is the unwidened set').to.equal(0);
-        expect(wid.widenSlots(15, 0, 30, 'mainnet'), 'the ladder must run on mainnet').to.equal(1);
+        expect(wid.widenSlots(0, 0, 30, 'mainnet'), 'zero-conf headroom starts at genesis').to.equal(1);
+        expect(wid.widenSlots(15, 0, 30, 'mainnet'), 'the ladder must run on mainnet').to.equal(2);
     });
 
     it('gates on the REQUEST block, so a request admitted below the height never widens', function () {

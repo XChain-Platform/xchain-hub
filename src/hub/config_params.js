@@ -21,6 +21,8 @@
  ********************************************************************/
 
 const { getLogger } = require('../observability');
+const { PARAMETER_LIST, OPERATIONAL_PARAMS, JSON_BLOB_PARAMS, splitConfigDocument, isEmptyTree }
+    = require('./config_scope.js');
 const logger = getLogger();
 
 // self_sync rides the same string-parameter path as the rest of this list: it
@@ -39,13 +41,33 @@ const logger = getLogger();
 // sync from, and served a mirror nothing writes (or, once the explorer started
 // refusing that state, no mirror at all: the hub-mirrored routes then 500 per
 // request for that coin while its siblings answer normally).
-const PARAMETER_LIST     = ["host", "port", "service_port", "db_host", "db_port", "name", "user", "pass", "self_sync", "hub_url"];
-const OPERATIONAL_PARAMS = new Set(["GAS_PRICE", "ACTIVATION_DELAY_BLOCKS", "EXPIRATION_FEE_PER_DAY"]);
-const JSON_BLOB_PARAMS   = new Set(["GAS_SCHEDULE", "STAKING"]);
+//
+// These notes describe entries of PARAMETER_LIST in config_scope.js, which is
+// node-local: written on this hub only and never replicated through config consensus.
+
 const HUB_NETWORKS       = new Set(["mainnet", "testnet", "regtest"]);
+const FORBIDDEN_KEYS      = new Set(['__proto__', 'constructor', 'prototype']);
 
 function isConfigObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function firstForbiddenKey(json) {
+    if (!isConfigObject(json)) return null;
+    for (let coin of Object.keys(json)) {
+        if (FORBIDDEN_KEYS.has(coin)) return coin;
+        let coinLevel = json[coin];
+        if (!isConfigObject(coinLevel)) continue;
+        for (let network of Object.keys(coinLevel)) {
+            if (FORBIDDEN_KEYS.has(network)) return network;
+            let networkLevel = coinLevel[network];
+            if (!isConfigObject(networkLevel)) continue;
+            for (let module of Object.keys(networkLevel)) {
+                if (FORBIDDEN_KEYS.has(module)) return module;
+            }
+        }
+    }
+    return null;
 }
 
 // The string-valued parameters of one (coin, network, module): the transport
@@ -151,11 +173,18 @@ class ConfigParams {
     }
 
     async addParametersFromJson(json){
-        if(this.consensus){
-            await this.consensus.propose(json);
+        let forbidden = firstForbiddenKey(json);
+        if (forbidden) throw new Error('Config key "' + forbidden + '" is not allowed');
+        if(!this.consensus){
+            await this.applyConfig(json);
             return true;
         }
-        await this.applyConfig(json);
+        // Write node-local keys here before proposing, so a non-leader refusal
+        // still leaves this hub with its own endpoints, and propose only the
+        // shared params so no credential or host reaches a peer.
+        let { local, shared } = splitConfigDocument(json);
+        if(!isEmptyTree(local)) await this.applyConfig(local);
+        if(!isEmptyTree(shared)) await this.consensus.propose(shared);
         return true;
     }
 
@@ -164,18 +193,30 @@ class ConfigParams {
             throw new Error('Config must be a non-null object');
 
         let rows = [];
-        for(let nextCoin in json){
+        for(let nextCoin of Object.keys(json)){
             if(nextCoin === '') continue;
+            if(FORBIDDEN_KEYS.has(nextCoin)) {
+                logger.warn('XChainHub.applyConfig: skipping forbidden config key');
+                continue;
+            }
             let coinLevel = json[nextCoin];
-            if (!coinLevel || typeof coinLevel !== 'object') continue;
+            if (!isConfigObject(coinLevel)) continue;
 
-            for(let nextNetwork in coinLevel){
+            for(let nextNetwork of Object.keys(coinLevel)){
+                if (FORBIDDEN_KEYS.has(nextNetwork)) {
+                    logger.warn('XChainHub.applyConfig: skipping forbidden config key');
+                    continue;
+                }
                 let networkLevel = coinLevel[nextNetwork];
-                if (!networkLevel || typeof networkLevel !== 'object') continue;
+                if (!isConfigObject(networkLevel)) continue;
 
-                for(let nextModule in networkLevel){
+                for(let nextModule of Object.keys(networkLevel)){
+                    if (FORBIDDEN_KEYS.has(nextModule)) {
+                        logger.warn('XChainHub.applyConfig: skipping forbidden config key');
+                        continue;
+                    }
                     let moduleLevel = networkLevel[nextModule];
-                    if (!moduleLevel || typeof moduleLevel !== 'object') continue;
+                    if (!isConfigObject(moduleLevel)) continue;
 
                     collectParamRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule);
                     collectJsonBlobRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule);

@@ -49,6 +49,13 @@ function registerLeaderBindingCases() {
         }});
         expect(follower.pub.isObservedArchiveLeader(batchSeq, leader.pubkey),
             'follower bound the elected leader for the batch').to.equal(true);
+        expect(follower.pub.observedV1ArchiveKey(batchSeq, leader.pubkey)).to.deep.equal({
+            cp: {
+                chain: CP_ROW.chain, network: CP_ROW.network,
+                block_index: Number(CP_ROW.block_index), checkpoint_seq: Number(CP_ROW.checkpoint_seq)
+            },
+            batch_crc32: 'deadbeef', match_count: 1, total_chunks: 1
+        });
         let notLeader = bus.nodes.find(nd => nd !== leader && nd !== follower);
         expect(follower.pub.isObservedArchiveLeader(batchSeq, notLeader.pubkey),
             'a non-elected member is not bound').to.equal(false);
@@ -200,6 +207,8 @@ function registerUnsignedRequestCase() {
                'an unsigned SIGN_REQ must not bind the named leader').to.equal(false);
         expect(follower.pub.observedArchiveCheckpoint(SEQ),
                'nor stash a checkpoint identity for the batch').to.equal(null);
+        expect(follower.pub.observedV1ArchiveKey(SEQ, leader.pubkey),
+               'nor stash an unauthenticated v1 content key').to.equal(null);
 
         // CONTROL: the same REQ carrying the leader's real signature still records, so
         // the guard is the signature and not some other gate.

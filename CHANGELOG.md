@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+### Added
+- The hub arms its mainnet gate registry from genesis.
+- The SPV state sub-trees arm on mainnet at key collation.
+- Mainnet gates sit above genesis and at their dependency heights.
+
+### Changed
+- Registry-driven boundary tests cover peer heights, fleet log sinks and config parameters.
+- Activation tests are neutral to arming.
+- Test suites are split to stay within readability limits.
+
+### Fixed
+- Anchor stamps settle and publisher flushes are staggered.
+- Archive rounds, consumed sequence floors and price catch-up stay resilient.
+- The attest round signing gate is checked before the state anchor is published.
+- Archive price tombstones match with the database collation.
+- The price page no longer needs a filesort.
+- Stale anchor flush latches raise an alert.
+- Pushed tip reads no longer clear the consensus input streak.
+- A checkpoint whose canonical form throws is refused.
+- Merged catch-up rounds are verified once.
+- Reorged snapshot checkpoints are invalidated and rebuilt through the normal signing path.
+- Checkpoint reorg observations must repeat across polling intervals before invalidation.
+- Snapshot checkpoint reconciliation is bounded and stays resilient to peer and indexer outages.
+- Older hubs skip checkpoint invalidation migration until the checkpoint table exists.
+
+### Security
+- Hub peers, feeds and admin surfaces are hardened against hostile input.
+- Node-local hosts and credentials stay out of PBFT config rounds, and a round that carries them is refused.
+- Peer catch-up feed credentials stay isolated.
+- Every WebSocket server uses a capped factory.
+- Snapshot client concurrency, telemetry reads and peer catch-up endpoints are bounded.
+- Object values in co-signed stored fields are refused.
+- JSON-RPC ids that are not a string, number or null are refused.
+- Log scrubbing now covers headers objects and more secret shapes.
+- Archived bodies must match their signed v1 content hashes.
+- Malformed oracle round timestamps are refused before they enter follower state.
+- Batch co-signers durably claim each slashable slot before signing a payload.
+- Gossip signatures are authenticated before snapshot or capability reads.
+- Federated reward snapshots are bound to checkpoint rows before signer selection.
+- Revived cross-chain rows sign an independently verified reorg generation into their canonical bytes.
+
 ## [0.28.0] - 2026-11-22
 
 ### Changed

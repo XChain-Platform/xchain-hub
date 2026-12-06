@@ -122,11 +122,13 @@ function defaultPipelinePub() {
     let pub = new OraclePublisher(makeHub());
     pub.encoder = {
         getUtxos:    sinon.stub().resolves([{ txid: 'a', vout: 0, value: 100000, confirmations: 10 }]),
-        createTx:    sinon.stub().resolves({ psbt: 'psbthex' }),
+        createTx:    sinon.stub().callsFake(args => Promise.resolve({
+            psbt: require('../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+        })),
         broadcastTx: sinon.stub().resolves({ txid: 'TXID' })
     };
     pub.walletSignFn  = sinon.stub().resolves('signedtxhex');
-    pub.dogeAddress   = 'DwhateverAddress';
+    pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
     pub.dogePubkeyHex = '02' + 'a'.repeat(64);
     pub.getBalanceFn  = sinon.stub().resolves(50);
     // Queue processing now requires an explicit broadcast hook. This adapter keeps

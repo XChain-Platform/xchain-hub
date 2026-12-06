@@ -109,7 +109,7 @@ const wal       = require('./relay/wal.js');
 const { HOME_CHAIN, ORIGIN_CHAINS } = require('./relay/constants.js');
 const snapWrite = require('../lib/capability_snapshot_write.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild } = require('../lib/encoder/encoder_reservation.js');
 const { getLogger } = require('../observability');
 const logger = getLogger();
@@ -338,17 +338,21 @@ class AttestationRelay {
                 pubkey:   address,
                 data:     payload,
                 change:   address,
-                encoding: 'P2SH'
+                encoding: 'P2SH',
+                attachPrevTx: true
             });
             if(!psbtResult || !psbtResult.psbt) throw new Error('encoder returned no PSBT');
             // Refuse phase 1 of a two-transaction encoding before anything is signed: this
             // pipeline has no reveal, so broadcasting the P2SH funding tx would publish a
             // relay leg no indexer can decode and strand the carrier value
             // (lib/guards/two_phase_guard.js).
-            assertSingleTxEncoding(psbtResult, 'AttestationRelay');
             // The coin argument is what lets one operator module hold a key per chain;
             // a single-key module ignores it, exactly as it does today.
-            txHex = await walletSignFn(psbtResult.psbt, coin || HOME_CHAIN);
+            const signingCoin = coin || HOME_CHAIN;
+            txHex = await signReconciled(walletSignFn, psbtResult, {
+                coin: signingCoin, network: this.network, address,
+                payload, who: 'AttestationRelay'
+            }, signingCoin);
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch(e){
             e._relayPreSend = true;

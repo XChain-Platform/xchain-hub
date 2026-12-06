@@ -65,6 +65,39 @@ function registerIndexerTests() {
             expect(venue.calls).to.have.length(0);
         });
 
+        it('keeps the configured indexer URL out of public reasons', async function () {
+            const secretUrl = 'http://user:secret@10.9.8.7:4321/rpc?key=abc';
+            const venue = makeVenue({ lag: 350 });
+            const { watcher, lines } = makeWatcher(venue, null, { urls: { BTC: secretUrl } });
+            await watcher.pollOnce();
+            const publicText = JSON.stringify(watcher.monitor.snapshot());
+            expect(publicText).to.not.contain('secret');
+            expect(publicText).to.not.contain('10.9.8.7');
+            const logged = lines.join('\n');
+            expect(logged).to.contain('http://10.9.8.7:4321/rpc');
+            expect(logged).to.not.contain('secret');
+            expect(logged).to.not.contain('key=abc');
+        });
+
+        it('publishes a bounded code instead of a raw stake-read error', async function () {
+            const venue = makeVenue({ throwOn: 'getstakeweightsbycapability' });
+            const entry = await pollEntry(venue);
+            expect(entry.reason).to.contain('UNKNOWN');
+            expect(entry.reason).to.not.contain('boom');
+        });
+
+        it('publishes a bounded code when the stake-weight read itself throws', async function () {
+            const { watcher, lines } = makeWatcher(makeVenue());
+            const err = Object.assign(new Error('connect ECONNRESET 10.9.8.7:4321 canary'), { code: 'ECONNRESET' });
+            watcher.reader = () => ({ monitor: { failures: 0 }, getWeightSnapshot: async () => { throw err; } });
+            await watcher.pollOnce();
+            const entry = watcher.monitor.entries.get('BTC:price');
+            expect(entry.reason).to.contain('ECONNRESET');
+            expect(entry.reason).to.not.contain('canary');
+            expect(entry.reason).to.not.contain('10.9.8.7');
+            expect(lines.join('\n')).to.contain('canary');
+        });
+
         it('records unavailable when a row carries no weight', async function () {
             const entry = await pollEntry(makeVenue({ dropWeight: true }));
             expect(entry.level).to.equal(LEVELS.UNAVAILABLE);

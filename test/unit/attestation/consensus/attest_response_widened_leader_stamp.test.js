@@ -82,6 +82,13 @@ function roundStateFor(hubs, me, leader) {
     };
 }
 
+function judgeRoundStateFor(hubs, me, leader, status) {
+    let state = roundStateFor(hubs, me, leader);
+    state.pinnedConsensusStrategy = 'judge_model';
+    if (status === 'provider_error') state.myProposal = { body: Buffer.alloc(0), meta: '', status: status };
+    return state;
+}
+
 async function settle() {
     for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
 }
@@ -154,6 +161,74 @@ function registerFallbackTests() {
     });
 }
 
+function registerJudgeProviderErrorLeaderLastTest() {
+    it('judge_model waits for an all-error leader proposing last and finalizes on its stamp', async function () {
+        let hubs   = makeFederation([NOW - 1, NOW, NOW, NOW + 2]);
+        let leader = hubs[3];
+        let finalized = [];
+        for (let h of hubs) h.engine.on('request:finalized', (p) => finalized.push({ hub: h, payload: p }));
+        try {
+            for (let h of hubs.slice(0, 3))
+                await h.engine.propose(RID, judgeRoundStateFor(hubs, h, leader, 'provider_error'));
+            await settle();
+            for (let h of hubs.slice(0, 3)) {
+                let p = h.engine.pending.get(RID);
+                expect(p.winner, 'hub ' + hubs.indexOf(h) + ' settled provider_error before the leader proposed').to.not.be.ok;
+            }
+
+            await leader.engine.propose(RID, judgeRoundStateFor(hubs, leader, leader, 'provider_error'));
+            await settle();
+
+            let leaderStamp = NOW + 2 + ATTEST_RESPONSE_FORWARD_S;
+            for (let h of hubs) {
+                let p = h.engine.pending.get(RID);
+                expect(p.status, 'hub ' + hubs.indexOf(h) + ' status').to.equal('provider_error');
+                expect(p.effectiveTime, 'hub ' + hubs.indexOf(h) + ' stamp').to.equal(leaderStamp);
+            }
+            let who = new Set(finalized.map(ev => hubs.indexOf(ev.hub)));
+            expect([...who].sort(), 'hubs that finalized').to.deep.equal([0, 1, 2, 3]);
+            for (let ev of finalized) {
+                expect(ev.payload.status).to.equal('provider_error');
+                expect(ev.payload.effectiveTime).to.equal(leaderStamp);
+            }
+        } finally { cleanup(hubs); }
+    });
+}
+
+function registerJudgeProviderErrorFallbackTests() {
+    it('judge_model holds an all-error widened set while its leader is silent', async function () {
+        let hubs   = makeFederation([NOW, NOW, NOW, NOW]);
+        let leader = hubs[3];
+        try {
+            for (let h of hubs.slice(0, 3))
+                await h.engine.propose(RID, judgeRoundStateFor(hubs, h, leader, 'provider_error'));
+            await settle();
+            for (let h of hubs.slice(0, 3)) expect(h.engine.pending.get(RID).winner).to.not.be.ok;
+        } finally { cleanup(hubs); }
+    });
+
+    it('judge_model preserves an ok leader after widened followers report provider_error', async function () {
+        let hubs   = makeFederation([NOW - 1, NOW, NOW, NOW + 2]);
+        let leader = hubs[3];
+        try {
+            for (let h of hubs.slice(0, 3))
+                await h.engine.propose(RID, judgeRoundStateFor(hubs, h, leader, 'provider_error'));
+            await settle();
+
+            await leader.engine.propose(RID, judgeRoundStateFor(hubs, leader, leader, 'ok'));
+            await settle();
+
+            let leaderStamp = leader.engine.pending.get(RID).effectiveTime;
+            for (let h of hubs) {
+                let p = h.engine.pending.get(RID);
+                expect(p.status, 'hub ' + hubs.indexOf(h) + ' status').to.equal('ok');
+                expect(p.winner.body, 'hub ' + hubs.indexOf(h) + ' body').to.deep.equal(BODY);
+                expect(p.effectiveTime, 'hub ' + hubs.indexOf(h) + ' stamp').to.equal(leaderStamp);
+            }
+        } finally { cleanup(hubs); }
+    });
+}
+
 describe('mirror-era stamp on a widened responsible set', function () {
 
     afterEach(function () { sinon.restore(); });
@@ -161,4 +236,8 @@ describe('mirror-era stamp on a widened responsible set', function () {
     registerLeaderLastTest();
 
     registerFallbackTests();
+
+    registerJudgeProviderErrorLeaderLastTest();
+
+    registerJudgeProviderErrorFallbackTests();
 });

@@ -94,10 +94,9 @@ function armTwins() {
             indexer:  indexer,
             producer: new OracleConsensus(hubOn(NETWORK), {}),
             ingest:   new PriceAggregator(hubOn(NETWORK)),
-            // Second pair on an INERT network, to drive the era key: a mainnet round is a pre-activation
-            // round at every height, including heights far above the armed regtest threshold.
-            inertProducer: new OracleConsensus(hubOn('mainnet'), {}),
-            inertIngest:   new PriceAggregator(hubOn('mainnet')),
+            // Second pair on mainnet, which is armed from genesis.
+            mainnetProducer: new OracleConsensus(hubOn('mainnet'), {}),
+            mainnetIngest:   new PriceAggregator(hubOn('mainnet')),
             OracleConsensus: OracleConsensus,
             PriceAggregator: PriceAggregator
         };
@@ -109,8 +108,8 @@ function armTwins() {
 // as an argument, and the three must still agree.
 function three(height, map, network) {
     const net = network || NETWORK;
-    const p = (net === NETWORK) ? armed.producer : armed.inertProducer;
-    const i = (net === NETWORK) ? armed.ingest   : armed.inertIngest;
+    const p = (net === NETWORK) ? armed.producer : armed.mainnetProducer;
+    const i = (net === NETWORK) ? armed.ingest   : armed.mainnetIngest;
     return {
         producer: () => p.buildPriceV0Payload(ROUND, TIME, pairsCoinKeyed(), height, map),
         ingest:   () => i.buildPriceV0Payload(ROUND, TIME, pairsCoinKeyed(), height, map),
@@ -130,8 +129,7 @@ function builtBy(height, map, network) {
     function isArmedForThisSuiteSoTest2() {
         expect(armed.act.isMirrorAdmissionProducerActive('BTC', NETWORK, ADMIT_AT)).to.equal(true);
         expect(armed.act.isMirrorAdmissionProducerActive('BTC', NETWORK, LEGACY_AT)).to.equal(false);
-        // And the inert side of the era key, which the mainnet cases below rely on.
-        expect(armed.act.isMirrorAdmissionProducerActive('BTC', 'mainnet', ADMIT_AT)).to.equal(false);
+        expect(armed.act.isMirrorAdmissionProducerActive('BTC', 'mainnet', 0)).to.equal(true);
         expect(armed.indexer, 'the indexer verifier twin must be resolvable in a monorepo run').to.not.equal(null);
     }
 
@@ -150,11 +148,12 @@ function builtBy(height, map, network) {
             expect(b.producer).to.not.match(/BTC:799004/);
         }
 
-        function aMainnetRoundIsLegacyAtTest6() {
-            const b = builtBy(ADMIT_AT + 1000000, undefined, 'mainnet');
+        function aMainnetRoundIsArmedAtTest6() {
+            const b = builtBy(ADMIT_AT + 1000000, admitMap(), 'mainnet');
             assert.strictEqual(b.ingest, b.producer);
-            assert.strictEqual(b.indexer, b.producer);
-            expect(b.producer.endsWith('}')).to.equal(true);
+            assert.strictEqual(b.indexer, b.producer,
+                'the indexer verifier diverged from the armed mainnet producer');
+            expect(b.producer.endsWith('|' + ADMIT_FIELD)).to.equal(true);
         }
 
         function allThreeIgnoreAMapOnTest7() {
@@ -165,12 +164,12 @@ function builtBy(height, map, network) {
 
         function belowTheActivationTheLegacyBytesSuite4() {
             it('all three emit the identical canonical, with no admission field', allThreeEmitTheIdenticalCanonicalTest5);
-            it('a mainnet round is legacy at a height far above the armed regtest one', aMainnetRoundIsLegacyAtTest6);
+            it('a mainnet round is armed from genesis', aMainnetRoundIsArmedAtTest6);
             it('all three IGNORE a map on a legacy round and sign the untouched legacy bytes', allThreeIgnoreAMapOnTest7);
         }
 
         registerbelowTheActivationTheLegacyBytes3 = function registerSuite() {
-            describe('below the activation: the legacy bytes are untouched', belowTheActivationTheLegacyBytesSuite4);
+            describe('legacy and mainnet activation edges', belowTheActivationTheLegacyBytesSuite4);
         };
 
     }

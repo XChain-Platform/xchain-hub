@@ -23,6 +23,11 @@ const StateAnchorPublisher = require('../../src/anchor/publisher');
 const ValidatorIdentity    = require('../../src/validators/identity');
 const arMod                = require('../../src/consensus/gates/anchor_reward_gate.js');
 const meshDb               = require('./anchor_mesh_db.js');
+const {
+    honestAnchorOracle,
+    miningBroadcastHook,
+    observeV1Archive
+} = require('./anchor_mesh/archive_oracle.js');
 
 const { CP_ROW, matchRow, matchCanonical, callCanonical, parseV7Sections, memDb } = meshDb;
 
@@ -141,72 +146,6 @@ function makeNodeHub(self, db, opts, identity, validators, n, peerManager, bus) 
     return hub;
 }
 
-// Default on-chain ANCHOR oracle: answer getanchoraction from this
-// node's own checkpoint rows so the honest receiver path (BUNDLE_DONE /
-// FINALIZED for a checkpoint this node actually holds) verifies at full depth.
-// Returns exists:false for an unknown checkpoint (the phantom-txid case).
-//
-// Models the HONEST case for the txid/version filter: the announced txid IS
-// the transaction the anchor landed in, and the requested version is the one
-// on-chain, so the row is echoed back bound to whatever the caller asked for.
-// Adversarial receiver-path tests override this stub to return a different
-// txid (forge), checkpoint_anchored, or no txid at all (stale indexer).
-function honestAnchorOracle(self, db, bus) {
-    return async (coin, method, params) => {
-        if (method !== 'getanchoraction') return null;
-        // A real DOGE indexer only knows MINED anchors. The
-        // pre-broadcast existence check is the only txid-LESS caller
-        // (receiver verification always binds an announced txid), so gate
-        // txid-less lookups on a checkpoint anchor having actually been
-        // broadcast on the mesh (bus.onchain, recorded by the broadcast
-        // hook below); otherwise every fresh checkpoint would look
-        // already-anchored and no publish test could run. txid-bound
-        // lookups keep the honest-echo model (tests inject BUNDLE_DONE for
-        // anchors that "landed" without a mesh broadcast).
-        if (!params.txid) {
-            let mined = bus.onchain.some(a => a.chain === String(params.chain) &&
-                a.network === String(params.network) &&
-                Number(a.block_index) === Number(params.block_index));
-            if (!mined) return { exists: false, checkpoint_anchored: false, confirmations: 0 };
-        }
-        let r = db.checkpoints.find(c => c.chain === params.chain && c.network === params.network &&
-            Number(c.block_index) === Number(params.block_index));
-        if (!r) return { exists: false, checkpoint_anchored: false, confirmations: 0 };
-        return {
-            exists: true, checkpoint_anchored: true, status: 'valid',
-            version: (params.version != null) ? Number(params.version)
-                     : (params.txid != null && bus.anchorVersions.has(String(params.txid))
-                        ? Number(bus.anchorVersions.get(String(params.txid))) : 0),
-            txid: params.txid || 'onchain-txid',
-            confirmations: self.pub.dogeConfirmations,
-            block_hash: r.block_hash, ledger_hash: r.ledger_hash,
-            actions_hash: r.actions_hash, contract_hash: r.contract_hash,
-            state_root: r.state_root || null, block_merkle_root: r.block_merkle_root || null
-        };
-    };
-}
-
-// The broadcast hook records what a node published and models mining.
-function miningBroadcastHook(self, bus) {
-    return async (payload) => {
-        self.published.push(payload);
-        // Model mining: a broadcast CHECKPOINT anchor (v0) becomes visible to
-        // every node's getanchoraction stub (bus.onchain), one entry per SECTION,
-        // because that is the granularity getanchoraction answers at.
-        let f = String(payload).split('|');
-        if (f[0] === 'ANCHOR' && f[1] === '0') {
-            for (let sec of parseV7Sections(payload))
-                bus.onchain.push({ chain: sec.chain, network: f[2], block_index: sec.block_index });
-        }
-        // Record what version this txid actually is, so a version-SET lookup
-        // (the #4180 archive-head gate) gets the truth rather than a default.
-        // v2 continuation chunks are excluded: they are not an anchor HEAD.
-        if (f[0] === 'ANCHOR' && f[1] !== '2')
-            bus.anchorVersions.set('txid' + self.published.length, Number(f[1]));
-        return { txid: 'txid' + self.published.length };
-    };
-}
-
 // Stake-weighted quorum setup. The attestation-bearing payloads (v0/v1) can
 // only be produced at/above the anchor/archive reward flag-day, which on every
 // network activates at or above the SWQ height (mainnet 961000/963000, regtest 0),
@@ -249,7 +188,7 @@ function armCommitmentFloor(bus) {
 // contents unless opts.mutate(self) tweaks its copy (divergence tests).
 function buildMesh(n, opts) {
     opts = opts || {};
-    let bus = { nodes: [], onchain: [] };   // onchain = mined checkpoint anchors (existence gate)
+    let bus = { nodes: [], onchain: [], archiveHeads: [] };
     if (opts.capabilitySets != null) bus.snapshotReads = [];
     // txid -> the ANCHOR version that txid really carries on-chain. A receiver asking
     // for no EXACT version (the #4180 archive-head gate sends a version SET, and
@@ -393,5 +332,6 @@ module.exports = {
     CP_ROW, matchRow, matchCanonical, callRow: meshDb.callRow, callCanonical,
     parseV7Sections, parseV7Tail: meshDb.parseV7Tail, memDb,
     buildMesh, v0Order, mkBundleDone, archiveOrder, archiveLeader, startAll, flushAll,
+    observeV1Archive,
     pkOf, srcOf, rewardRow, registerMeshHooks, stopMeshes
 };

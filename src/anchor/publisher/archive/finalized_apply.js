@@ -25,6 +25,7 @@ const crypto = require('crypto');
 const ar = require('../../../consensus/gates/anchor_reward_gate.js');
 const { serialPass } = require('../drain_serial.js');
 const { samePriceKey } = require('./unheld_row.js');
+const { v1ArchiveContentBindingActive } = require('./content_binding/content_binding_gate.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -33,6 +34,56 @@ function finalizedBackfillArgs(d, calls, rewards, q, prices){
                   calls, rewards, q.bridges, q.policies, q.checkpoints, prices, q.tombstones,
                   q.lists || []];
     return args;
+}
+
+async function localArchiveCheckpoint(publisher, d){
+    let cpId = publisher.observedArchiveCheckpoint(Number(d.batch_seq));
+    let hasCheckpointStore = publisher.db &&
+        typeof publisher.db.getStateCheckpointByChain === 'function';
+    let cpRows = cpId && cpId.snapshot_block == null && hasCheckpointStore
+        ? await publisher.db.getStateCheckpointByChain(
+            cpId.chain, cpId.network, Number(cpId.block_index), Number(cpId.checkpoint_seq))
+        : [];
+    let cp = cpId && cpId.snapshot_block != null ? cpId : cpRows && cpRows[0];
+    let snapshotBlock = cp && cp.snapshot_block != null ? Number(cp.snapshot_block) : NaN;
+    if(!cp || !Number.isFinite(snapshotBlock)){
+        logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') local checkpoint row missing; ' +
+                    'NOT mirroring the archive reward');
+        return null;
+    }
+    if(snapshotBlock !== Number(d.snapshot_block)){
+        logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') announced snapshot_block ' +
+                    d.snapshot_block + ' differs from local checkpoint block ' + snapshotBlock +
+                    '; NOT mirroring the archive reward');
+        return null;
+    }
+    return { network: String(cpId.network), snapshotBlock: snapshotBlock };
+}
+
+async function mirrorArchiveReward(publisher, d, sender){
+    const cp = await localArchiveCheckpoint(publisher, d);
+    if(!cp) return;
+    let setAtSnap = await publisher.archiveFollowerPubkeys(
+        cp.snapshotBlock, cp.network, 'archive_publish');
+    if(!setAtSnap.includes(sender)){
+        logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') sender not in the ' +
+                    'archive publisher set at local snapshot_block ' + cp.snapshotBlock +
+                    '; NOT mirroring the archive reward');
+        return;
+    }
+    // Below the flag day, the mirror requires the checkpoint's on-chain verification.
+    // At or above it, the derived reward retires this mirror.
+    let archiveVerified = 'flag-day-derived (mirror retired)';
+    if(!ar.isArchiveRewardActive(cp.snapshotBlock, cp.network)){
+        archiveVerified = v1ArchiveContentBindingActive(cp.snapshotBlock, cp.network)
+            ? await publisher.verifyFinalizedArchiveOnChain(d, sender)
+            : await publisher.verifyArchiveCheckpointOnChain(Number(d.batch_seq), String(d.txid));
+    }
+    if(archiveVerified === 'verified')
+        publisher.recordReward('anchor_archive', Number(d.batch_seq), sender, cp.snapshotBlock, cp.network);
+    else
+        logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') archive checkpoint ' +
+                    'not on-chain verified (' + archiveVerified + '); NOT mirroring the archive reward');
 }
 
 module.exports = {
@@ -50,56 +101,8 @@ module.exports = {
         // skips its own reward on lost chunks and marks rows __partial__).
         let partial = (d.matches || []).some(m => m && m.status === '__partial__') ||
                       calls.some(c => c && c.status === '__partial__');
-        if(d.txid && !partial && Number.isFinite(Number(d.snapshot_block))){
-            let cpId  = this.observedArchiveCheckpoint(Number(d.batch_seq));
-            let cpNet = cpId ? String(cpId.network) : this.network;
-            // d.snapshot_block is an unsigned wire field used as the mirrored
-            // reward's block-scoped source-resolution key. Bound it by the same
-            // re-derivation verifyArchiveAgainstLocal applies to archived reward
-            // rows: the credited pubkey must hold the gated archive capability AT that
-            // block (a fabricated block index fails the membership resolution).
-            let setAtSnap = await this.archiveFollowerPubkeys(
-                Number(d.snapshot_block), cpNet, 'archive_publish');
-            if(!setAtSnap.includes(sender)){
-                logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') sender not in the ' +
-                             'archive publisher set at announced snapshot_block ' + d.snapshot_block +
-                             '; NOT mirroring the archive reward');
-            } else {
-                // XANC-REWARD-THEFT-1 (archive half): below the archive-reward flag-day
-                // this mirror is the peer rail for anchor_archive, so a forged mirror
-                // would mint COLLECT-spendable XCHAIN (at/above it the mirror is skipped,
-                // see below). Gate the mirror on the batch's checkpoint being really
-                // anchored on DOGE at depth: an elected-yet-Byzantine leader that
-                // announces a FINALIZED for an archive it never published earns
-                // nothing. ABSTAIN (no mirror) on an unverifiable / absent / shallow
-                // anchor - the elected leader records its own reward directly, so a
-                // co-signer's mirror is redundant (INSERT IGNORE-deduped) and the
-                // rows re-archive under a fresh seq if the checkpoint later confirms.
-                // d.txid is bound into the signed finalizedCanonical and names the v1
-                // archive head, so it is passed through to bind the specific archive
-                // transaction, not merely "some anchor for this checkpoint".
-                // At/above the archive-reward flag-day the reward is DERIVED
-                // on-chain from the v1 publisher attestation; the FINALIZED does not say whether
-                // the leader's publish carried it (a count-0 tail earns nothing), so
-                // mirroring here could credit a reward no live indexer derives (fork on
-                // recovery). Below the flag-day the mirror remains the only peer rail.
-                // Gate and record on the CHECKPOINT's network, never
-                // this.network. The XANCFIN wire carries no network, so resolve it from
-                // the locally stashed identity; re-deriving from the hub's own network
-                // double-credited on an unscoped hub (network===''), forking the
-                // COLLECT-spendable rail live-vs-recovered. When no local identity is
-                // stashed, verifyArchiveCheckpointOnChain returns 'no-checkpoint-id'
-                // and nothing is recorded, so the fallback only feeds the flag-day gate.
-                let archiveVerified = ar.isArchiveRewardActive(Number(d.snapshot_block), cpNet)
-                    ? 'flag-day-derived (mirror retired)'
-                    : await this.verifyArchiveCheckpointOnChain(Number(d.batch_seq), String(d.txid));
-                if(archiveVerified === 'verified')
-                    this.recordReward('anchor_archive', Number(d.batch_seq), sender, Number(d.snapshot_block), cpNet);
-                else
-                    logger.warn('StateAnchorPublisher: FINALIZED (batch ' + d.batch_seq + ') archive checkpoint ' +
-                                 'not on-chain verified (' + archiveVerified + '); NOT mirroring the archive reward');
-            }
-        }
+        if(d.txid && !partial && Number.isFinite(Number(d.snapshot_block)))
+            await mirrorArchiveReward(this, d, sender);
     },
 
     async finalizedPricesWithLocalProof(prices){
@@ -117,7 +120,11 @@ module.exports = {
             }
             const proofSha = crypto.createHash('sha256')
                 .update(String(held.consensus_proof)).digest('hex');
-            localPrices.push(Object.assign({}, price, { proof_sha: proofSha }));
+            localPrices.push(Object.assign({}, price, {
+                proof_sha: proofSha,
+                reference_block: Number(held.reference_block),
+                source_action_index: held.source_action_index == null ? null : Number(held.source_action_index)
+            }));
         }
         return localPrices;
     },

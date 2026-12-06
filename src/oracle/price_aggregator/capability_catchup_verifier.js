@@ -11,14 +11,21 @@
 // contact legal@dankest.llc.
 
 const swq = require('../../consensus/stake_weighted_quorum.js');
+const { noObjectFields } = require('../../lib/canonical_int.js');
 const { registerCatchupVerifier } = require('../../peers/hub_db/catchup_verifiers.js');
-const { catchupHub } = require('../../peers/hub_db/catchup_context.js');
+const {
+    catchupHub,
+    rememberAuthoritativeCapabilitySnapshot
+} = require('../../peers/hub_db/catchup_context.js');
 const { DERIVED_CAPABILITIES } = require('./derived_capabilities.js');
 
 const MAX_CONSECUTIVE_READ_FAILURES = 3;
 const READS_FAILING_REASON = 'catch-up indexer reads failing; table left behind';
 
 const capabilitySet = new Set(DERIVED_CAPABILITIES);
+const CAPABILITY_STORED_FIELDS = Object.freeze([
+    'snapshot_block', 'capability', 'signing_pubkey', 'amount', 'source', 'btc_chain_id'
+]);
 
 function refusal(reason) {
     return { ok: false, reason };
@@ -30,7 +37,7 @@ function validBlock(value) {
 }
 
 function rowIdentity(row) {
-    if (!row || typeof row !== 'object') return null;
+    if (!noObjectFields(row, CAPABILITY_STORED_FIELDS)) return null;
     const block = validBlock(row.snapshot_block);
     const capability = String(row.capability == null ? '' : row.capability);
     const pubkey = String(row.signing_pubkey == null ? '' : row.signing_pubkey).toLowerCase();
@@ -75,6 +82,7 @@ function createIndexerReadMemo(db, intervalMs) {
         try { snapshot = await catchupHub({ db }).capabilitySnapshot[method](capability, block); }
         catch (e) { snapshot = null; }
         if (!snapshot || !Array.isArray(snapshot.validators)) snapshot = null;
+        else rememberAuthoritativeCapabilitySnapshot({ db }, method, capability, block, snapshot);
         consecutiveFailures = snapshot ? 0 : consecutiveFailures + 1;
         return snapshot;
     }
@@ -105,6 +113,7 @@ async function verifyCapabilitySnapshotRow(row, context) {
         : await snapshots[method](identity.capability, identity.block);
     if (!snapshot || !Array.isArray(snapshot.validators)) return refusal('local capability snapshot is unresolved');
     if (snapshot.truncated === true) return refusal('local capability snapshot is truncated');
+    rememberAuthoritativeCapabilitySnapshot(context, method, identity.capability, identity.block, snapshot);
     if (!matchingSnapshotRow(snapshot.validators, identity, weighted)) {
         return refusal('row is absent from the local capability snapshot');
     }

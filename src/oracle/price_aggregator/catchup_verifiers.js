@@ -16,15 +16,35 @@ const { isProducerRoundRow, groupKey, groupAgrees, sameValue } = require('../../
 const { producerProofReason } = require('./producer_proof.js');
 const admissionHeight = require('../../lib/admission_height.js');
 const { SOURCE_CHAINS } = require('./source_chains.js');
+const MAX_CATCHUP_PRICE_SIGNATURES = require('../../coins/BTC.js').VALIDATOR_QUERY_LIMIT * 2;
+
+// The columns each catch-up writer binds from the wire row. A writer binds the value unchanged and
+// the db layer stores an object as JSON text, so an array-wrapped field that String() matches to
+// the verified value would store bytes the verification never saw.
+const PRICE_SNAPSHOT_COLUMNS = Object.freeze(['round_number', 'coin_pair', 'price', 'reference_block',
+    'reference_chain', 'block_timestamp', 'validator_count', 'consensus_round', 'consensus_proof',
+    'source_chain', 'source_action_index', 'push_generation', 'batch_block_time',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge']);
+const ORACLE_PRICE_COLUMNS = Object.freeze(['source_address', 'source_chain', 'coin', 'tick', 'fiat',
+    'value', 'fee', 'memo', 'block_time', 'effective_at', 'action_index', 'push_generation', 'admit_block']);
 
 function refuse(reason) {
     return { ok: false, reason };
+}
+
+function objectColumn(row, columns) {
+    return columns.find(column => row[column] !== null && typeof row[column] === 'object');
 }
 
 function parseProof(raw) {
     if (typeof raw !== 'string') return null;
     try { return JSON.parse(raw); }
     catch (e) { return null; }
+}
+
+function priceProofBound(signatures) {
+    return Array.isArray(signatures) && signatures.length <= MAX_CATCHUP_PRICE_SIGNATURES
+        ? null : 'price signature list exceeds validator bound';
 }
 
 function aggregatorFrom(context) {
@@ -71,6 +91,8 @@ async function verifyRoundRow(row, context, proof) {
     if (!SOURCE_CHAINS.has(sourceChain) || !roundRowMatches(row, sourceChain, roundData, aggregator)) {
         return refuse('row does not match signed round');
     }
+    const boundReason = priceProofBound(proof);
+    if (boundReason) return refuse(boundReason);
     const verified = await roundIngest.verifyValidatedRound.call(aggregator, sourceChain, roundData, false);
     if (!verified.accepted) return refuse(verified.reason);
     if (String(row.consensus_proof) !== JSON.stringify(verified.verifiedSigs) ||
@@ -90,6 +112,8 @@ async function verifyBatchBody(aggregator, sourceChain, batchData) {
     if (parsed.reason) return parsed;
     let anchorReason = refuseUnanchoredOrStraddlingBatch.call(aggregator, head.btcBlockHeight, parsed.rounds);
     if (anchorReason) return { reason: anchorReason };
+    const boundReason = priceProofBound(batchData.sigs);
+    if (boundReason) return { reason: boundReason };
     let structural = validateBatchSigs(batchData);
     if (structural.reason) return structural;
     let verified = await verifyBatchQuorum.call(aggregator, structural.sigs, head, parsed.rounds);
@@ -167,6 +191,8 @@ async function verifyProducerRound(row, context, proof) {
     if (!groupAgrees(group[0], group) || groupKey(group[0]) !== groupKey(row)) {
         return refuse('price round rows disagree on the signed round');
     }
+    const boundReason = priceProofBound(proof);
+    if (boundReason) return refuse(boundReason);
     let roundData;
     try { roundData = producerRoundData(group, proof); }
     catch (e) { return refuse('admission map unusable: ' + e.message); }
@@ -187,6 +213,8 @@ async function verifyPriceSnapshot(row, context) {
         return local ? { ok: false, reason: 'price snapshot is not finalized', notMirrored: true }
             : refuse('price snapshot is not finalized');
     }
+    const wrapped = objectColumn(row, PRICE_SNAPSHOT_COLUMNS);
+    if (wrapped) return refuse('price snapshot ' + wrapped + ' is not a scalar');
     const proof = parseProof(row.consensus_proof);
     if (Array.isArray(proof) && isProducerRoundRow(row)) return verifyProducerRound(row, context, proof);
     if (Array.isArray(proof)) return verifyRoundRow(row, context, proof);
@@ -223,6 +251,8 @@ async function verifyOraclePrice(row, context) {
     if (!row || typeof row !== 'object' || !SOURCE_CHAINS.has(row.source_chain)) {
         return refuse('invalid source_chain');
     }
+    const wrapped = objectColumn(row, ORACLE_PRICE_COLUMNS);
+    if (wrapped) return refuse('oracle price ' + wrapped + ' is not a scalar');
     const priceData = oracleRowData(row);
     if (!priceData.source_address || !priceData.coin || !priceData.tick || !priceData.fiat || !priceData.value) {
         return refuse('invalid priceData');

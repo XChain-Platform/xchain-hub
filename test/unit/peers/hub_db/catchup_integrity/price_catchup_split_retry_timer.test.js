@@ -7,8 +7,8 @@ const sinon = require('sinon');
 const { expect } = require('chai');
 const { setup, producerRows, walkOf, storedPairs, withId } = require('../helpers/price_round_fixtures.js');
 
-// A split round the full pool turned away is joined on the NEXT walk through a reserved slot. Nothing
-// but the retry timer starts that walk, and the timer only walks a table that is behind.
+// Walk-wide grouping joins split producer rounds before verification. Complete rounds therefore do
+// not consume the fragment retry reserve or keep the table behind for a timer-driven second walk.
 
 function capacityRows(env, forged) {
     const refused = producerRows(env, 5, 1, { forged: true });
@@ -30,51 +30,47 @@ describe('price catch-up retry walks for queued split producer rounds', function
         sinon.restore();
     });
 
-    it('joins a queued split round through the retry timer with no manual walk', async function () {
+    it('joins a split round in the initial scheduled walk without waiting for the retry timer', async function () {
         clock = sinon.useFakeTimers({ now: Date.now() });
         const env = setup();
         const { catchup } = walkOf(env, capacityRows(env, false), 2, { maxPooledRounds: 1, retryIntervalMs: 1000 });
         try {
             await catchup.start();
-            expect(storedPairs(env.db)).to.not.include('7|BTC/USD');
-            expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(1);
-            expect(catchup.tableCaughtUp('price_snapshots'), 'a queued split round keeps it behind').to.equal(false);
+            expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
+            expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(0);
+            expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
+            const fetches = catchup.fetchPage.callCount;
             await clock.tickAsync(1000);
             if (catchup.runningPromise) await catchup.runningPromise;
-            expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
-            expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
+            expect(catchup.fetchPage.callCount, 'no retry walk was scheduled').to.equal(fetches);
         } finally {
             catchup.stop();
         }
     });
 
-    it('ends caught up once a queued split round is refused on its retry walk', async function () {
+    it('ends caught up after refusing a complete split round on its initial walk', async function () {
         const env = setup();
         const { catchup } = walkOf(env, capacityRows(env, true), 2, { maxPooledRounds: 1 });
-        await catchup.run();
-        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(false);
         await catchup.run();
         expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(0);
         expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 
-    it('holds the table behind for one retry walk only when the byte cap keeps turning a round away', async function () {
+    it('verifies a complete split round once despite the walk byte cap', async function () {
         const env = setup();
         const { rows, cap } = byteCappedRows(env);
         const { catchup } = walkOf(env, rows, 2, { maxPooledBytesPerWalk: cap });
         await catchup.run();
-        expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(1);
-        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(false);
-        await catchup.run();
-        expect(catchup.splitRetryRounds.get('price_snapshots').size, 'still queued for the reserve').to.equal(1);
-        expect(catchup.tableCaughtUp('price_snapshots'), 'but no longer pinning the table behind').to.equal(true);
+        expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
+        expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(0);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 });
 
 describe('price catch-up hold bound for a peer serving a fresh split round every walk', function () {
     afterEach(function () { sinon.restore(); });
 
-    it('stops holding the table behind after a bounded run of walks that each queue a fresh split round', async function () {
+    it('does not hold the table behind for complete walk-wide rounds', async function () {
         const env = setup();
         const rows = [];
         const { catchup } = walkOf(env, rows, 2, { maxPooledRounds: 1 });
@@ -87,7 +83,7 @@ describe('price catch-up hold bound for a peer serving a fresh split round every
             await catchup.run();
             behind.push(!catchup.tableCaughtUp('price_snapshots'));
         }
-        expect(behind).to.deep.equal([true, true, true, false, false]);
+        expect(behind).to.deep.equal([false, false, false, false, false]);
         rows.splice(0, rows.length);
         await catchup.run();
         expect(catchup.splitRetryHolds.get('price_snapshots'), 'a walk queuing nothing new ends the run').to.equal(0);

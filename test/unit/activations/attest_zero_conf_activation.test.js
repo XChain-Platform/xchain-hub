@@ -152,9 +152,14 @@ it('warns rather than throws on regtest for the identical violation shape', func
 }
 
 function registerZeroConfOrderingCoreTests() {
-it('is a no-op wherever ATTEST_ZERO_CONF_ACTIVATION is null (unratified there)', function () {
-        expect(local.ATTEST_ZERO_CONF_ACTIVATION.mainnet).to.equal(null);
-        expect(() => local.assertZeroConfOrdering('mainnet')).to.not.throw();
+it('is a no-op wherever ATTEST_ZERO_CONF_ACTIVATION is null', function () {
+        const saved = local.ATTEST_ZERO_CONF_ACTIVATION.testnet;
+        try {
+            local.ATTEST_ZERO_CONF_ACTIVATION.testnet = null;
+            expect(() => local.assertZeroConfOrdering('testnet')).to.not.throw();
+        } finally {
+            local.ATTEST_ZERO_CONF_ACTIVATION.testnet = saved;
+        }
     });
 
     it('throws on mainnet or testnet when zero-conf is armed below max(mirror, widening)', function () {
@@ -259,18 +264,21 @@ describe('isZeroConfActive gates on the request block', function () {
 }
 
 function registerZeroConfSentinelSuite() {
-describe('the null sentinel reads inert', function () {
-        it('mainnet is null (unratified), so nothing serves at 0 confirmations there yet', function () {
-            expect(local.ATTEST_ZERO_CONF_ACTIVATION.mainnet).to.equal(null);
-            expect(local.isZeroConfActive(0, 'mainnet')).to.equal(false);
-            expect(local.isZeroConfActive(999999999, 'mainnet')).to.equal(false);
+describe('mainnet arming and the null sentinel', function () {
+        it('arms mainnet at genesis', function () {
+            expect(local.ATTEST_ZERO_CONF_ACTIVATION.mainnet).to.equal(0);
+            expect(local.isZeroConfActive(0, 'mainnet')).to.equal(true);
+            expect(local.isZeroConfActive(999999999, 'mainnet')).to.equal(true);
         });
 
-        it('does not coerce null through >=: without the explicit test req >= null reads as req >= 0', function () {
-            // The exact hazard the module's own header names: absent the guard, every
-            // block of an unratified network would satisfy `req >= 0` and arm the flip
-            // on mainnet, the inverse of what the sentinel means.
-            expect(local.isZeroConfActive(0, 'mainnet')).to.equal(false);
+        it('does not coerce null through >=', function () {
+            const saved = local.ATTEST_ZERO_CONF_ACTIVATION.testnet;
+            try {
+                local.ATTEST_ZERO_CONF_ACTIVATION.testnet = null;
+                expect(local.isZeroConfActive(0, 'testnet')).to.equal(false);
+            } finally {
+                local.ATTEST_ZERO_CONF_ACTIVATION.testnet = saved;
+            }
         });
 
         it('reads an unknown network as inert rather than height 0', function () {

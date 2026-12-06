@@ -27,6 +27,7 @@ const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const ValidatorIdentity = require('../../../validators/identity.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const eq = require('../../../consensus/equivocation_header.js');
+const revive = require('../../../consensus/cross_chain/revive_discriminator.js');
 // The royalty flag day is a registry row read by literal key (W5), on the match's
 // BTC-anchored snapshot block.
 const gateRegistry = require('../../../consensus/gate_registry');
@@ -57,9 +58,10 @@ module.exports = {
         if(gateRegistry.activeAt(CROSS_CHAIN_ROYALTY_KEY, m.network, null, m.snapshot_block, null))
             raw += '|' + String(m.a_payout_legs || '') + '|' + String(m.b_payout_legs || '');
         // EQUIV (WI-2 bump 2): VIEW = the archived row's finalizing_view. TAG=XDEX,
-        // ROUND_ID=match_id. Byte-matches the hub engine + indexer cross_settle.
+        // Derive ROUND_ID from match_id and the gated reorg generations.
         if(eq.isEquivHeaderActive(m.snapshot_block, m.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, m.match_id, (m.finalizing_view != null ? m.finalizing_view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.DEX, revive.dexRoundId(m),
+                (m.finalizing_view != null ? m.finalizing_view : 0), raw);
         return raw;
     },
 
@@ -84,10 +86,10 @@ module.exports = {
                 String(c.gas_limit), String(c.cross_hops), String(c.effective_time)
             ].join('|');
         }
-        // EQUIV (WI-2 bump 2): TAG=XCALL, ROUND_ID = sha256('XCALLROUND|'+phase+'|'+call_id),
-        // VIEW = the archived row's finalizing_view. Byte-matches the hub engine + indexer twins.
+        // Derive the XCALL ROUND_ID from phase, call_id and the gated reorg generation.
         if(eq.isEquivHeaderActive(c.snapshot_block, c.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, sha('XCALLROUND|' + phase + '|' + c.call_id), (c.finalizing_view != null ? c.finalizing_view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, revive.callRoundId(c, phase),
+                (c.finalizing_view != null ? c.finalizing_view : 0), raw);
         return raw;
     },
 
@@ -203,21 +205,30 @@ module.exports = {
         let local = (r && r.length > 0) ? Number(r[0].next_seq) : 0;
         // Start the leader's draw at its own floor, and measure the peer cap below from there
         if(Number.isSafeInteger(leaderMin) && leaderMin > local) local = leaderMin;
-        // The rows above are consensus-uniform only once every back-fill has
-        // landed. _observedConsumedBatchSeq carries the seqs the federation demonstrably
-        // spent while this hub was missing one, so the stale hub converges on the
-        // leader's numbering instead of re-proposing a taken seq until the withheld
-        // XANC_FINALIZED (which re-stamps the real rows) finally arrives.
-        let floor = this._observedConsumedBatchSeq + 1;
-        if(!(floor > local)) return local;
-        if(floor - local > this._archiveSeqFloorMaxJump){
-            logger.warn('StateAnchorPublisher: observed consumed batch seq ' + this._observedConsumedBatchSeq +
-                         ' is more than ' + this._archiveSeqFloorMaxJump + ' above our own next seq ' + local +
-                         '; ignoring it as implausible and keeping the row-derived seq');
-            return local;
+        // Evaluate sources independently so one implausible claim cannot mask a
+        // lower honest floor. Fall back to the scalar for old hand-built fixtures.
+        let sources = this._consumedSeqBySource instanceof Map && this._consumedSeqBySource.size > 0
+            ? this._consumedSeqBySource : new Map([['legacy', this._observedConsumedBatchSeq]]);
+        if(!(this._consumedSeqImplausibleWarned instanceof Map)) this._consumedSeqImplausibleWarned = new Map();
+        let consumed = -1;
+        for(let [source, seq] of sources){
+            let floor = Number(seq) + 1;
+            if(!(floor > local)) continue;
+            if(!Number.isSafeInteger(floor) || floor - local > this._archiveSeqFloorMaxJump){
+                if(this._consumedSeqImplausibleWarned.get(source) !== seq){
+                    this._consumedSeqImplausibleWarned.set(source, seq);
+                    logger.warn('StateAnchorPublisher: consumed batch seq ' + seq + ' from ' + source +
+                                 ' is more than ' + this._archiveSeqFloorMaxJump + ' above our own next seq ' +
+                                 local + '; ignoring that source as implausible');
+                }
+                continue;
+            }
+            if(Number(seq) > consumed) consumed = Number(seq);
         }
+        if(consumed < 0) return local;
+        let floor = consumed + 1;
         logger.warn('StateAnchorPublisher: own rows give next batch seq ' + local + ' but the federation has ' +
-                     'already consumed ' + this._observedConsumedBatchSeq + '; drawing ' + floor +
+                     'already consumed ' + consumed + '; drawing ' + floor +
                      ' (this hub is behind on an archive back-fill)');
         return floor;
     },
@@ -236,6 +247,14 @@ module.exports = {
         let s = Number(seq);
         if(!Number.isSafeInteger(s) || s < 0) return;
         if(s > this.ownArchiveSeqFloor()) this._ownArchiveBatchSeq = s;
+    },
+
+    // Require a definitive author-history read after a send may have landed without
+    // recording its seq. The refresh cannot detect a head that remains unmined.
+    markOwnArchiveSeqFloorUnknown(seq, reason){
+        this._ownArchiveSeqFloorKnown = false;
+        logger.warn('StateAnchorPublisher: archive batch ' + seq + ' may have reached DOGE but its own-address ' +
+                    'seq floor was not recorded (' + reason + '); requiring an indexer refresh before another draw');
     },
 
     // Re-read our address's highest archive seq from the DOGE indexer before a leader draw.

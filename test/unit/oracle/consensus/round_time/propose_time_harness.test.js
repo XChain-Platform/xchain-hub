@@ -11,7 +11,9 @@
 // contact legal@dankest.llc.
 
 const { expect } = require('chai');
+const sinon = require('sinon');
 const { makeProposeTimeHarness } = require('./helpers/propose_time_harness');
+const swq = require('../../../../../src/consensus/stake_weighted_quorum.js');
 
 const EPOCH_START = 1704067200000;
 const ROUND_INTERVAL = 10 * 60 * 1000;
@@ -23,8 +25,9 @@ describe('OracleConsensus follower PROPOSE time harness', function () {
     let harness;
 
     beforeEach(function () {
+        sinon.stub(swq, 'isStakeWeightedQuorumActive').returns(false);
         harness = makeProposeTimeHarness({
-            network:       'mainnet',
+            network:       'testnet',
             round:         ROUND,
             epochStart:    EPOCH_START,
             roundInterval: ROUND_INTERVAL,

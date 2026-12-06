@@ -33,6 +33,7 @@ const { canonicalValidatorOrder } = require('../rollcall/validator_order.js');
 const hubConfig = require('../config');
 const federationRound = require('./pbft/federation_round.js');
 const nodeUtil = require('node:util');
+const { sharedConfigOnly, hasNodeLocalParams } = require('../hub/config_scope.js');
 const { getLogger } = require('../observability');
 const logger = getLogger();
 
@@ -300,7 +301,12 @@ class Consensus {
         }
     }
 
+    // Never write node-local keys from a round, whoever led it.
     async applyConfig(config) {
+        if (hasNodeLocalParams(config)) {
+            logger.warn('PBFT: ignoring node-local config keys in a consensus round');
+            config = sharedConfigOnly(config);
+        }
         await this.hub.applyConfig(config);
     }
 

@@ -11,8 +11,9 @@ const archiveAttestMethods = require('../../../../src/anchor/publisher/archive/a
 const rewardMethods = require('../../../../src/anchor/publisher/reward.js');
 const ar = require('../../../../src/consensus/gates/anchor_reward_gate.js');
 const remoteTokens = require('../../../../src/cross_chain/remote_token_snapshots.js');
+const admissionHeight = require('../../../../src/lib/admission_height.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const proxyquire = require('proxyquire');
-
 const MODULE_PATH = require.resolve('../../../../src/peers/hub_db/catchup_verifiers.js');
 const EXPECTED_TABLES = [
     'price_snapshots',
@@ -40,7 +41,6 @@ function identities(count) {
         return new ValidatorIdentity(pair.privkeyHex);
     });
 }
-
 function checkpointRow(snapshotBlock) {
     return {
         chain: 'BTC', network: 'mainnet', block_index: 91,
@@ -51,7 +51,6 @@ function checkpointRow(snapshotBlock) {
         block_merkle_version: null
     };
 }
-
 function checkpointHub(signers, network) {
     const validators = signers.map(s => ({
         pubkey: s.getPubkeyHex(), source: '', weight: '1', amount: '1'
@@ -72,7 +71,6 @@ function checkpointHub(signers, network) {
         }
     };
 }
-
 function signCheckpoint(row, signers) {
     const canonical = checkpointForms.canonicalCheckpoint(row);
     row.validator_signatures = JSON.stringify(signers.map(s => ({
@@ -80,7 +78,13 @@ function signCheckpoint(row, signers) {
     })));
     return row;
 }
+async function assertCheckpointCatchupWindow() {
+    const keys = identities(4), validators = keys.map(key => ({ pubkey: key.getPubkeyHex(), amount: '1' })), harness = require('./helpers/peer_catchup_harness.js'); let indexerReads = 0, mirrorReads = 0, run = 0; const stored = [], db = { async findCapabilitySnapshotsBySnapshotBlock() { mirrorReads += 1; return validators.slice(0, 2); } }; const honest = ['BTC', 'LTC'].map(chain => signCheckpoint(Object.assign(checkpointRow(100), { chain }), keys.slice(0, 3))); const engine = checkpointHub(keys).stateCheckpoints; engine.indexerCall = async chain => honest.find(row => row.chain === chain); const hub = { db, network: 'mainnet', stateCheckpoints: engine, capabilitySnapshot: { async getSnapshot() { indexerReads += 1; return indexerReads === 1 ? { validators, truncated: false } : null; } } }; require('../../../../src/peers/hub_db/catchup_context.js').rememberCatchupHub(hub);
+    const capabilityRows = keys.slice(0, 2).map(key => ({ snapshot_block: 100, capability: 'oracle_publish', signing_pubkey: key.getPubkeyHex(), source: '', amount: '1' })); const manager = harness.peerManager(true); manager.validatorPubkeys.set(harness.VALIDATOR_ADDR, keys[0].getPubkeyHex()); manager.effectiveSignerSet = new Set([keys[0].getPubkeyHex().toLowerCase()]); const catchup = harness.makeCatchup({ db, hub, network: 'mainnet', peerManager: manager, tables: ['capability_snapshots', 'state_checkpoints'], indexerReadIntervalMs: 0, hasRow: async () => false, storeRow: async (table, row) => stored.push({ table, row }), getVerifier: table => table === 'capability_snapshots' ? require('../../../../src/oracle/price_aggregator/capability_catchup_verifier.js').verifyCapabilitySnapshotRow : require(MODULE_PATH).getCatchupVerifier(table), fetchPage: async (peer, table) => ({ table, schema_version: require('../../../../src/hub_schema_version.js').HUB_SCHEMA_VERSION, rows: [Object.assign({ id: run + 1 }, table === 'capability_snapshots' ? capabilityRows[run] : honest[run])] }) });
+    await catchup.run(); run = 1; await catchup.run(); const verify = require(MODULE_PATH).getCatchupVerifier('state_checkpoints'), unseededDb = { async findCapabilitySnapshotsBySnapshotBlock() { mirrorReads += 1; return validators.slice(0, 2); } }; expect(indexerReads).to.equal(2); expect(stored.filter(entry => entry.table === 'state_checkpoints').map(entry => entry.row.chain)).to.deep.equal(['BTC', 'LTC']); expect(await verify(honest[0], { db: unseededDb, network: 'mainnet', authenticated: true, readCapabilitySnapshot: async () => null })).to.deep.include({ ok: false, retry: true }); expect(mirrorReads).to.equal(0);
+}
 
+async function assertCheckpointCountQuorum() { const keys = identities(4), hub = checkpointHub(keys), row = signCheckpoint(checkpointRow(100), keys.slice(0, 3)), verify = require(MODULE_PATH).getCatchupVerifier('state_checkpoints'); expect(await verify(row, hub)).to.deep.include({ ok: true }); expect(hub.calls).to.deep.equal([{ capability: 'oracle_publish', block: 100 }]); row.validator_signatures = JSON.stringify(JSON.parse(row.validator_signatures).slice(0, 2)); expect(await verify(row, hub)).to.deep.include({ ok: false }); }
 function capabilityDb(signers, amounts) {
     const calls = [];
     return {
@@ -95,7 +99,6 @@ function capabilityDb(signers, amounts) {
         }
     };
 }
-
 function rewardHub(signers, network) {
     const signingSet = signers.map(s => ({
         pubkey: s.getPubkeyHex(), source: '', amount: '1'
@@ -116,7 +119,6 @@ function rewardHub(signers, network) {
         }
     };
 }
-
 function rewardRow(type, snapshotBlock, publisher) {
     return {
         chain: type === 'anchor_bundle' ? 'DOGE' : 'BTC', network: 'mainnet',
@@ -141,6 +143,11 @@ function finalizedRemoteTokenRow(signers, signatureCount, overrides) {
         give_owner: 'owner-address', action_index: 7 };
     const row = Object.assign(remoteTokens.buildRemoteTokenSnapshot('mainnet', 1, 'doge', offer),
         { finalizing_view: 3, status: 'finalized' }, overrides);
+    const admissionActive = gateRegistry.activeAt(
+        remoteTokens.REMOTE_TOKEN_ADMISSION_KEY, row.network, null, row.snapshot_block, null);
+    Object.assign(row, admissionActive
+        ? admissionHeight.admitBlocksToColumns({ BTC: 5, DOGE: 5, LTC: 5 })
+        : {});
     const canonical = remoteTokens.canonicalRemoteTokenSnapshot(row, row.finalizing_view);
     row.validator_signatures = JSON.stringify(signers.slice(0, signatureCount).map(signer => ({
         pubkey: signer.getPubkeyHex(), sig: signer.sign(canonical)
@@ -254,17 +261,9 @@ describe('state checkpoint catch-up verifier', function () {
         registry = require(MODULE_PATH);
     });
 
-    it('accepts a checkpoint only with a valid count quorum from its height', async function () {
-        const keys = identities(4);
-        const hub = checkpointHub(keys);
-        const row = signCheckpoint(checkpointRow(100), keys.slice(0, 3));
-        const verify = registry.getCatchupVerifier('state_checkpoints');
+    it('stores honest rows after null future reads without sizing quorum from partial mirrors', assertCheckpointCatchupWindow);
 
-        expect(await verify(row, hub)).to.deep.include({ ok: true });
-        expect(hub.calls).to.deep.equal([{ capability: 'oracle_publish', block: 100 }]);
-        row.validator_signatures = JSON.stringify(JSON.parse(row.validator_signatures).slice(0, 2));
-        expect(await verify(row, hub)).to.deep.include({ ok: false });
-    });
+    it('accepts a checkpoint only with a valid count quorum from its height', assertCheckpointCountQuorum);
 
     it('rejects checkpoint signature replay, duplication, malformed proof, and network drift', async function () {
         const keys = identities(4);

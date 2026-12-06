@@ -33,7 +33,7 @@ module.exports = {
     // cannot reproduce that" is to withhold a signature.
     async handleSignReq(envelope){
         let d = envelope.data;
-        if(!this.identity || !this.peerManager || !this.db) return;
+        if(this._stopped || !this.identity || !this.peerManager || !this.db) return;
 
         let sender = String(envelope.sig_pubkey || '').toLowerCase();
         if(sender && sender === this.identity.getPubkeyHex().toLowerCase()) return;   // own broadcast echo
@@ -53,6 +53,7 @@ module.exports = {
             this.refuse(first, last, 'local price_snapshots unreadable (' + (e && e.message) + ')');
             return;
         }
+        if(this._stopped) return;
         // No finalized round of our own in the window: we have nothing to attest with.
         // This is the honest "the whole window is skipped here" case as well.
         if(mine.length === 0){ this.refuse(first, last, 'no finalized rounds in the window locally'); return; }
@@ -69,23 +70,26 @@ module.exports = {
             this.refuse(first, last, 'price capability set unresolvable at anchor ' + myAnchor);
             return;
         }
+        if(this._stopped) return;
         let me = this.identity.getPubkeyHex().toLowerCase();
         if(!signingSet.some(v => v.pubkey === me)){
             this.refuse(first, last, 'this hub does not hold `price` at anchor ' + myAnchor);
             return;
         }
 
-        this.signIfReproduced(d, first, last, mine, myAnchor, me);
+        return await this.signIfReproduced(d, first, last, mine, myAnchor, me);
     },
 
-    // Answer a leader's fill request with this hub's own finalized, locally derived
-    // rounds of the window. Rounds ingested from an already-landed batch are neither
+    // Answer a price-capable leader's fill request with this hub's own finalized,
+    // locally derived rounds of the window. Bound each sender before the DB read.
+    // Empty replies remain available because they prove absence to the leader.
+    // Rounds ingested from an already-landed batch are neither
     // sent nor listed in `held`: their anchor is no longer recoverable here and they are
     // already on chain, and `held` means "finalized here and sent in `rounds`", so
     // listing one would read to the leader as a round this hub holds back.
     async handleFillReq(envelope){
         let d = envelope.data;
-        if(!this.identity || !this.peerManager || !this.db) return;
+        if(this._stopped || !this.identity || !this.peerManager || !this.db) return;
         let sender = String(envelope.sig_pubkey || '').toLowerCase();
         if(sender && sender === this.identity.getPubkeyHex().toLowerCase()) return;
 
@@ -93,6 +97,7 @@ module.exports = {
         let last  = parseInt(d.last_round);
         if(!Number.isFinite(first) || !Number.isFinite(last) || first < 0 || last < first) return;
         if((last - first + 1) > PRICE_BATCH_MAX_ROUND_COUNT) return;
+        if(!sender || !this.consumeFillAnswerBudget(sender)) return;
 
         let mine;
         try {
@@ -100,16 +105,45 @@ module.exports = {
         } catch(e){
             return;
         }
+        if(this._stopped) return;
         let sendable = mine.filter(r => !r.batchSourced).map(r => {
             let { batchSourced, ...rest } = r;
             return rest;
         });
+        if(sendable.length > 0){
+            const anchor = parseInt(sendable[sendable.length - 1].btcBlockHeight);
+            if(!Number.isFinite(anchor)) return;
+            let priceSet;
+            try {
+                priceSet = await this.resolvePriceSet(anchor);
+            } catch(e){
+                return;
+            }
+            if(this._stopped) return;
+            const me = this.identity.getPubkeyHex().toLowerCase();
+            if(!priceSet.some(v => v.pubkey === sender) || !priceSet.some(v => v.pubkey === me)) return;
+        }
         this.peerManager.broadcast(this.constructor.XPRICEB_FILL, {
             first_round: first,
             last_round:  last,
             held:        sendable.map(r => parseInt(r.round)),
             rounds:      sendable
         });
+    },
+
+    consumeFillAnswerBudget(sender){
+        const now = Date.now();
+        for(const [key, state] of this.fillAnswerBudget){
+            if(now - state.startedAt >= this.fillTimeoutMs) this.fillAnswerBudget.delete(key);
+        }
+        const state = this.fillAnswerBudget.get(sender);
+        if(!state){
+            this.fillAnswerBudget.set(sender, { startedAt: now, count: 1 });
+            return true;
+        }
+        if(state.count >= this.fillAnswerBurst) return false;
+        state.count++;
+        return true;
     },
 
     // The anchor this window would be signed under, or null when it is not signable
@@ -160,7 +194,7 @@ module.exports = {
     // an ordinary string inequality. Both go through the ONE canonical builder
     // (OracleConsensus.buildPriceBatchPayload), so there is no second spelling of
     // the format for the two sides to disagree about.
-    signIfReproduced(d, first, last, mine, myAnchor, me){
+    async signIfReproduced(d, first, last, mine, myAnchor, me){
         let ours, theirs;
         try {
             ours   = this.canonical(first, last, myAnchor, mine);
@@ -181,6 +215,12 @@ module.exports = {
                          this.describeMismatch(d, mine, myAnchor) + ')');
             return;
         }
+        const claim = this.claimBatchSignature(ours, myAnchor);
+        if(claim !== true && !(await claim)){
+            this.refuse(first, last, 'this hub already claimed a different payload in the XORACLEB slot');
+            return;
+        }
+        if(this._stopped) return;
 
         this.stats.batchSignaturesProvided++;
         // Note the co-signature BEFORE it goes out: from here on the leader can

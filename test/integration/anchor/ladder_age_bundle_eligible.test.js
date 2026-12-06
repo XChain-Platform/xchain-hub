@@ -114,7 +114,12 @@ function registerKindCases() {
         it('skips ' + label + ' that the follower age still counts', async function () {
             const base = network === 'testnet' ? 146000 : 120;
             const rows = [bad, cp('BTC', network, 11, base), cp('BTC', network, 12, base + 3)];
-            if (label.startsWith('a plain row')) rows.push(cp('BTC', network, 13, base + 6, { supersedes_from: 1400, block_index: 1130 }));
+            if (label.startsWith('a plain row')) {
+                const superseder = cp('BTC', network, 13, base + 6,
+                                      { supersedes_from: bad.block_index, block_index: bad.block_index });
+                expect(superseder.supersedes_from).to.equal(bad.block_index);
+                rows.push(superseder);
+            }
             await insert(rows);
             const got = await ages(network, 1, 1);
             expect(got.loose, 'the follower age counts it').to.deep.equal({ BTC: bad.snapshot_block });

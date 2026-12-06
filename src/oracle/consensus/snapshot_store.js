@@ -106,6 +106,13 @@ module.exports = {
         let referenceBlock = btcBlockHeight || round;
         let blockTimestamp = btcBlockTime   || Math.floor(Date.now() / 1000);
         if (!prices || prices.length === 0) return;
+        let band = this.oracleRoundBand();
+        if (band && round > band.max) {
+            this.implausibleSnapshotRounds = (this.implausibleSnapshotRounds || 0) + 1;
+            logger.error('Oracle: refusing to store out-of-schedule round ' + round +
+                ' above local maximum ' + band.max);
+            return;
+        }
 
         // Mirror the round's `price` validator set into capability_snapshots at the
         // round's BTC anchor, BEFORE the round's own rows land.

@@ -14,11 +14,13 @@ const { expect } = require('chai');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const Governance = require('../../../../src/validators/governance');
 const rules = require('../../../../src/validators/governance/rules.js');
 const { createMockHub } = require('../../../helpers/mockHub');
 
 const PINS = path.resolve(__dirname, '../../../../bin/pins');
+const KEY = 'validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION';
 
 // The armed testnet height is read off the registry, so a re-slide of the cut
 // height needs no edit here.
@@ -29,7 +31,7 @@ function assertHubOnlyGovernancePins() {
     const expected = {
         'validators/governance/rules.GOV_SNAPSHOT_ACTIVATION': '{"mainnet":963000,"regtest":0,"testnet":0}',
         'validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION':
-            JSON.stringify({ mainnet: null, regtest: 0, testnet: rules.GOV_TALLY_FAILOVER_ACTIVATION.testnet }),
+            JSON.stringify({ mainnet: 0, regtest: 0, testnet: rules.GOV_TALLY_FAILOVER_ACTIVATION.testnet }),
     };
     const preimage = Object.keys(gates).sort().map((key) => `${key}=${gates[key]}`).join('\n');
 
@@ -56,11 +58,11 @@ describe('governance tally failover gate', function () {
 
     // The testnet height is read off the registry, so a re-slide of the cut
     // height needs no edit here.
-    it('arms regtest at 0 and testnet at its cut height, and leaves mainnet unpinned', function () {
+    it('arms regtest and testnet and follows the mainnet registry value', function () {
         const t = rules.GOV_TALLY_FAILOVER_ACTIVATION;
         expect(t.regtest).to.equal(0);
         expect(Number.isSafeInteger(t.testnet) && t.testnet > 1).to.equal(true);
-        expect(t.mainnet).to.equal(null);
+        expect(t.mainnet).to.equal(gateRegistry.get(KEY).mainnet);
     });
 
     it('pins the hub-only governance rows outside the shared carrier digest', assertHubOnlyGovernancePins);
@@ -71,14 +73,16 @@ describe('governance tally failover gate', function () {
         expect(gov.isTallyFailoverActive()).to.equal(true);
     });
 
-    it('isTallyFailoverActive is off with no tip, no network, or an unpinned network', function () {
+    it('isTallyFailoverActive is off with no tip or network and follows mainnet', function () {
         expect(gov.isTallyFailoverActive(), 'no network').to.equal(false);
         hub.network = 'regtest';
         hub._latestBlockIndex = null;
         expect(gov.isTallyFailoverActive(), 'no tip').to.equal(false);
         hub.network = 'mainnet';
         hub._latestBlockIndex = 99999999;
-        expect(gov.isTallyFailoverActive(), 'mainnet').to.equal(false);
+        const mainnetActivation = gateRegistry.get(KEY).mainnet;
+        expect(gov.isTallyFailoverActive(), 'mainnet')
+            .to.equal(Number.isFinite(mainnetActivation) && 99999999 >= mainnetActivation);
     });
 
     it('isTallyFailoverActive is on for testnet from its armed height and off at height 1', function () {

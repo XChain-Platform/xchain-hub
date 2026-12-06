@@ -60,6 +60,7 @@ const EventEmitter = require('events');
 const axios        = require('axios');
 
 const eq                     = require('../consensus/equivocation_header.js');
+const revive                 = require('../consensus/cross_chain/revive_discriminator.js');
 const ah                     = require('../lib/admission_height.js');
 const CrossChainDexConsensus = require('./dex_consensus.js');
 const coins                  = require('../coins');
@@ -321,7 +322,8 @@ class CrossChainCallEngine extends EventEmitter {
         // while its sibling bound by height, which is the split this design removes.
         raw += ah.admissionCanonicalField('CrossChainCall', r.network, r.snapshot_block, ah.rowAdmitBlocks(r));
         if(eq.isEquivHeaderActive(r.snapshot_block, r.network))
-            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, this.roundId(r.phase, r.call_id), (view != null ? view : 0), raw);
+            return eq.buildEquivCanonical(eq.ENGINE_TAGS.XCALL, revive.callRoundId(r, r.phase),
+                (view != null ? view : 0), raw);
         return raw;
     }
 

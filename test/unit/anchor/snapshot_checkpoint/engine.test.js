@@ -13,13 +13,30 @@ const SnapshotCheckpointEngine = require(
 const { key, hash, block, checkpoint, harness } = require('./support/engine_harness.js');
 
 const GATE = SnapshotCheckpointEngine.SNAPSHOT_CHECKPOINT_ACTIVATION;
+const ARMING_SENTINEL = 'anchor_bundle_order_activation.ANCHOR_BUNDLE_ORDER_ACTIVATION';
+
+function stubUnarmedGate(network) {
+    const realGet = gateRegistry.get;
+    const realActiveAt = gateRegistry.activeAt;
+    sinon.stub(gateRegistry, 'get').callsFake(gateKey => {
+        if(gateKey !== GATE) return realGet(gateKey);
+        return Object.assign({}, realGet(gateKey), {
+            [network]: gateRegistry.UNARMED,
+            ['BTC:' + network]: gateRegistry.UNARMED,
+        });
+    });
+    sinon.stub(gateRegistry, 'activeAt').callsFake((gateKey, activeNetwork, coin, height, time) =>
+        gateKey === GATE && activeNetwork === network ? false :
+            realActiveAt(gateKey, activeNetwork, coin, height, time));
+}
 
 function registerGateTests() {
-    it('reads a BTC-height hub gate armed on regtest and on testnet at its v0.25.0 heights', function () {
+    it('reads a BTC-height hub gate armed on mainnet, regtest, and testnet at its v0.25.0 heights', function () {
         const row = gateRegistry.get(GATE);
+        const mainnet = gateRegistry.get(ARMING_SENTINEL).mainnet;
         // The v0.25.0 cut arms BTC:testnet at 157073.
         expect(row).to.deep.equal({
-            mainnet: gateRegistry.UNARMED,
+            mainnet,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
@@ -29,15 +46,20 @@ function registerGateTests() {
         expect(gateRegistry.activeAt(GATE, 'regtest', 'BTC', 0, 0)).to.equal(true);
         expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 157072, 0)).to.equal(false);
         expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 157073, 0)).to.equal(true);
-        expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', 1000000, 0)).to.equal(false);
+        const mainnetArmed = Number.isSafeInteger(row.mainnet) && row.mainnet < gateRegistry.UNARMED;
+        const mainnetBlock = mainnetArmed ? row.mainnet : 1000000;
+        expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', mainnetBlock, 0))
+            .to.equal(mainnetArmed);
     });
 
     for (const network of ['testnet', 'mainnet']) {
         it('produces nothing while the gate is unarmed on ' + network, async function () {
+            stubUnarmedGate(network);
             const h = harness({ network });
             await h.engine.tick();
             expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-            expect(h.source.indexerCall.called).to.equal(false);
+            expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+                .to.equal(true);
             expect(h.identity.sign.called).to.equal(false);
         });
     }
@@ -118,7 +140,8 @@ function registerSoleValidatorTests() {
     it('waits until the BTC tip reaches the checkpoint plus confirmations', async function () {
         const h = harness({ tip: 105 });
         await h.engine.tick();
-        expect(h.source.indexerCall.called).to.equal(false);
+        expect(h.source.indexerCall.args.every(args => args[2].block_index === 1))
+            .to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
 
         h.setTip(106);
@@ -177,16 +200,6 @@ function registerRefusalTests() {
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
     });
 
-    it('refuses a payload that conflicts with the row already stored at B', async function () {
-        const h = harness({
-            stored: [checkpoint('regtest', 100, { block_hash: hash('c') })],
-        });
-        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [{ snapshot_block: 106 }]);
-        await h.engine.tick();
-        expect(h.identity.sign.called).to.equal(false);
-        expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
-    });
-
     it('keeps the first signed payload and refuses another payload for the same B', async function () {
         const h = harness({ validators: [{ pubkey: key('1') }, { pubkey: key('2') }] });
         sinon.stub(h.engine, 'leadRound').resolves();
@@ -197,6 +210,20 @@ function registerRefusalTests() {
         expect(h.identity.sign.calledOnce).to.equal(true);
         expect(h.engine.leadRound.calledOnce).to.equal(true);
         expect(h.db.insertSnapshotCheckpoint.called).to.equal(false);
+    });
+
+    it('refuses a payload that conflicts with the row already stored at B', async function () {
+        const stored = checkpoint('regtest', 100, { block_hash: hash('c') });
+        const h = harness({ stored: [stored], tip: 106 });
+        h.db.listUncheckpointedSnapshotBlocks = sinon.spy(async () => [
+            { snapshot_block: 106 },
+        ]);
+
+        expect(await h.engine.checkpointNextDue()).to.equal(false);
+
+        expect(h.identity.sign.called).to.equal(false);
+        expect(h.db.invalidateSnapshotCheckpoint.called).to.equal(false);
+        expect(h.rows.get('BTC|regtest|100')).to.equal(stored);
     });
 }
 

@@ -24,14 +24,12 @@
 
 const canonicalForms = require('./canonical_forms.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
-const { activeAt } = require('../../consensus/gate_registry.js');
 const { ANCHOR_BUNDLE_MAX_BYTES, XANC_BUNDLE_DONE } = require('./constants.js');
 const { anchorSendMayHaveLanded } = require('./send_failure.js');
-const { prepareBundleFoldArchive, reconcileFoldArchiveAdoption } = require('./fold/adoption.js');
+const { publishBundle } = require('./ladder/publish_bundle.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
-const BUNDLE_DONE_PUBLISHER_BIND_GATE = 'anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION';
 module.exports = {
     ...canonicalForms.foldPublisherMethods,
 
@@ -214,6 +212,8 @@ module.exports = {
             const keep = anchorSendMayHaveLanded(e);
             if(!keep) for(let s of group) await this.withdrawAnchorIntent(s);
             if(archiveSection && !keep) await this.withdrawArchiveIntent(String(group[0].network), archiveSection.batchSeq);
+            if(archiveSection && keep)
+                this.markOwnArchiveSeqFloorUnknown(archiveSection.batchSeq, 'ambiguous folded archive send');
             throw e;
         }
         return result;
@@ -339,61 +339,15 @@ module.exports = {
 
     // Publish one independently elected bundle. Failures leave its sections pending.
     async publishBundle(signer, network, group, btcBlock, failoverOnly, anchored, skipped, fold){
-        let chains = group.map(s => String(s.chain)).join(',');
-        try {
-            let snapshotBlock = group.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
-            let foldActive = !!(fold && fold.active);
-            let order = await this.bundlePublisherOrder(network, snapshotBlock, chains);
-            if(!order) return;
-            // The caller shifted btcBlock (bundleLadderBlock) so this is the age of the
-            // oldest content the bundle owes since its chains last anchored, which keeps
-            // growing across checkpoint churn until a bundle lands.
-            let since = Number.isFinite(btcBlock) ? btcBlock - snapshotBlock : null;
-            if(this.standsDownFromBundle(order, group, since, failoverOnly, skipped)) return;
-            if(await this.bundleHeldByIntent(group, chains, network, snapshotBlock, foldActive)) return;
-
-            let me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
-            let archiveSection = await prepareBundleFoldArchive(
-                this, group, network, snapshotBlock, foldActive);
-            let attestation = await this.collectBundleAttestation(group, me, chains, network, snapshotBlock);
-            if(!attestation){
-                if(archiveSection) this.finishFoldArchiveRound(archiveSection, null);
-                return;
-            }
-            if(archiveSection) archiveSection = await archiveSection.result;
-            if(foldActive) this.suppressLegacyArchiveLeg();
-            let payload = this.buildBundleWire(group, me, attestation.attestSigs, chains, network,
-                                               snapshotBlock, foldActive, archiveSection,
-                                               archiveSection === null);
-            if(payload === null && archiveSection){
-                this._foldArchiveDroppedOversize++;
-                logger.error('StateAnchorPublisher: folded archive batch ' + archiveSection.batchSeq + ' exceeded its reserved head room (' + archiveSection.headChars + ' characters); dropping it from this cycle');
-                archiveSection = null;
-                payload = this.buildBundleWire(group, me, attestation.attestSigs, chains, network,
-                                               snapshotBlock, foldActive, null);
-            }
-            if(payload === null) return;
-            let result = await this.sendBundle(signer, group, payload, archiveSection);
-            let txid = this.bundleResultTxid(result, network, snapshotBlock, chains, foldActive);
-            if(!txid) return;
-            archiveSection = await reconcileFoldArchiveAdoption(
-                this, archiveSection, result, network);
-            await this.stampBundleSections(group, txid, anchored);
-            await this.completeFoldArchive(archiveSection, signer, txid);
-            this.noteBundlePublished(group, order, result, network, snapshotBlock, chains, txid);
-            const anchorVersion = result && result.exists && Number.isFinite(result.version)
-                ? result.version : (foldActive ? 3 : 0);
-            let adoptedOwner = await this.recordBundleReward(group, me, attestation.attested, attestation.attestSigs, result,
-                network, snapshotBlock, txid, anchorVersion);
-            let suppressPeerAnnouncement = result && result.exists && adoptedOwner === 'peer' &&
-                activeAt(BUNDLE_DONE_PUBLISHER_BIND_GATE, network, null, snapshotBlock, null);
-            if(!suppressPeerAnnouncement) this.announceBundleDone(group, network, snapshotBlock, txid);
-        } catch(e){
-            // A mid-flush deferral: an earlier anchor in this same pass spent the last
-            // confirmed output. Not a failure of anything; the sections stay pending and
-            // the next wake retries them as a normal flush.
-            if(e && e.anchorNoConfirmedUtxo) this.noteNoConfirmedUtxo('the ' + network + ' bundle');
-            else logger.error('StateAnchorPublisher: bundle publish failed for ' + network + ': ' + (e && e.message));
+        const snapshotBlock = group.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
+        if(fold && fold.active && !ar.isAnchorRewardActive(snapshotBlock, network)){
+            this.unattestedDeferrals++;
+            this.lastUnattestedDeferralAt = Date.now();
+            logger.warn('StateAnchorPublisher: folded bundle for ' + network + ' @ ' + snapshotBlock +
+                        ' deferred below the anchor-reward flag-day; a v3 bundle with ' +
+                        'ATTEST_SIG_COUNT 0 is rejected by the indexer');
+            return null;
         }
+        return publishBundle(this, signer, network, group, btcBlock, failoverOnly, anchored, skipped, fold);
     }
 };

@@ -25,7 +25,7 @@ const { validateBatchWindow, validateBatchAnchors, validateBatchRounds,
 const { verifyBatchQuorum } = require('./batch_verification.js');
 const { parsePushGeneration } = require('./single_validation.js');
 const { storedRoundRows } = require('./stored_round_rows.js');
-const { isProducerRoundRow } = require('../../peers/hub_db/price_round_groups.js');
+const { hasProducerProvenance } = require('../../peers/hub_db/price_round_groups.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -111,13 +111,12 @@ async function orphanedBatchLandingOf(sourceChain, rows, fence) {
 // what the hub now HOLDS (the upsert keeps the earlier landing clock), re-read rather
 // than built, so a mirror never receives a value this hub does not store.
 //
-// A pair this hub finalized itself (a producer row, BTC-anchored and carrying a signature
-// array) keeps its row: the retraction never deletes it, so there is nothing to move, and the
-// upsert would replace its BTC anchor and proof with the batch's landing height and proof. The
-// round is decided per round but its pairs can differ in origin.
+// A pair this hub finalized itself keeps its row even after a local dispute: the retraction never
+// deletes it, so there is nothing to move, and the upsert would replace its signed BTC anchor and
+// proof with the batch landing. The round is decided per round but its pairs can differ in origin.
 async function restoreRelandedBatchRound(r, sourceChain, head, verified, fence, createdAt, existing) {
     let admitCols = this.admission.admitBlocksToColumns(r.admitBlocks === undefined ? null : r.admitBlocks);
-    let selfFinalized = new Set((existing || []).filter(isProducerRoundRow).map(row => row.coin_pair));
+    let selfFinalized = new Set((existing || []).filter(hasProducerProvenance).map(row => row.coin_pair));
     let pairs = r.pairs.filter(p => !selfFinalized.has(p.pair));
     if (pairs.length > 0)
         await batchRoundInsert.call(this, Object.assign({}, r, { pairs }), sourceChain, head, verified, fence, createdAt, admitCols);
@@ -263,6 +262,30 @@ function noteLandedBatchToPublisher(sourceChain, batchData, head) {
     }
 }
 
+async function storeVerifiedBatch(sourceChain, batchData, options, head, parsed, structural, fence, refuse) {
+    if (Number.isFinite(fence.batchActionIndex)) {
+        let wm = await this.db.getPriceIngestWatermark(sourceChain || '', this.fenceNetwork());
+        if (wm && fence.pushGeneration <= wm.retraction_generation &&
+            fence.batchActionIndex >= wm.from_action_index) {
+            this.warnIngestFenceRejection(
+                sourceChain, 'PRICE batch', fence.pushGeneration, fence.batchActionIndex, wm);
+            return refuse('stale (retracted generation)');
+        }
+    }
+
+    let verified = await verifyBatchQuorum.call(this, structural.sigs, head, parsed.rounds);
+    if (verified.reason) return refuse(verified.reason);
+
+    let result = await storeBatchRounds.call(this, sourceChain, head, parsed.rounds, verified, fence, options);
+    if (result.reason) return result;
+
+    logger.info('PriceAggregator: accepted batch [' + head.firstRound + '..' + head.lastRound + '] from '
+        + (sourceChain || 'unknown') + ' (' + result.stored + ' stored, ' + result.duplicates + ' duplicate round(s), '
+        + verified.validatorCount + ' sigs)');
+    noteLandedBatchToPublisher.call(this, sourceChain, batchData, head);
+    return { accepted: true, stored: result.stored, duplicates: result.duplicates, rejected: 0 };
+}
+
 module.exports = {
 
     // Stamp the LANDING clock of the batch that carried `round` onto rows of that
@@ -338,28 +361,9 @@ module.exports = {
 
         let fence = batchFenceInputs(batchData);
         if (fence.reason) return refuse(fence.reason);
-        if (Number.isFinite(fence.batchActionIndex)) {
-            let wm = await this.db.getPriceIngestWatermark(sourceChain || '', this.fenceNetwork());
-            if (wm && fence.pushGeneration <= wm.retraction_generation && fence.batchActionIndex >= wm.from_action_index) {
-                // Never silent: a rebuilt indexer trips this fence on every push.
-                this.warnIngestFenceRejection(sourceChain, 'PRICE batch', fence.pushGeneration, fence.batchActionIndex, wm);
-                return refuse('stale (retracted generation)');
-            }
-        }
-
-        let verified = await verifyBatchQuorum.call(this, structural.sigs, head, parsed.rounds);
-        if (verified.reason) return refuse(verified.reason);
-
-        let result = await storeBatchRounds.call(this, sourceChain, head, parsed.rounds, verified, fence, options);
-        if (result.reason) return result;
-
-        logger.info('PriceAggregator: accepted batch [' + head.firstRound + '..' + head.lastRound + '] from '
-            + (sourceChain || 'unknown') + ' (' + result.stored + ' stored, ' + result.duplicates + ' duplicate round(s), '
-            + verified.validatorCount + ' sigs)');
-
-        noteLandedBatchToPublisher.call(this, sourceChain, batchData, head);
-
-        return { accepted: true, stored: result.stored, duplicates: result.duplicates, rejected: 0 };
+        return this.trackPriceWrite(sourceChain, fence.batchActionIndex, fence.pushGeneration, () =>
+            storeVerifiedBatch.call(
+                this, sourceChain, batchData, options, head, parsed, structural, fence, refuse));
     }
 
 };

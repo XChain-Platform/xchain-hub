@@ -20,4 +20,4 @@ function validatorLookupFailure(snapshotBlock, error) {
         Number(snapshotBlock) + ': ' + errorMessage(error));
 }
 
-module.exports = { refusal, validatorLookupFailure };
+module.exports = { refusal, retryableRefusal, validatorLookupFailure };

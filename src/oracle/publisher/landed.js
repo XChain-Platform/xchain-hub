@@ -87,6 +87,7 @@ module.exports = {
             if (takeover) { clearTimeout(takeover); this._takeoverTimers.delete(w); }
             this._takeoverReadRetries.delete(w);
             this._takeoverUnlanded.delete(w);
+            this.ambiguityFirstSeen.delete(w);
         }
         if (pruned > 0) {
             this.landedBatchPrunedRounds += pruned;

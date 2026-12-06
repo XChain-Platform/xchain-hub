@@ -49,10 +49,16 @@ const { quorumAfterLosingLargest } = require('./stake_share/lose_one.js');
 const CapabilitySnapshot = require('./capability_snapshot.js');
 const { ConsensusInputMonitor } = require('./consensus_input_monitor.js');
 const { getLogger } = require('../observability');
+const { boundedErrorCode } = require('../observability/bounded_error_code.js');
 const logger = getLogger();
 
 // The one chain whose capability stake any gate reads.
 const GATE_CHAIN = 'BTC';
+
+// Drops userinfo and the query from a configured URL before it reaches a log line.
+function loggableUrl(url) {
+    try { const u = new URL(url); return u.origin + u.pathname; } catch (_) { return '(unparseable URL)'; }
+}
 
 // Key for the whole-federation set (every staker, no capability filter) that
 // config-change consensus locks; it matches the `capability` the snapshot carries.
@@ -219,10 +225,11 @@ class StakeShareWatcher {
 
         let tip = await this.committedTip();
         if (tip === null) {
+            this.infoLog('Stake-share tip resolver refused the configured indexer at ' + loggableUrl(url) + '.');
             for (let cap of this.capabilities) {
                 this.monitor.recordUnavailable(chain, cap,
                     'the gate\'s own ' + chain + ' tip resolver returned no height (pushed tip stale or ' +
-                    'missing, and the direct read at ' + url + ' failed, lagged past MAX_INDEXER_LAG_BLOCKS ' +
+                    'missing, and the direct read failed, lagged past MAX_INDEXER_LAG_BLOCKS ' +
                     'or re-served a height older than MAX_DIRECT_TIP_AGE_S), so rounds cannot lock a ' +
                     'stake-weighted set either; the hub log names the check that refused.');
             }
@@ -245,8 +252,9 @@ class StakeShareWatcher {
             snap = whole ? await reader.getActiveWeightSnapshot(tip)
                 : await reader.getWeightSnapshot(capability, tip);
         } catch (err) {
+            this._log('Stake-share read failed: ' + ((err && err.message) || err));
             return this.monitor.recordUnavailable(chain, capability,
-                'the gate\'s stake-weight read threw (' + ((err && err.message) || err) +
+                'the gate\'s stake-weight read threw (' + boundedErrorCode(err) +
                 '), so this chain\'s stake share is unmeasured.');
         }
         if (!snap) {

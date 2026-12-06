@@ -29,6 +29,8 @@
  *        DOGE_NETWORK=dogecoin-mainnet
  *        DOGE_ADDRESS=<publisher p2pkh address>
  *        DOGE_ENCODER_URL=<encoder JSON-RPC endpoint for this network>
+ *        DOGE_MAX_PUBLISH_FEE_SATS=<absolute fee ceiling per transaction>
+ *        DOGE_MAX_PHASE_FUNDING_SATS=<absolute carrier-funding ceiling>
  *        DOGE_FEE_PER_KB=0.01            # optional, coin/kB; omit → node estimate
  *      The key never leaves this directory; it is NOT part of the hub's
  *      container env or xchain-node config.
@@ -46,21 +48,47 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { XChainSDK } = require('xchain-sdk');
+const { XChainSDK } = require('@dankest-llc/xchain-sdk');
+const { reconcileEncoded } = require('@dankest-llc/xchain-sdk/src/carrier/reconcile_encoded.js');
+const { assertCarrierBinding, assertPhaseFundingBound } =
+    require('@dankest-llc/xchain-sdk/src/carrier/bind_action_carrier.js');
+const { assertRevealInputsBound } =
+    require('@dankest-llc/xchain-sdk/src/carrier/bind_reveal_inputs.js');
+const { getNetwork } = require('@dankest-llc/xchain-sdk/src/protocol/networks.js');
 
 const NETWORK    = process.env.DOGE_NETWORK || 'dogecoin-mainnet';
 const WIF        = process.env.DOGE_WIF || '';
 const ADDRESS    = process.env.DOGE_ADDRESS || '';
 const ENCODER    = process.env.DOGE_ENCODER_URL || '';
+const MAX_FEE_SATS = process.env.DOGE_MAX_PUBLISH_FEE_SATS || '';
+const MAX_PHASE_FUNDING_SATS = process.env.DOGE_MAX_PHASE_FUNDING_SATS || '';
 const FEE_PER_KB = process.env.DOGE_FEE_PER_KB ? Number(process.env.DOGE_FEE_PER_KB) : undefined;
 
 // Fail at load time (the hub treats a configured-but-broken signer as fatal):
 // a signer module that cannot fulfill its contract must not boot quietly.
-for (const [name, value] of [['DOGE_WIF', WIF], ['DOGE_ADDRESS', ADDRESS], ['DOGE_ENCODER_URL', ENCODER]]) {
+for (const [name, value] of [['DOGE_WIF', WIF], ['DOGE_ADDRESS', ADDRESS],
+    ['DOGE_ENCODER_URL', ENCODER], ['DOGE_MAX_PUBLISH_FEE_SATS', MAX_FEE_SATS],
+    ['DOGE_MAX_PHASE_FUNDING_SATS', MAX_PHASE_FUNDING_SATS]]) {
     if (!value) throw new Error('doge-signer: ' + name + ' is not set in ' + path.join(__dirname, '.env'));
+}
+for (const [name, value] of [['DOGE_MAX_PUBLISH_FEE_SATS', MAX_FEE_SATS],
+    ['DOGE_MAX_PHASE_FUNDING_SATS', MAX_PHASE_FUNDING_SATS]]) {
+    if(!/^(?:0|[1-9][0-9]*)$/.test(value)) throw new Error('doge-signer: ' + name + ' must be a non-negative integer');
 }
 
 const sdk = new XChainSDK({ network: NETWORK, encoderUrl: ENCODER });
+const NETWORK_PARAMS = getNetwork(NETWORK);
+
+function reconcileIntent(label){
+    return {
+        network: NETWORK_PARAMS,
+        changeAddresses: [ADDRESS],
+        callerIdentities: [ADDRESS],
+        customOutputs: null,
+        maxFeeSats: MAX_FEE_SATS,
+        label
+    };
+}
 
 // Set the hub's classification fields on a failure and return it. The SAME object
 // is mutated where there is one, because the hub classifier reads err.response and
@@ -96,7 +124,8 @@ module.exports = {
     async broadcast(payload) {
         const encoder = sdk.requireEncoder();
 
-        const txParams = { data: payload, pubkey: ADDRESS, change: ADDRESS, encoding: 'P2SH' };
+        const txParams = { data: payload, pubkey: ADDRESS, change: ADDRESS,
+            encoding: 'P2SH', attachPrevTx: true };
         if (FEE_PER_KB !== undefined) txParams.feePerKb = FEE_PER_KB;
 
         // Both transactions are built and signed before either is broadcast. The
@@ -107,8 +136,29 @@ module.exports = {
         let signed, spendSigned = null, twoPhase;
         try {
             const encoded = await encoder.createTx(txParams);
-            signed   = sdk.wallet.signPsbt(encoded.psbt, WIF);
             twoPhase = encoded.encoding === 'P2SH' || encoded.encoding === 'P2WSH';
+            const phase1 = reconcileEncoded(encoded.psbt, Object.assign(reconcileIntent('publish transaction'), {
+                phaseShapes: twoPhase ? ['p2sh', 'p2wsh'] : [],
+                maxPhaseFundingSats: twoPhase ? MAX_PHASE_FUNDING_SATS : null
+            }));
+            assertCarrierBinding({
+                psbt: encoded.psbt,
+                actionString: payload,
+                encoding: encoded.encoding,
+                carrierScripts: encoded.carrierScripts,
+                network: NETWORK_PARAMS,
+                callerIdentities: [ADDRESS],
+                rawData: null,
+                label: 'publish transaction'
+            });
+            assertPhaseFundingBound({
+                phaseFunding: phase1.phaseFunding,
+                carrierScripts: encoded.carrierScripts,
+                encoding: encoded.encoding,
+                network: NETWORK_PARAMS,
+                label: 'publish transaction'
+            });
+            signed   = sdk.wallet.signPsbt(encoded.psbt, WIF);
             if (twoPhase) {
                 const spendParams = {
                     pubkey:   ADDRESS,
@@ -116,10 +166,31 @@ module.exports = {
                     p2shHex:  signed.txHex,
                     data:     payload,
                     encoding: encoded.encoding,
-                    change:   ADDRESS
+                    change:   ADDRESS,
+                    attachPrevTx: true
                 };
                 if (FEE_PER_KB !== undefined) spendParams.feePerKb = FEE_PER_KB;
                 const spendResult = await encoder.spendP2sh(spendParams);
+                reconcileEncoded(spendResult.psbt, Object.assign(reconcileIntent('publish reveal'), {
+                    requiredSpends: phase1.phaseFunding,
+                    trustedPrevTxs: [signed.txHex]
+                }));
+                assertCarrierBinding({
+                    psbt: spendResult.psbt,
+                    actionString: payload,
+                    rawData: null,
+                    network: NETWORK_PARAMS,
+                    label: 'publish reveal',
+                    allowRevealTag: true
+                });
+                assertRevealInputsBound({
+                    psbt: spendResult.psbt,
+                    commitTxHex: signed.txHex,
+                    carrierScripts: encoded.carrierScripts,
+                    encoding: encoded.encoding,
+                    network: NETWORK_PARAMS,
+                    label: 'publish reveal'
+                });
                 spendSigned = sdk.wallet.signRevealPsbt(spendResult.psbt, WIF);
             }
         } catch (err) {
@@ -156,6 +227,7 @@ module.exports = {
     // built-in (phase-1-only) pipeline and balance plumbing; `broadcast`
     // above takes precedence when both are exported.
     async walletSign(psbtHex) {
+        reconcileEncoded(psbtHex, reconcileIntent('walletSign transaction'));
         return sdk.wallet.signPsbt(psbtHex, WIF).txHex;
     }
 };

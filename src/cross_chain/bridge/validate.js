@@ -22,13 +22,41 @@
 
 const crypto = require('crypto');
 const { RELAY_MIN_FUTURE_S } = require('../../lib/relay_margin.js');
-const { allCanonicalInts } = require('../../lib/canonical_int.js');
+const { allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
+    noObjectFields } = require('../../lib/canonical_int.js');
 const { ALLOWED_CHAINS, PENDING_PAGE, TRANSFER_CANONICAL_INT_FIELDS, POLICY_CANONICAL_INT_FIELDS, SNAPSHOT_BLOCK_TOLERANCE } = require('./constants.js');
 const { parsePolicyColumn } = require('./policy_column.js');
 const { proofReadyActive, proofReadySnapshot, anchorProofReadyActive, anchorProofReadySnapshot } = require('./proof_ready_snapshot.js');
 const LOWER_HEX64 = /^[0-9a-f]{64}$/;
+const TRANSFER_WRITER_SCALAR_FIELDS = [
+    'transfer_id', 'snapshot_block', 'network', 'src_chain', 'src_action_index',
+    'src_address', 'dest_chain', 'dest_address', 'tick', 'decimals', 'amount',
+    'effective_time', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
+const POLICY_WRITER_SCALAR_FIELDS = [
+    'snapshot_id', 'snapshot_block', 'origin_chain', 'tick', 'policy_seq',
+    'origin_block', 'policy_hash', 'allow_list', 'block_list', 'sleeping',
+    'effective_time', 'network', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 module.exports = {
+    signedFieldTypesOk(row){
+        if(!row) return false;
+        if(row.transfer_id) {
+            return allCanonicalStrings(row, ['transfer_id', 'network', 'src_chain', 'src_address',
+                'dest_chain', 'dest_address', 'tick', 'amount']) &&
+                noObjectFields(row, TRANSFER_WRITER_SCALAR_FIELDS);
+        }
+        if(row.snapshot_id) {
+            return allCanonicalStrings(row,
+                ['snapshot_id', 'network', 'origin_chain', 'tick', 'policy_hash']) &&
+                noObjectFields(row, POLICY_WRITER_SCALAR_FIELDS);
+        }
+        return false;
+    },
+
     // sha256(XBRIDGE | network | src_chain:src_action_index | dest_chain:dest_address): one
     // id per source leg for the life of the chain, the CrossChainCallEngine.roundId shape
     // (a tagged preimage over the leg's own identity, nothing a hub reads from its own
@@ -89,6 +117,7 @@ module.exports = {
     // re-read from OUR origin-chain indexer at the SAME origin_block and must hash the same.
     async validateProposedMatch(row){
         if(!row) return false;
+        if(!this.signedFieldTypesOk(row)) return false;
         let hasTransfer = !!row.transfer_id;
         let hasPolicy   = !!row.snapshot_id;
         if(hasTransfer === hasPolicy) return false;
@@ -107,7 +136,10 @@ module.exports = {
         // the CrossChainCallEngine.validateProposedMatch rule, the same 144 blocks, applied
         // to both families before any per-family gate reads the height.
         let myBlock = await this.resolveSnapshotBlock();
-        if(myBlock != null && Math.abs(Number(row.snapshot_block) - Number(myBlock)) > SNAPSHOT_BLOCK_TOLERANCE) return false;
+        let mine = myBlock == null ? NaN : Number(myBlock);
+        let theirs = Number(row.snapshot_block);
+        if(!Number.isFinite(mine) || !Number.isFinite(theirs) ||
+           Math.abs(theirs - mine) > SNAPSHOT_BLOCK_TOLERANCE) return false;
         // The snapshot block is a BTC height (the anchor that selects the validator set), so
         // it is judged against the BTC key. The source chain's own flag day is checked in
         // validateTransfer, at the height the leg was mined.
@@ -161,9 +193,8 @@ module.exports = {
             String(leg.tick)         === String(row.tick) &&
             Number(leg.decimals)     === Number(row.decimals) &&
             this.amountsEqual(leg.amount, row.amount) &&
-            // push_generation is stamped but never signed, so a Byzantine leader could
-            // otherwise inflate it and evade the fence a later source-keyed retraction
-            // applies (<= retraction_generation). Pin it to our own indexer's view.
+            // Pin push_generation to our own indexer view before the gated round id signs it,
+            // preventing an inflated value from evading a later source-keyed retraction fence.
             (Number(leg.push_generation) || 0) === (Number(row.push_generation) || 0);
         if(!fieldsMatch) return false;
 

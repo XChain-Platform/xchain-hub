@@ -31,8 +31,7 @@ function mkPub(){
     });
 }
 
-describe('StateAnchorPublisher: archive batch-seq floor pin', function () {
-
+function registerObservationTests() {
     it('starts a fresh publisher with no observed consumed seq', function () {
         const pub = mkPub();
         expect(pub._observedConsumedBatchSeq).to.equal(-1);
@@ -64,7 +63,9 @@ describe('StateAnchorPublisher: archive batch-seq floor pin', function () {
         pub.noteConsumedBatchSeq(3, 'test');
         expect(pub._observedConsumedBatchSeq).to.equal(7);
     });
+}
 
+function registerNextBatchSeqTests() {
     describe('getNextBatchSeq with a row-derived seq of 5', function () {
 
         it('returns the row-derived seq with no floor observed', async function () {
@@ -86,5 +87,36 @@ describe('StateAnchorPublisher: archive batch-seq floor pin', function () {
             pub.noteConsumedBatchSeq(1100, 'test');
             expect(await pub.getNextBatchSeq()).to.equal(5);
         });
+
+        it('uses an honest source after another source reports an implausible seq', async function () {
+            const pub = mkPub();
+            pub.db.getNextAnchorBatchSeq = sinon.stub().resolves([{ next_seq: 5 }]);
+            pub.noteConsumedBatchSeq(Number.MAX_SAFE_INTEGER, 'poison', 'peer:aa');
+            pub.noteConsumedBatchSeq(10, 'honest', 'peer:bb');
+            expect(await pub.getNextBatchSeq()).to.equal(11);
+        });
+
+        it('uses a formerly implausible source after local rows catch up', async function () {
+            const pub = mkPub();
+            let local = 5;
+            pub.db.getNextAnchorBatchSeq = sinon.stub().callsFake(async () => [{ next_seq: local }]);
+            pub.noteConsumedBatchSeq(1100, 'ahead', 'peer:aa');
+            expect(await pub.getNextBatchSeq()).to.equal(5);
+            local = 100;
+            expect(await pub.getNextBatchSeq()).to.equal(1101);
+        });
+
+        it('keeps independent local evidence sources from masking each other', async function () {
+            const pub = mkPub();
+            pub.db.getNextAnchorBatchSeq = sinon.stub().resolves([{ next_seq: 5 }]);
+            pub.noteConsumedBatchSeq(5000, 'seed', 'doge-boot-seed');
+            pub.noteConsumedBatchSeq(30, 'adopted', 'doge-adopted-head');
+            expect(await pub.getNextBatchSeq()).to.equal(31);
+        });
     });
+}
+
+describe('StateAnchorPublisher: archive batch-seq floor pin', function () {
+    registerObservationTests();
+    registerNextBatchSeqTests();
 });

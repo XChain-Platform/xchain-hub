@@ -22,6 +22,7 @@
  ********************************************************************/
 
 const { REASONS, classifyFetchError } = require('../consensus_input_monitor.js');
+const { boundedErrorCode } = require('../../observability/bounded_error_code.js');
 
 // A weight is a plain decimal string, exactly as stake_weighted_quorum.bcnum
 // accepts one. Kept identical to that predicate's own pattern so a row this
@@ -39,7 +40,7 @@ module.exports = {
     // while nothing points the operator at auth. Surface it distinctly, throttled.
     onFetchError(method, err) {
         let reason = classifyFetchError(err);
-        let detail;
+        let detail, logDetail;
         if (reason === REASONS.AUTH) {
             detail = 'HTTP ' + err.response.status + ': the hub\'s x-api-key (BTC_INDEXER_API_KEY) does not ' +
                 'match the indexer\'s INDEXER_API_KEY. Federation snapshots stay NULL (attestation + ' +
@@ -47,18 +48,21 @@ module.exports = {
         } else if (reason === REASONS.HTTP_ERROR) {
             detail = 'HTTP ' + err.response.status + ' from the BTC indexer.';
         } else {
-            detail = 'The BTC indexer did not respond (' + ((err && err.message) || 'unknown transport error') +
+            // The public snapshot gets a bounded code; the raw message stays on the private log line.
+            let say = cause => 'The BTC indexer did not respond (' + cause +
                 '); check that it is running and reachable at the configured URL.';
+            detail = say(boundedErrorCode(err));
+            logDetail = say((err && err.message) || 'unknown transport error');
         }
-        return this.fail(method, reason, detail);
+        return this.fail(method, reason, detail, undefined, logDetail);
     },
 
     // Record a consensus-input failure and return the null sentinel every fetch
     // path already uses. Single choke point so no future null-return can be
     // added without also raising the alarm (the exact regression the
-    // consensus-input monitor closes).
-    fail(method, reason, detail, throttleKey) {
-        this.monitor.recordFailure(method, reason, detail, throttleKey);
+    // consensus-input monitor closes). `logDetail` reaches the private log only.
+    fail(method, reason, detail, throttleKey, logDetail) {
+        this.monitor.recordFailure(method, reason, detail, throttleKey, logDetail);
         return null;
     },
 

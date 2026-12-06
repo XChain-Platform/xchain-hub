@@ -152,7 +152,7 @@ function registerSplitSuitePart1() {
   });
 }
 function registerSplitSuitePart2() {
-  it('sweeps BOTH tables with the sent_at IS NOT NULL filter on the intent_at column', async function () {
+  it('sweeps settled checkpoints and sent archives on the intent_at column', async function () {
     const db = mkRetentionDb(3);
     const pub = mkPub(db);
     pub.anchorMarkerRetentionMs = 7776000000;
@@ -162,8 +162,9 @@ function registerSplitSuitePart2() {
     expect(d.length, 'both marker tables must be swept').to.equal(2);
     expect(d[0].sql).to.match(/FROM anchor_published_checkpoints/);
     expect(d[1].sql).to.match(/FROM anchor_published_archives/);
+    expect(d[0].sql, 'an unresolved checkpoint marker must never be deleted').to.match(/settled_at IS NOT NULL/);
+    expect(d[1].sql, 'an ambiguous archive send must never be deleted').to.match(/sent_at IS NOT NULL/);
     for (const q of d) {
-      expect(q.sql, 'the ambiguous-send record must never be deleted').to.match(/sent_at IS NOT NULL/);
       expect(q.sql, 'intent_at is the column anchorIntentHolds measures').to.match(/intent_at < DATE_SUB\(NOW\(\), INTERVAL \? SECOND\)/);
       expect(q.params[0]).to.equal(7776000);
     }

@@ -9,11 +9,14 @@ const { expect } = require('chai');
 const sinon = require('sinon');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
+const gateRegistry = require('../../../../../../src/consensus/gate_registry.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
 const MEMBERS_HASH = 'ff0e5a860d907b646255b7ab798db5057319b71c20facd02b9856b9a956320cb';
 const META_HASH = listMetaHash('Alpha list', 'Members of alpha');
 const OTHER_HASH = 'cd'.repeat(32);
+const LIST_META_GATE = 'list_meta_activation.LIST_META_ACTIVATION';
+const PRE_META_BLOCK = gateRegistry.get(LIST_META_GATE)['BTC:testnet'] - 1;
 
 function listRow(extra){
     return Object.assign({
@@ -108,9 +111,9 @@ describe('archive list snapshot verify with metadata', function () {
     });
 
     it('reaches the quorum check for a null meta_hash against an archive without the fields', async function () {
-        // mainnet stays below LIST_META; testnet block 160000 is above its v0.21.3 height.
         const held = listRow({
-            network: 'mainnet', name: null, description: null, meta_hash: null
+            network: 'testnet', snapshot_block: PRE_META_BLOCK,
+            name: null, description: null, meta_hash: null
         });
         const { pub, quorum } = setup(held);
         const archived = archivedFrom(pub, held);

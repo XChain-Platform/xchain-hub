@@ -46,6 +46,8 @@ module.exports = {
             round_timeouts:          this._roundTimeouts,
             malformed_finalized:     this._malformedFinalized,
             sub_quorum_finalized:    this._subQuorumFinalized,
+            stale_finalized:         this._staleFinalized,
+            finalized_tip_unresolved: this._finalizedTipUnresolved,
             // Non-zero means two quorum-signed payloads arrived at one checkpoint_seq.
             // Never a tuning knob: it is an equivocation report and the fleet may hold
             // divergent checkpoints at that sequence.

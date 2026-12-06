@@ -394,6 +394,7 @@ const { buildRateLimitOptions, isLocalCaller, normalizeIp, parseExemptLocal,
         registerbuildratelimitoptions19();
         registerliveExpressServer28();
         registerapiJsWiring33();
+        it('keeps every non-license comment block to at most three lines', function () { const comments = require('fs').readFileSync(require.resolve('../../../../src/api/rate_limit_policy.js'), 'utf8').match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/[^\n]*(?:\n|$))+/gm) || []; expect(comments.filter((comment) => !comment.includes('SPDX-License-Identifier') && comment.replace(/\n$/, '').split('\n').length > 3).map((comment) => comment.split('\n')[0].trim()), 'oversized comment blocks').to.deep.equal([]); });
     }
     describe('hub per-IP rate-limit policy', hubPerIpRateLimitPolicySuite1);
 }

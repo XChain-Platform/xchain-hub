@@ -58,6 +58,7 @@ module.exports = {
         // loop, like co-sign: no lookups, and a named network mismatch rather than a
         // sub-quorum drop (the XCHK_FINALIZED .catch in handleMessage logs the throw).
         this.assertCheckpointNetwork(cp, 'finalized');
+        if(!(await this.finalizedSnapshotFresh(cp))) return;
 
         let validators = await this.resolveCapabilityValidators('oracle_publish', cp.snapshot_block);
         let pubkeys    = new Set(validators.map(v => String(v.pubkey).toLowerCase()));   // signer-membership set
@@ -90,6 +91,24 @@ module.exports = {
             return;
         }
         await this.acceptFinalized(cp, sigs, quorum, false);
+    },
+
+    async finalizedSnapshotFresh(cp){
+        const rawTip = await this.resolveSnapshotBlock();
+        const tip = rawTip == null ? NaN : Number(rawTip);
+        const proposed = Number(cp.snapshot_block);
+        if(!Number.isFinite(tip)){
+            this._finalizedTipUnresolved++;
+            if(this.preAuthDeclineLogDue('finalized_own_tip_unresolved'))
+                logger.warn('StateCheckpointEngine: dropped FINALIZED because its own BTC tip is unresolved');
+            return false;
+        }
+        if(Number.isFinite(proposed) && Math.abs(tip - proposed) <= this.cosignToleranceBlocks) return true;
+        this._staleFinalized++;
+        if(this.preAuthDeclineLogDue('finalized_snapshot_out_of_tolerance'))
+            logger.warn('StateCheckpointEngine: dropped FINALIZED snapshot_block ' + cp.snapshot_block +
+                ' against own tip ' + tip + ' with tolerance ' + this.cosignToleranceBlocks);
+        return false;
     },
 
     normalizeFinalizedCheckpoint(raw){

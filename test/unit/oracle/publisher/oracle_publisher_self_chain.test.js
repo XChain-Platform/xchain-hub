@@ -36,7 +36,7 @@ const {
 } = require('chai');
 const OraclePublisher = require('../../../../src/oracle/publisher.js');
 const ME = 'aa'.repeat(32);
-const ADDR = 'DPubLisherAddr1111111111111111111';
+const ADDR = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
 const BIG = '15260506722571'; // one funded output, the shape validator01 carries
 const DUST = '10428789'; // one dust output
 
@@ -194,7 +194,8 @@ function throughAPublishPassSuite2DustAwareEncoder(state) {
     getUtxos: sinon.stub().callsFake(async () => state.utxos),
     createTx: sinon.stub().callsFake(async ({
       utxos,
-      unconfirmed
+      unconfirmed,
+      data
     }) => {
       let set = Array.isArray(utxos) ? utxos : state.utxos;
       let spendable = set.filter(u => unconfirmed || Number(u.confirmations) >= 1);
@@ -208,12 +209,9 @@ function throughAPublishPassSuite2DustAwareEncoder(state) {
         e.code = 'ENCODER_RPC_ERROR';
         throw e;
       }
-      // MULTISIGN, not the P2SH the live pipeline asks for: P2SH is the
-      // two-phase encoding assertSingleTxEncoding refuses, and this test
-      // is about input selection, not about that guard.
       return {
-        psbt: 'psbt-' + state.builds.length,
-        encoding: 'MULTISIGN'
+        psbt: require('../../../helpers/valid_psbt.js').psbtForAction(data),
+        encoding: 'OP_RETURN'
       };
     }),
     broadcastTx: sinon.stub().callsFake(async () => {

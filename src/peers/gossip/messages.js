@@ -279,6 +279,11 @@ class PeerMessages {
 
     send(ws, serialized) {
         if (ws.readyState === WebSocket.OPEN) {
+            const maxBufferedBytes = parseInt(this.config.P2P_MAX_PAYLOAD, 10) || 1048576;
+            if (ws.bufferedAmount > maxBufferedBytes) {
+                ws.close(1008, 'Backpressure');
+                return;
+            }
             ws.send(serialized, (err) => {
                 if (err) logger.error(nodeUtil.format('WS send error:', err.message));
             });

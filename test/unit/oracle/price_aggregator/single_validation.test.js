@@ -13,8 +13,10 @@ const {
     effectiveAtFor
 } = require('../../../../src/oracle/price_aggregator/single_validation.js');
 const { isPriceV1CanonicalActive } = require('../../../../src/consensus/gates/price_scale_gate.js');
+const registry = require('../../../../src/consensus/gate_registry.js');
 
 const LEGACY_BLOCK_TIME = 1700000000;
+const PRICE_V1_KEY = 'price_scale_activation.PRICE_V1_CANONICAL_ACTIVATION';
 const identity = {
     source_address: 'oracle-address',
     coin: PRICE_V1_COINS[0],
@@ -59,9 +61,10 @@ function registerValueTests() {
     });
 
     it('accepts an eight-decimal value while the mainnet canonical gate is inactive', function () {
-        const price = { value: '1.23456789', block_time: LEGACY_BLOCK_TIME };
-        expect(isPriceV1CanonicalActive(LEGACY_BLOCK_TIME, 'mainnet', 'BTC')).to.equal(false);
-        expect(validateOraclePriceValue(price, 'mainnet', 'BTC')).to.equal(null);
+        const blockTime = registry.get(PRICE_V1_KEY)['BTC:testnet'] - 1;
+        const price = { value: '1.23456789', block_time: blockTime };
+        expect(isPriceV1CanonicalActive(blockTime, 'testnet', 'BTC')).to.equal(false);
+        expect(validateOraclePriceValue(price, 'testnet', 'BTC')).to.equal(null);
     });
 }
 

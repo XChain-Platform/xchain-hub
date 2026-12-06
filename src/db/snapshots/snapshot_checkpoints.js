@@ -26,6 +26,9 @@ const COLUMNS = [
     'chain', 'network', 'block_index', 'block_hash', 'state_root',
     'state_root_version', 'validator_signatures'
 ];
+const RECONCILE_COLUMNS = [
+    'block_index', 'block_hash', 'state_root', 'state_root_version'
+];
 
 module.exports = {
     async deleteSnapshotCheckpointsByChainAndNetwork(chain, network) {
@@ -45,9 +48,44 @@ module.exports = {
     async getSnapshotCheckpoint(chain, network, blockIndex) {
         const rows = await this.doQuery(
             'SELECT * FROM snapshot_checkpoints ' +
-            'WHERE chain = ? AND network = ? AND block_index = ? LIMIT 1',
+            'WHERE chain = ? AND network = ? AND block_index = ? ' +
+            'AND invalidated_at IS NULL LIMIT 1',
             [chain, network, blockIndex]);
         return rows && rows.length ? rows[0] : null;
+    },
+
+    async listActiveSnapshotCheckpoints(chain, network, options = {}) {
+        const requestedLimit = Number(options.limit);
+        const limit = Number.isSafeInteger(requestedLimit)
+            ? Math.max(1, Math.min(100, requestedLimit))
+            : 100;
+        const where = ['chain = ?', 'network = ?', 'invalidated_at IS NULL'];
+        const args = [chain, network];
+        if (Number.isSafeInteger(options.minBlockIndex) && options.minBlockIndex >= 0) {
+            where.push('block_index >= ?');
+            args.push(options.minBlockIndex);
+        }
+        if (Number.isSafeInteger(options.maxBlockIndex) && options.maxBlockIndex >= 0) {
+            where.push('block_index <= ?');
+            args.push(options.maxBlockIndex);
+        }
+        if (Number.isSafeInteger(options.beforeBlockIndex) && options.beforeBlockIndex > 0) {
+            where.push('block_index < ?');
+            args.push(options.beforeBlockIndex);
+        }
+        args.push(limit);
+        return this.doQuery(
+            'SELECT ' + RECONCILE_COLUMNS.join(', ') + ' FROM snapshot_checkpoints WHERE ' +
+            where.join(' AND ') + ' ORDER BY block_index DESC LIMIT ?', args);
+    },
+
+    async invalidateSnapshotCheckpoint(chain, network, blockIndex, blockHash) {
+        const result = await this.doQuery(
+            'UPDATE snapshot_checkpoints SET invalidated_at = CURRENT_TIMESTAMP ' +
+            'WHERE chain = ? AND network = ? AND block_index = ? AND block_hash = ? ' +
+            'AND invalidated_at IS NULL',
+            [chain, network, blockIndex, blockHash]);
+        return !!(result && Number(result.affectedRows) > 0);
     },
 
     async listUncheckpointedSnapshotBlocks(network, fromSnapshotBlock, burial, limit) {
@@ -63,7 +101,7 @@ module.exports = {
             'AND network_scope.param_value = cs.btc_chain_id ' +
             'WHERE cs.snapshot_block >= ? AND NOT EXISTS (' +
             'SELECT 1 FROM snapshot_checkpoints sc WHERE sc.chain = ? AND sc.network = ? ' +
-            'AND sc.block_index = cs.snapshot_block - ?) ' +
+            'AND sc.block_index = cs.snapshot_block - ? AND sc.invalidated_at IS NULL) ' +
             'ORDER BY cs.snapshot_block ASC LIMIT ?',
             [network, fromSnapshotBlock, 'BTC', network, burial, cappedLimit]);
     }

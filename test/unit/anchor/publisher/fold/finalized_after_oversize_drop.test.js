@@ -58,6 +58,7 @@ describe('FINALIZED after an oversized folded archive is omitted', function () {
             pub.wrapperChecks = (pub.wrapperChecks || []).concat([args]);
             return args[2].version === 1 ? 'verified' : 'rejected:version';
         };
+        pub.v1ArchiveContentBindingActive = async () => false;
         pub.indexerCall = async () => { throw new Error('unexpected archive lookup'); };
 
         expect(await pub.verifyFinalizedArchiveOnChain(

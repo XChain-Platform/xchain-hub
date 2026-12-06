@@ -37,7 +37,9 @@ function buildPub(utxos, extra) {
     let signed   = 0;
     let encoder  = {
         getUtxos: async () => utxos,
-        createTx: async (params) => { created.push(params); return { psbt: 'psbt-hex', encoding: 'OP_RETURN' }; },
+        createTx: async (params) => { created.push(params); return {
+            psbt: require('../../../helpers/valid_psbt.js').psbtForAction(params.data), encoding: 'OP_RETURN'
+        }; },
         broadcastTx: async () => ({ txid: 'cc'.repeat(32) })
     };
     let hub = Object.assign({
@@ -47,13 +49,13 @@ function buildPub(utxos, extra) {
         capabilityRegistry: null,
         getIdentity:    () => identity,
         getPeerManager: () => ({ broadcast() {}, on() {}, removeListener() {} }),
-        p2pConfig: { DOGE_ADDRESS: 'nsTakeTestAddress0000000000000000' },
+        p2pConfig: { DOGE_ADDRESS: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH' },
         rewardTracker: { anchorReward: '10.00000000', resolveSourceByPubkey: async () => 'src' },
         resolveBtcLatestBlock: async () => 100,
         oraclePublisher: { encoder: encoder, walletSignFn: async () => { signed++; return 'deadbeef'; } }
     }, extra || {});
     let pub = new StateAnchorPublisher(hub);
-    pub.dogeAddress = 'nsTakeTestAddress0000000000000000';
+    pub.dogeAddress = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
     return { pub, created, signedCount: () => signed, encoder };
 }
 

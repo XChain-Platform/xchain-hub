@@ -168,7 +168,7 @@ function registerTimeoutCleanupTests() {
             consensus.timeout = 300; // Short timeout
             await consensus.start();
 
-            let config = { BTC: { mainnet: { decoder: { port: '9999' } } } };
+            let config = { BTC: { mainnet: { fees: { GAS_PRICE: '9999' } } } };
 
             // Start proposal that will timeout
             let rejected = false;
@@ -192,7 +192,7 @@ function registerTimeoutCleanupTests() {
 
             // Verify next proposal can be made (no deadlock)
             consensus.setValidatorSet(VALIDATORS_1); // Switch to single-node
-            let result = await consensus.propose({ LTC: { mainnet: { decoder: { port: '1234' } } } });
+            let result = await consensus.propose({ LTC: { mainnet: { fees: { GAS_PRICE: '1234' } } } });
             expect(result).to.be.true;
 
             await consensus.stop();

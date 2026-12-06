@@ -55,12 +55,13 @@ const logger = getLogger();
 // with a proposal.
 const leaderPart   = require('./batch_signer/leader.js');
 const followerPart = require('./batch_signer/follower.js');
+const slotClaimPart = require('./batch_signer/slot_claim.js');
 const followerHandleSignReq = followerPart.handleSignReq;
 const followerSignIfReproduced = followerPart.signIfReproduced;
 const followerMethods = Object.assign({}, followerPart);
 delete followerMethods.handleSignReq;
 delete followerMethods.signIfReproduced;
-const PARTS = [leaderPart, followerMethods];
+const PARTS = [leaderPart, followerMethods, slotClaimPart];
 
 const XPRICEB_SIGN_REQ = 'XPRICEB_SIGN_REQ';
 const XPRICEB_SIGN     = 'XPRICEB_SIGN';
@@ -74,6 +75,27 @@ const MESSAGE_HANDLERS = { [XPRICEB_SIGN_REQ]: 'handleSignReq', [XPRICEB_SIGN]: 
 // needed before broadcasting, and how long ago"; anything older than a couple of
 // failover windows can no longer change that answer.
 const CO_SIGNED_WINDOW_MEMO_MAX = 256;
+
+function initialBatchSignerStats() {
+    return {
+        batchSignRounds:         0,   // rounds this hub has led
+        batchSignQuorums:        0,   // of those, ones that reached quorum
+        batchSignTimeouts:       0,   // of those, ones that expired short (spec section 7)
+        batchSignaturesProvided: 0,   // co-signatures this hub has GIVEN as a peer
+        batchSignRefusals:       0    // proposals this hub refused to co-sign
+    };
+}
+
+function initFillAnswerBudget(signer, cfg) {
+    signer.fillTimeoutMs = positiveIntConfig(cfg.ORACLE_BATCH_FILL_TIMEOUT_MS, 15000,
+        'ORACLE_BATCH_FILL_TIMEOUT_MS');
+    // One shipped six-round window can ask once for its bounds and then shrink
+    // and re-sign each tail, so seven honest fills may arrive in one timeout.
+    signer.fillAnswerBurst = positiveIntConfig(
+        hubConfig.ORACLE_BATCH_FILL_ANSWER_BURST || cfg.ORACLE_BATCH_FILL_ANSWER_BURST,
+        8, 'ORACLE_BATCH_FILL_ANSWER_BURST');
+    signer.fillAnswerBudget = new Map();
+}
 
 class OracleBatchSigner {
 
@@ -109,8 +131,7 @@ class OracleBatchSigner {
             hubConfig.ORACLE_BATCH_SIGN_TIMEOUT_MS || cfg.ORACLE_BATCH_SIGN_TIMEOUT_MS, 60000,
             'ORACLE_BATCH_SIGN_TIMEOUT_MS');
 
-        this.fillTimeoutMs = positiveIntConfig(cfg.ORACLE_BATCH_FILL_TIMEOUT_MS, 15000,
-            'ORACLE_BATCH_FILL_TIMEOUT_MS');
+        initFillAnswerBudget(this, cfg);
         this._fillRound = null;
         // At most one signing round is in flight, mirroring StateAnchorPublisher's
         // single _attestRound. Windows are assembled serially by the publisher's
@@ -118,6 +139,7 @@ class OracleBatchSigner {
         // case to support.
         this._signRound      = null;
         this._messageHandler = null;
+        this._stopped        = false;
 
         // 'first:last' -> ms timestamp of the co-signature this hub GAVE for that
         // proposed batch. A co-signature is the last thing a leader is waiting on
@@ -129,16 +151,11 @@ class OracleBatchSigner {
         // and bounded; oldest evicted first.
         this._coSigned = new Map();
 
-        this.stats = {
-            batchSignRounds:         0,   // rounds this hub has led
-            batchSignQuorums:        0,   // of those, ones that reached quorum
-            batchSignTimeouts:       0,   // of those, ones that expired short (spec section 7)
-            batchSignaturesProvided: 0,   // co-signatures this hub has GIVEN as a peer
-            batchSignRefusals:       0    // proposals this hub refused to co-sign
-        };
+        this.stats = initialBatchSignerStats();
     }
 
     start(){
+        this._stopped = false;
         if(this.peerManager && !this._messageHandler){
             this._messageHandler = (env) => this.handleMessage(env);
             this.peerManager.on('message', this._messageHandler);
@@ -146,11 +163,13 @@ class OracleBatchSigner {
     }
 
     stop(){
+        this._stopped = true;
         if(this._messageHandler && this.peerManager){
             this.peerManager.removeListener('message', this._messageHandler);
             this._messageHandler = null;
         }
         if(this._fillRound) this._fillRound.finish();
+        this.fillAnswerBudget.clear();
         if(this._signRound){
             if(this._signRound.timer){ clearTimeout(this._signRound.timer); this._signRound.timer = null; }
             if(!this._signRound.done){

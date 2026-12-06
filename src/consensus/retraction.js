@@ -54,7 +54,8 @@
  * per-indexer counters), but binding it stops a captured signature set
  * from being replayed with an inflated fence to wipe re-published rows.
  * snapshot_block selects the validator set mirrors verify against and is
- * bounded by followers against their own BTC tip before signing.
+ * bounded by followers against their own BTC tip before signing or adopting
+ * a peer's finalized signature set.
  *
  * Below the RETRACTION_SIGNING_ACTIVATION era, with no validator identity
  * (standalone hub), or when a round times out below quorum, the event is

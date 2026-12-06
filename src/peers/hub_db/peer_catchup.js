@@ -1,5 +1,4 @@
 'use strict';
-
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const registry = require('./catchup_verifiers.js');
@@ -7,16 +6,17 @@ const { createIndexerReadMemo } = require('../../oracle/price_aggregator/capabil
 const { createCatchupState } = require('./catchup_state.js');
 const { createPeerFeedBackoff } = require('./peer_feed_backoff.js');
 const { createRefusalMemo, DEFAULT_REFUSAL_MEMO_PATH } = require('./refusal_memo.js');
-const { advanceCursor, groupKey, indexGroups, holdTrailingGroup } = require('./price_round_groups.js');
+const { advanceCursor, groupKey } = require('./price_round_groups.js');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version.js');
 const { withoutWireId, verifiedRowOr, notMirrored, rowAlreadyHeld, storeVerifiedRow,
     storeVerifiedRound, localRoundRows } = require('./catchup_rows.js');
-const { processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal,
+const { processRoundGroup, settlePooledRounds, verifierAccepted, refusalReason, countRefusal, logRefusal, rowBytes,
     KNOWN_REFUSAL, MAX_POOLED_ROUNDS, MAX_POOLED_ROWS_PER_ROUND,
-    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK } = require('./price_round_walk.js');
+    MAX_POOLED_BYTES_PER_ROUND, MAX_POOLED_BYTES_PER_WALK, MAX_BUFFERED_BYTES_PER_WALK
+} = require('./price_round_walk.js');
 const { connectedSignerPeers } = require('./signer_peers.js');
 const { peerFeedUrl, requestJson, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE } = require('./peer_feed_http.js');
-
+const { catchupFailureReason, catchupError, fetchPage } = require('./peer_catchup/request_policy.js');
 // The snapshot routes serve at most 10000 rows a page; asking for fewer only multiplies requests.
 const DEFAULT_PAGE_SIZE = 10000, DEFAULT_WARN_INTERVAL_MS = 60000;
 const DEFAULT_RETRY_INTERVAL_MS = 5000, DEFAULT_MAX_RETRY_INTERVAL_MS = 300000;
@@ -24,19 +24,16 @@ const DEFAULT_INDEXER_READ_INTERVAL_MS = 200;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000, DEFAULT_BOOT_GRACE_MS = 30000;
 // How a table walk ended: complete, served with a failed indexer read, or served by no peer.
 const WALK_COMPLETE = 'complete', WALK_LEFT_BEHIND = 'left_behind', WALK_UNSERVED = 'unserved';
-
 function positiveOr(value, fallback) {
     return Number(value) > 0 ? Number(value) : fallback;
 }
-
 // Refused rows that got no individual line (not already known, past the cap).
 const suppressedNote = w => (w.refused - w.knownRefused - w.refusalLines > 0
     ? '; ' + (w.refused - w.knownRefused - w.refusalLines) + ' per-row refusal line(s) suppressed' : '');
-
 class HubDbPeerCatchup {
     constructor(options) {
         const opts = options || {};
-        this.db = opts.db;
+        this.db = opts.db; this.hub = opts.hub || null;
         this.peerManager = opts.peerManager;
         this.feedKey = opts.feedKey || '';
         this.network = opts.network != null ? String(opts.network) : '';
@@ -46,6 +43,7 @@ class HubDbPeerCatchup {
         this.maxPooledRowsPerRound = positiveOr(opts.maxPooledRowsPerRound, MAX_POOLED_ROWS_PER_ROUND);
         this.maxPooledBytesPerRound = positiveOr(opts.maxPooledBytesPerRound, MAX_POOLED_BYTES_PER_ROUND);
         this.maxPooledBytesPerWalk = positiveOr(opts.maxPooledBytesPerWalk, MAX_POOLED_BYTES_PER_WALK);
+        this.maxBufferedBytesPerWalk = positiveOr(opts.maxBufferedBytesPerWalk, MAX_BUFFERED_BYTES_PER_WALK);
         this.warnIntervalMs = positiveOr(opts.warnIntervalMs, DEFAULT_WARN_INTERVAL_MS);
         this.retryIntervalMs = positiveOr(opts.retryIntervalMs, DEFAULT_RETRY_INTERVAL_MS);
         this.maxRetryIntervalMs = positiveOr(opts.maxRetryIntervalMs, DEFAULT_MAX_RETRY_INTERVAL_MS);
@@ -57,12 +55,12 @@ class HubDbPeerCatchup {
         this.refusals = createRefusalMemo({ maxEntries: opts.refusalMemoEntries, filePath: opts.refusalMemoPath,
             store: opts.refusalStore, warn: line => this.logger.warn(line) });
         this.requestTimeoutMs = positiveOr(opts.requestTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS);
+        this.trustedFeedUrls = new Set();
         this.logger = opts.logger || getLogger();
-        this.fetchPage = opts.fetchPage || ((peer, table, cursor, limit) =>
-            requestJson(peerFeedUrl(peer, table, cursor, limit), this.feedKey, this.requestTimeoutMs));
+        this.fetchPage = opts.fetchPage || fetchPage.bind(null, this);
         this.getVerifier = opts.getVerifier || registry.getCatchupVerifier;
         this.hasRow = opts.hasRow || ((table, row) => rowAlreadyHeld(this.db, table, row));
-        this.storeRow = opts.storeRow || ((table, row) => storeVerifiedRow(this.db, table, row));
+        this.storeRow = opts.storeRow || ((table, row) => storeVerifiedRow(this.db, table, row, this.network));
         this.storeRound = opts.storeRound || ((table, rows) => storeVerifiedRound(this.db, table, rows));
         this.localRoundRows = opts.localRoundRows || ((table, row) => localRoundRows(this.db, table, row));
         this.tables = opts.tables || registry.MIRRORED_TABLES;
@@ -190,6 +188,8 @@ class HubDbPeerCatchup {
             return this.caughtUpState();
         }
         const fetchablePeers = peers.filter(peer => peer.feedUrl || (this.warnIfNoFeedUrl(peer) && false));
+        this.trustedFeedUrls = new Set(fetchablePeers.filter(peer => peer.trustedFeedUrl === true)
+            .map(peer => peer.feedUrl));
         this.lastUsablePeerCount = fetchablePeers.length;
         // Only a peer this hub can page from ends the boot grace: a signer peer whose feed URL is
         // not known yet leaves the count at zero, which must not read as caught up during boot.
@@ -230,7 +230,7 @@ class HubDbPeerCatchup {
                 return outcome;
             } catch (e) {
                 this.feedBackoff.noteFailure(peer.feedUrl, e);
-                refusals.push({ peer: peer.feedUrl, reason: e && e.message ? e.message : String(e) });
+                refusals.push({ peer: peer.feedUrl, reason: catchupFailureReason(e) });
                 this.logger.warn(nodeUtil.format('Hub DB peer catch-up failed for ' + table +
                     ' from ' + peer.feedUrl + ':', e && e.message ? e.message : e));
             }
@@ -274,30 +274,43 @@ class HubDbPeerCatchup {
     }
 
     async catchUpTable(peer, table, verifier, peerIdentity, reads) {
-        const walk = { peer, table, verifier, peerIdentity, reads, cursor: 0, leftBehind: false, carry: [],
+        const walk = { peer, table, verifier, peerIdentity, reads, cursor: 0, leftBehind: false,
+            roundGroups: new Map(), roundGroupBytes: 0,
             refused: 0, knownRefused: 0, refusalLines: 0,
             limit: this.pageLimits.get(peer + '\u0000' + table) || this.pageSize };
         try {
             for (;;) {
                 const page = await this.fetchPageWithResize(walk);
-                if (!page || page.table !== table || !Array.isArray(page.rows)) throw new Error('Invalid snapshot page for ' + table);
+                if (!page || page.table !== table || !Array.isArray(page.rows))
+                    throw catchupError('Invalid snapshot page for ' + table, 'CATCHUP_INVALID_PAGE');
                 // A stale or newer peer's rows may carry columns this hub cannot interpret; the throw
                 // lands in walkTable's catch, which backs the feed off and tries the next peer.
                 if (page.schema_version !== HUB_SCHEMA_VERSION) {
-                    throw new Error('Snapshot page for ' + table + ' has schema_version ' + page.schema_version +
-                        ', expected ' + HUB_SCHEMA_VERSION);
+                    throw catchupError('Snapshot page for ' + table + ' has schema_version ' + page.schema_version +
+                        ', expected ' + HUB_SCHEMA_VERSION, 'CATCHUP_SCHEMA_MISMATCH');
                 }
                 walk.cursor = advanceCursor(walk.cursor, page.rows);
                 const full = page.rows.length >= walk.limit;
-                const batch = holdTrailingGroup(walk.carry.concat(page.rows), full);
-                walk.carry = batch.held;
-                await this.processBatch(walk, batch.ready);
+                await this.processBatch(walk, page.rows);
                 if (!full) return this.endWalk(walk);
             }
         } catch (error) {
-            await settlePooledRounds(this, walk);
+            walk.aborted = true;
+            await this.salvageAbortedWalk(walk);
             this.refusals.flush();
             throw error;
+        }
+    }
+    async salvageAbortedWalk(walk) {
+        try { await this.flushRoundGroups(walk); }
+        catch (error) {
+            this.logger.warn(nodeUtil.format('Hub DB peer catch-up abort salvage failed while flushing groups:',
+                error && error.message ? error.message : error));
+        }
+        try { await settlePooledRounds(this, walk); }
+        catch (error) {
+            this.logger.warn(nodeUtil.format('Hub DB peer catch-up abort salvage failed while settling rounds:',
+                error && error.message ? error.message : error));
         }
     }
     async fetchPageWithResize(walk) {
@@ -317,6 +330,7 @@ class HubDbPeerCatchup {
         }
     }
     async endWalk(walk) {
+        await this.flushRoundGroups(walk);
         await settlePooledRounds(this, walk);
         if (walk.refused > 0) this.logger.warn('Hub DB peer catch-up: ' + walk.refused + ' ' + walk.table +
             ' row(s) from ' + walk.peer + ' refused (' + walk.knownRefused + ' already known)' +
@@ -325,18 +339,36 @@ class HubDbPeerCatchup {
         this.refusals.flush();
         return walk.leftBehind;
     }
+    async flushRoundGroups(walk) {
+        for (const [key, group] of walk.roundGroups) {
+            await processRoundGroup(this, walk, key, group);
+            walk.roundGroups.delete(key);
+            if (walk.roundGroups.size === 0) walk.roundGroupBytes = 0;
+            else walk.roundGroupBytes = Math.max(0,
+                walk.roundGroupBytes - group.reduce((sum, row) => sum + rowBytes(row), 0));
+        }
+    }
     async processBatch(walk, rows) {
         for (const row of rows) {
-            if (groupKey(row) !== null) continue;
+            const key = groupKey(row);
+            if (key !== null) {
+                const bytes = rowBytes(row);
+                if (walk.roundGroupBytes > 0 &&
+                    walk.roundGroupBytes + bytes > this.maxBufferedBytesPerWalk) {
+                    await this.flushRoundGroups(walk);
+                }
+                if (!walk.roundGroups.has(key)) walk.roundGroups.set(key, []);
+                walk.roundGroups.get(key).push(row);
+                walk.roundGroupBytes += bytes;
+                continue;
+            }
             const localRow = withoutWireId(row);
             if (await this.hasRow(walk.table, localRow)) continue;
             const verdict = await this.verifyWalkRow(walk, row);
             if (verifierAccepted(verdict)) await this.storeRow(walk.table, verifiedRowOr(verdict, localRow));
             else if (!notMirrored(verdict)) countRefusal(walk, verdict);
         }
-        for (const [key, group] of indexGroups(rows)) await processRoundGroup(this, walk, key, group);
     }
-
     // A retryable or failed-read refusal is not remembered because a later walk may accept it. With
     // deferLasting a lasting refusal is returned unlogged and unremembered, for the walk to settle once
     // the rest of a producer round (the rows of priceRoundRows) has had every chance to arrive.
@@ -349,7 +381,8 @@ class HubDbPeerCatchup {
         const failedBefore = reads ? reads.failedServes : 0;
         const verdict = await this.verifyRow(walk.verifier, row, {
             table, peer, peerIdentity: walk.peerIdentity, db: this.db, authenticated: true, signerSetPeer: true,
-            network: this.network, readCapabilitySnapshot: reads ? reads.read : undefined, priceRoundRows
+            network: this.network, hub: this.hub,
+            readCapabilitySnapshot: reads ? reads.read : undefined, priceRoundRows
         });
         if (verifierAccepted(verdict) || notMirrored(verdict)) return verdict;
         const retry = Boolean(verdict && (verdict.retry === true || verdict.retryable === true)) ||
@@ -364,4 +397,4 @@ class HubDbPeerCatchup {
 
 module.exports = Object.assign(HubDbPeerCatchup, {
     connectedSignerPeers, peerFeedUrl, requestJson, rowAlreadyHeld, storeVerifiedRow, DEFAULT_PAGE_SIZE,
-    DEFAULT_REFUSAL_MEMO_PATH, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE });
+    DEFAULT_REFUSAL_MEMO_PATH, MAX_RESPONSE_BYTES, RESPONSE_TOO_LARGE, catchupFailureReason });

@@ -60,7 +60,11 @@ function driveMiddleware(mw, opts) {
     return { nexted, res };
 }
 
-const middleware = feedPortAllowlist();
+const REORG_METHODS = new Set([
+    'pushpricereorg', 'pushxcallreorg', 'pushdexreorg', 'pushbridgereorg', 'retractattestbatch'
+]);
+const keyedContext = { HUB_API_KEY: 'test-hub-key', HUB_REORG_API_KEY: '', REORG_WRITE_METHODS: REORG_METHODS };
+const middleware = feedPortAllowlist(keyedContext);
 const api = { drive: (opts) => driveMiddleware(middleware, opts) };
 
 describe('hub public-port rpc allowlist (P2P feed)', function () {
@@ -101,6 +105,35 @@ describe('hub public-port rpc allowlist (P2P feed)', function () {
             expect(nexted).to.equal(false);
             expect(res.statusCode).to.equal(404);
         }
+    });
+});
+
+describe('hub public-port rpc key posture', function () {
+    it('allows reads but refuses every write when only the feed key is configured', function () {
+        const mw = feedPortAllowlist({ HUB_FEED_API_KEY: 'feed', HUB_API_KEY: '',
+            HUB_REORG_API_KEY: '', REORG_WRITE_METHODS: REORG_METHODS });
+        expect(driveMiddleware(mw, { method: 'gethubs', feed: true }).nexted).to.equal(true);
+        for (const method of FEED_METHODS.filter(m => m !== 'gethubs')) {
+            const out = driveMiddleware(mw, { method, feed: true });
+            expect(out.nexted, method).to.equal(false);
+            expect(out.res.statusCode, method).to.equal(401);
+            expect(out.res.body.error.code, method).to.equal(-32001);
+        }
+    });
+
+    it('allows only retraction writes when only the reorg key is configured', function () {
+        const mw = feedPortAllowlist({ HUB_API_KEY: '', HUB_REORG_API_KEY: 'reorg',
+            REORG_WRITE_METHODS: REORG_METHODS });
+        expect(driveMiddleware(mw, { method: 'pushdexreorg', feed: true }).nexted).to.equal(true);
+        expect(driveMiddleware(mw, { method: 'pushchaintip', feed: true }).res.statusCode).to.equal(401);
+    });
+
+    it('refuses a mixed read and unkeyed write batch', function () {
+        const mw = feedPortAllowlist({ HUB_API_KEY: '', HUB_REORG_API_KEY: '',
+            REORG_WRITE_METHODS: REORG_METHODS });
+        const out = driveMiddleware(mw, { method: ['gethubs', 'pushchaintip'], feed: true });
+        expect(out.nexted).to.equal(false);
+        expect(out.res.statusCode).to.equal(401);
     });
 });
 

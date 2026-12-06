@@ -28,9 +28,10 @@ const { provenPubkey }  = require('../../../lib/chain_signer_admission.js');
 const { noteDrop }      = require('../../../consensus/diagnostics');
 const { coSignGateRejects } = require('../cosign_gate.js');
 const { bindAndCoSign } = require('../follower_round.js');
-const { nominalRoundSeconds, roundTimeMatches } = require('../round_time/round_time.js');
-const { roundTimeGateActive } = require('../round_time_gate.js');
+const { nominalRoundSeconds, parseWireRoundTime, roundTimeMatches } = require('../round_time/round_time.js');
+const { roundTimeGateStates } = require('../round_time_gate.js');
 const { roundIsFederated, tipAnchoredFederation } = require('../../../consensus/federation.js');
+const { isRoundImplausible, describeImplausibleRound } = require('../../oracle_round_band.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -46,6 +47,14 @@ function proposalAdmissible(envelope, proposal) {
     // ORACLE_EPOCH_START); guard on integer/non-negative, not falsiness, so a
     // genesis round-0 PROPOSE is not silently dropped as malformed.
     if (!Number.isInteger(round) || round < 0 || !prices || !digest) return false;
+    let band = this.oracleRoundBand();
+    if (isRoundImplausible(round, band)) {
+        this.implausibleProposeRounds = (this.implausibleProposeRounds || 0) + 1;
+        this.lastImplausibleProposeRound = round;
+        logger.warn('Oracle: dropping PROPOSE from ' + envelope.sender + ': ' +
+            describeImplausibleRound(round, band));
+        return false;
+    }
     if (this.finalized.has(round)) return false;
 
     // Discard proposals from senders that are not registered validators
@@ -343,18 +352,19 @@ module.exports = {
         let blockHeight = await this.boundedProposeHeight(round, btcBlockHeight);
         if (blockHeight === null) return;
 
-        let roundTimeActive = false;
-        try {
-            roundTimeActive = roundTimeGateActive({
-                network: this.hub ? this.hub.network : undefined,
-                btcHeight: blockHeight
-            });
-        } catch (e) {
-            if (!e || e.name !== 'RegistryMissError') throw e;
+        const { roundTimeActive, strictWireTimeActive } = roundTimeGateStates({
+            network: this.hub ? this.hub.network : undefined, btcHeight: blockHeight
+        });
+        const hasBtcBlockTime = btcBlockTime !== null && btcBlockTime !== undefined;
+        const normalizedTime = strictWireTimeActive && hasBtcBlockTime
+            ? parseWireRoundTime(btcBlockTime) : btcBlockTime;
+        if (strictWireTimeActive && hasBtcBlockTime && normalizedTime === null) {
+            logger.warn('Oracle: dropping PROPOSE for round ' + round + ': malformed wire BTC block time');
+            return;
         }
-        let hasBtcBlockTime = btcBlockTime !== null && btcBlockTime !== undefined;
+        proposal.btcBlockTime = normalizedTime;
         if (roundTimeActive && hasBtcBlockTime && !roundTimeMatches(
-            btcBlockTime, round, this.oracleRound.epochStart, this.oracleRound.roundInterval
+            proposal.btcBlockTime, round, this.oracleRound.epochStart, this.oracleRound.roundInterval
         )) {
             let nominal = nominalRoundSeconds(
                 round, this.oracleRound.epochStart, this.oracleRound.roundInterval

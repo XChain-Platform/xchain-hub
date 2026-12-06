@@ -77,8 +77,12 @@ function withAdmissionActivation(height){
     return out;
 }
 
-describe('admission_height: the measured read sets', () => {
+function expectedAdmissionEra(carrier, network, height){
+    const threshold = carrier.MIRROR_ADMISSION_ACTIVATION['BTC:' + network];
+    return Number.isFinite(threshold) && height >= threshold;
+}
 
+describe('admission_height: the measured read sets', () => {
     it('a match is read by a_chain and b_chain', () => {
         expect(ah.admissionReadSet('cross_chain_matches', { a_chain: 'BTC', b_chain: 'DOGE' }))
             .to.deep.equal(['BTC', 'DOGE']);
@@ -129,7 +133,6 @@ describe('admission_height: the measured read sets', () => {
 });
 
 describe('admission_height: the stamp', () => {
-
     it('uses the chain-specific margin above its activation', () => {
         let map = ah.admitBlocks(['BTC', 'DOGE'], { BTC: 900000, DOGE: 5000000 }, 'cross_chain_matches', 'regtest');
         expect(map).to.deep.equal({ BTC: 900004, DOGE: 5000014 });
@@ -168,7 +171,6 @@ describe('admission_height: the stamp', () => {
 });
 
 describe('admission_height: the follower bound is PER CHAIN', () => {
-
     it('BTC and DOGE do NOT share a bound, which a flat window would make them', () => {
         // 3600 s of tolerance on each chain: BTC 6 blocks, DOGE 60. A flat 6 would refuse
         // an honest DOGE row between hubs whose tips differ by three blocks.
@@ -296,14 +298,10 @@ it('spells the map as ASCII-ordered CODE:digits joined by commas', () => {
 }
 
 describe('admission_height: the canonical encoding is injective', () => {
-
     registerCanonicalEncodingTests();
-
     registerCanonicalRefusalTests();
 });
-
 describe('admission_height: the row helpers', () => {
-
     it('reads the map back from whichever admission columns a row actually sets', () => {
         expect(ah.rowAdmitBlocks({ admit_block_btc: 900004, admit_block_doge: 5000004 }))
             .to.deep.equal({ BTC: 900004, DOGE: 5000004 });
@@ -328,25 +326,25 @@ describe('admission_height: the row helpers', () => {
     });
 });
 
-describe('admission_height: the era gate, INERT', () => {
+describe('admission_height: the era gate, forced inert on regtest', () => {
     const REGTEST = 'regtest';
     let armed;
-
     // Forced inert rather than trusted inert: the assertions below are about the branch a
     // node takes when its activation key is null, and a process launched with the regtest
     // key set would otherwise take the other one and pass vacuously.
     before(() => { armed = withAdmissionActivation(null); });
     after(() => { armed.restore(); });
-
     it('is keyed on the ROW\'s own BTC block through the producer activation map', () => {
         // An unset regtest key is INERT at every height, including height 0.
         expect(armed.act.isMirrorAdmissionProducerActive('BTC', REGTEST, 1000)).to.equal(false);
         expect(armed.ah.isAdmissionEra(REGTEST, 0)).to.equal(false);
         expect(armed.ah.isAdmissionEra(REGTEST, 99999999)).to.equal(false);
-        // mainnet and testnet are null in this train, so they are INERT at every height,
-        // including the height-0 case a bare `height >= MAP[key]` would arm.
-        expect(armed.ah.isAdmissionEra('mainnet', 0)).to.equal(false);
-        expect(armed.ah.isAdmissionEra('mainnet', 99999999)).to.equal(false);
+        // Mainnet follows the registry in both the unarmed and armed trees.
+        expect(armed.ah.isAdmissionEra('mainnet', 0))
+            .to.equal(expectedAdmissionEra(armed.act, 'mainnet', 0));
+        expect(armed.ah.isAdmissionEra('mainnet', 99999999))
+            .to.equal(expectedAdmissionEra(armed.act, 'mainnet', 99999999));
+        // Testnet remains below its nonzero registry height here.
         expect(armed.ah.isAdmissionEra('testnet', 0)).to.equal(false);
         // An unknown network is INERT, never armed.
         expect(armed.ah.isAdmissionEra('not-a-network', 99999999)).to.equal(false);
@@ -361,7 +359,10 @@ describe('admission_height: the era gate, INERT', () => {
     it('builds NO field for a legacy-era row that was handed a map, ignoring it', () => {
         // An activation-inert consumer treats admit_blocks as absent even when a newer producer
         // supplied it, so the legacy bytes stay byte for byte what every peer rebuilds.
-        expect(armed.ah.admissionCanonicalField('XTEST', 'mainnet', 1000, { BTC: 1004 })).to.equal('');
+        const mainnetExpected = expectedAdmissionEra(armed.act, 'mainnet', 1000)
+            ? '|BTC:1004' : '';
+        expect(armed.ah.admissionCanonicalField('XTEST', 'mainnet', 1000, { BTC: 1004 }))
+            .to.equal(mainnetExpected);
         expect(armed.ah.admissionCanonicalField('XTEST', REGTEST, 1000, { BTC: 1004 })).to.equal('');
     });
 });
@@ -369,17 +370,16 @@ describe('admission_height: the era gate, INERT', () => {
 describe('admission_height: the era gate, ARMED at a regtest height', () => {
     const REGTEST = 'regtest';
     let armed;
-
     before(() => { armed = withAdmissionActivation(ERA_AT); });
     after(() => { armed.restore(); });
-
     it('arms at the height it was given and NOT below it', () => {
         expect(armed.ah.isAdmissionEra(REGTEST, ERA_AT)).to.equal(true);
         expect(armed.ah.isAdmissionEra(REGTEST, ERA_AT + 1)).to.equal(true);
         expect(armed.ah.isAdmissionEra(REGTEST, ERA_AT - 1)).to.equal(false);
-        // The arming is per (coin, network): mainnet and testnet stay inert in the SAME
-        // process, which is the mixed-fleet case a flag day has to survive.
-        expect(armed.ah.isAdmissionEra('mainnet', ERA_AT)).to.equal(false);
+        // The arming is per (coin, network): mainnet follows its registry value while
+        // testnet stays below its nonzero cut height in the same process.
+        expect(armed.ah.isAdmissionEra('mainnet', ERA_AT))
+            .to.equal(expectedAdmissionEra(armed.act, 'mainnet', ERA_AT));
         expect(armed.ah.isAdmissionEra('testnet', ERA_AT)).to.equal(false);
     });
 

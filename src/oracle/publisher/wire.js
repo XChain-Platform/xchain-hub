@@ -114,6 +114,7 @@ module.exports = {
                 '] threw; window stays unpublished: ', e && e.message));
             return false;
         }
+        publishExempt();
         let filled = rounds.map(r => parseInt(r.round)).filter(n => !held.has(n));
         if (!ok) {
             logger.warn('OraclePublisher: window [' + first + ',' + last + '] lacks round(s) ' +
@@ -181,6 +182,7 @@ module.exports = {
                     '] threw; window stays unpublished: ', e));
                 return null;
             }
+            if (this._stopped) return null;
             // met:false means quorum was not reached. Those signatures are observability
             // only; publishing them would put a wire on chain that no indexer accepts and
             // spend a DOGE fee for it.

@@ -317,7 +317,7 @@ describe('AttestationRelay', function () { beforeEach(hookAt6668); afterEach(hoo
             const relay = new AttestationRelay(makeHub());
             relay.setEncoder({ getUtxos: async () => [], createTx: async () => ({}), broadcastTx: async () => ({ txid: 'x' }) });
             relay.setWalletSignHook(async () => 'deadbeef');
-            relay.btcAddress   = 'mtest';
+            relay.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
             relay.btcPubkeyHex = 'ab'.repeat(33);
 
             await relay.onRoundFinalized(finalizedEvent([{ pubkey: PUBKEY_A, sig: SIG_A }]));
@@ -350,7 +350,7 @@ describe('AttestationRelay', function () { beforeEach(hookAt6668); afterEach(hoo
             relay.setBroadcastHook(async (p) => { home.push(p); return { txid: 'btc' }; });
             relay.setEncoder({ getUtxos: async () => [{ txid: 'a', vout: 0, value: 1 }], createTx: async () => ({ psbt: 'p' }), broadcastTx: async () => ({ txid: 'x' }) });
             relay.setWalletSignHook(async () => 'deadbeef');
-            relay.btcAddress   = 'mtest';
+            relay.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
             relay.btcPubkeyHex = 'ab'.repeat(33);
 
             await relay.onRoundFinalized(finalizedResponseEvent([{ pubkey: PUBKEY_A, sig: SIG_A }]));
@@ -365,16 +365,18 @@ describe('AttestationRelay', function () { beforeEach(hookAt6668); afterEach(hoo
             const seen = { address: null, data: null, coin: null };
             relay.setChainEncoder('LTC', {
                 getUtxos:    async (addr) => { seen.address = addr; return [{ txid: 'a', vout: 0, value: 100000 }]; },
-                createTx:    async (args) => { seen.data = args.data; return { psbt: 'psbt' }; },
+                createTx:    async (args) => { seen.data = args.data; return {
+                    psbt: require('../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+                }; },
                 broadcastTx: async () => ({ txid: 'ltctx' }),
             });
-            relay.chainRails.LTC.address = 'ltc1qtest';
+            relay.chainRails.LTC.address = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
             // The shared operator hook serves an origin chain too, but it is told which
             // chain it is signing for so a multi-key module can pick the right one.
             relay.setWalletSignHook(async (psbt, coin) => { seen.coin = coin; return 'deadbeef'; });
 
             await relay.onRoundFinalized(finalizedResponseEvent([{ pubkey: PUBKEY_A, sig: SIG_A }]));
-            expect(seen.address).to.equal('ltc1qtest');
+            expect(seen.address).to.equal('1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH');
             expect(seen.coin).to.equal('LTC');
             expect(seen.data.split('|')[1]).to.equal('4');
             expect(relay._publishedResponses.has(REQ_ID)).to.equal(true);

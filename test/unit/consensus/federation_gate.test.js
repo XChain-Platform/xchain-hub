@@ -37,7 +37,7 @@ function registerGateTests() {
     // height needs no edit here.
     it('is armed on regtest from genesis and on testnet at its cut height', () => {
         const row = registry.get(KEY);
-        expect(row.mainnet).to.equal(registry.UNARMED);
+        expect(row.mainnet).to.equal(0);
         expect(row.regtest).to.equal(0);
         expect(Number.isSafeInteger(row.testnet) && row.testnet > 1 && row.testnet < registry.UNARMED).to.equal(true);
         expect(isFederatedHubActive('testnet', 1)).to.equal(false);
@@ -49,7 +49,7 @@ function registerGateTests() {
     it('reads active from the anchor height, not from wall clock', () => {
         expect(isFederatedHubActive('regtest', 0)).to.equal(true);
         expect(isFederatedHubActive('regtest', null)).to.equal(false);
-        expect(isFederatedHubActive('mainnet', 1e9)).to.equal(false);
+        expect(isFederatedHubActive('mainnet', 0)).to.equal(true);
         expect(isFederatedHubActive(undefined, 5)).to.equal(false);
     });
 
@@ -72,7 +72,7 @@ function registerCrossChainTests() {
     });
 
     it('keeps the live fallback when the gate is inactive', async () => {
-        const e = engine({ peers: [{ state: 'open' }], network: 'mainnet' });
+        const e = engine({ peers: [{ state: 'open' }], network: 'testnet' });
         expect(await call(e, 10)).to.equal(0);
     });
 
@@ -103,7 +103,7 @@ function registerOracleTests() {
     });
 
     it('keeps the legacy path when the gate is inactive', async () => {
-        const stored = await run(engine({ peers: [{ state: 'open' }], network: 'mainnet' }), 'mainnet');
+        const stored = await run(engine({ peers: [{ state: 'open' }], network: 'testnet' }), 'testnet');
         expect(stored).to.deep.equal(['finalize']);
     });
 

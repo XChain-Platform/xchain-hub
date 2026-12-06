@@ -28,9 +28,7 @@ const { resolveBtcChainId } = require('../../anchor/snapshot_checkpoint/chain_id
 const { validateLimit, validateSince } = require('../validate');
 const { mountSnapshotQueryValidation } = require('./hub_db_snapshot_query');
 const { mountCapabilitySnapshotProof } = require('./capability_snapshot_proof');
-const { RATE_LIMIT_RPC_ERROR_CODE } = require('../rate_limit_policy');
-const { resolveRestSnapshotCap } = require('../snapshot_read_caps');   // HUB_SNAPSHOT_MAX_INFLIGHT, of the ten pooled connections
-const SNAPSHOT_BUSY_RETRY_AFTER_S = 1;
+const { mountSnapshotConcurrencyGate, snapshotGet } = require('./snapshot_concurrency_gate');
 
 function mountSnapshotRoutes(app, ctx) {
     const helpers = snapshotHelpers(ctx);
@@ -115,27 +113,6 @@ function mountSnapshotAuth(app, { HUB_API_KEY, HUB_API_KEY_PREVIOUS, HUB_FEED_AP
     });
 }
 
-// One bound on the snapshot reads in flight, whoever sends them. The per-IP limiter
-// exempts loopback and private-range callers and a re-bootstrapping fleet stays under
-// each source's budget, so unbounded a page flood fills the shared pool and the health
-// probe's SELECT 1 starves. Excess is shed with the limiter's 429 shape and Retry-After,
-// which the indexer bootstrap retries; finish or close frees the slot (error, abort).
-function mountSnapshotConcurrencyGate(app, { hubConfig }) {
-    const cap = resolveRestSnapshotCap(hubConfig);
-    let inFlight = 0;
-    app.use('/hub-db/snapshot', (req, res, next) => {
-        if (inFlight >= cap) {
-            res.setHeader('Retry-After', String(SNAPSHOT_BUSY_RETRY_AFTER_S));
-            return res.status(429).json({ error: 'snapshot reads at capacity', code: RATE_LIMIT_RPC_ERROR_CODE,
-                data: { limit: cap, policy: 'global-inflight', retryAfterSeconds: SNAPSHOT_BUSY_RETRY_AFTER_S } });
-        }
-        let released = false; inFlight++;
-        const release = () => { if (!released) { released = true; inFlight--; } };
-        res.on('finish', release).on('close', release);
-        next();
-    });
-}
-
 // A page route's limit (capped at 10000) and since_id cursor, or `sent` once a 400 is out.
 function pageQuery(req, res) {
     const { limit, since_id: sinceId } = req.query;
@@ -147,7 +124,7 @@ function pageQuery(req, res) {
 function mountPriceSnapshots(app, ctx, helpers) {
     const { hub, logger, bigIntReplacer } = ctx;
     const { admissionHeightsForSnapshot, landedForSnapshot } = helpers;
-    app.get('/hub-db/snapshot/price_snapshots', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/price_snapshots', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             let rows = await hub.db.findPriceSnapshotsById(since, limit);
@@ -158,7 +135,7 @@ function mountPriceSnapshots(app, ctx, helpers) {
         }
     });
 
-    app.get('/hub-db/snapshot/oracle_prices', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/oracle_prices', async (req, res) => {
         try {
             if (req.query.limit) { let limErr = validateLimit(req.query.limit); if (limErr) return res.status(400).json(limErr); }
             if (req.query.since_id) { let sinceErr = validateSince(req.query.since_id); if (sinceErr) return res.status(400).json(sinceErr); }
@@ -188,7 +165,7 @@ function mountPriceSnapshots(app, ctx, helpers) {
 function mountMatchSnapshots(app, ctx, helpers) {
     const { hub, logger, bigIntReplacer } = ctx;
     const { admissionHeightsForSnapshot, landedForSnapshot, btcChainIdForSnapshot } = helpers;
-    app.get('/hub-db/snapshot/cross_chain_matches', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/cross_chain_matches', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -206,7 +183,7 @@ function mountMatchSnapshots(app, ctx, helpers) {
         }
     });
 
-    app.get('/hub-db/snapshot/capability_snapshots', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/capability_snapshots', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -222,7 +199,7 @@ function mountMatchSnapshots(app, ctx, helpers) {
 function mountRemoteTokenSnapshots(app, ctx, helpers) {
     const { hub, logger, bigIntReplacer } = ctx;
     const { admissionHeightsForSnapshot, landedForSnapshot, btcChainIdForSnapshot } = helpers;
-    app.get('/hub-db/snapshot/remote_token_snapshots', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/remote_token_snapshots', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -247,7 +224,7 @@ function mountCallCheckpointSnapshots(app, ctx, helpers) {
     // btc_chain_id is mirror-consumed for the same reason: it is what the mirror's
     // chain-identity filter reads, so omitting it would silently disarm that filter for
     // every bootstrapped row while the streamed (SELECT *) path kept it.
-    app.get('/hub-db/snapshot/cross_chain_calls', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/cross_chain_calls', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -270,7 +247,7 @@ function mountCallCheckpointSnapshots(app, ctx, helpers) {
     // the root suffix and fails 2f+1 signature verification post CHECKPOINT_COMMITMENT
     // flag-day. anchor_txid stays excluded: it is hub-side audit metadata and is NOT
     // mirrored (the indexer mirror schema has no such column).
-    app.get('/hub-db/snapshot/state_checkpoints', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/state_checkpoints', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             let rows = await hub.db.findStateCheckpointsById(since, limit);
@@ -298,7 +275,7 @@ function mountBridgeSnapshots(app, ctx, helpers) {
     // Retracted rows are excluded for the reason the two siblings above give: the streaming
     // path DELETEs them on reorg, so a bootstrapping mirror must skip them or it diverges
     // byte-for-byte from a long-running streamed mirror.
-    app.get('/hub-db/snapshot/bridge_transfers', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/bridge_transfers', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -316,7 +293,7 @@ function mountBridgeSnapshots(app, ctx, helpers) {
     // (a later policy_seq supersedes, the state_checkpoints shape), so the stream deletes
     // nothing here and a bootstrap that filtered would diverge from a streamed mirror in
     // the opposite direction.
-    app.get('/hub-db/snapshot/policy_snapshots', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/policy_snapshots', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -336,7 +313,7 @@ function mountListSnapshots(app, ctx, helpers) {
     const { admissionHeightsForSnapshot, landedForSnapshot, btcChainIdForSnapshot } = helpers;
     // GET /hub-db/snapshot/list_snapshots: bootstrap the append-only shared-list
     // versions. A higher seq supersedes membership without retracting an older row.
-    app.get('/hub-db/snapshot/list_snapshots', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/list_snapshots', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             const btcChainId = btcChainIdForSnapshot(); await btcChainId;
@@ -356,7 +333,7 @@ function mountAttestSnapshots(app, ctx, helpers) {
     // anchor-reward attestation table. Explicit column list (id-parity mirror; the BTC
     // indexer rebuilds the XANCPUB canonical from reward_type/round_reference/snapshot_block/
     // publisher and re-verifies publisher_attestations against its OWN oracle_publish set).
-    app.get('/hub-db/snapshot/anchor_reward_attestations', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/anchor_reward_attestations', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             let rows = await hub.db.findAnchorRewardAttestations(since, limit);
@@ -384,7 +361,7 @@ function mountAttestSnapshots(app, ctx, helpers) {
     // No status filter, unlike cross_chain_matches and cross_chain_calls: this table
     // is insert-only and never retracted, so the stream deletes nothing a
     // bootstrapping mirror would have to skip.
-    app.get('/hub-db/snapshot/attestation_responses', async (req, res) => {
+    snapshotGet(app, '/hub-db/snapshot/attestation_responses', async (req, res) => {
         try {
             const { limit, since, sent } = pageQuery(req, res); if (sent) return;
             let rows = await hub.db.findAttestationResponsesById(since, limit);

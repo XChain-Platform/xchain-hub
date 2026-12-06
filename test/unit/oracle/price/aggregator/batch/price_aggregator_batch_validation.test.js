@@ -359,6 +359,36 @@ function registerPriceaggregatorReceivevalidatedbatch1Tests4() {
             expect(result.reason).to.equal(reason);
         }
     });
+
+    it('rejects pair entries carrying unsigned alternate names or extra fields', async function () {
+        let inserts = stubDb([]);
+        for (const extra of [
+            { coinPair: 'LTC/USD' },
+            { coinPair: 'BTC/USD' },
+            { note: 'unsigned' }
+        ]) {
+            let rounds = makeRounds();
+            Object.assign(rounds[0].pairs[0], extra);
+            let result = await agg.receiveValidatedBatch('BTC', makeBatch({ rounds }));
+            expect(result.accepted).to.equal(false);
+            expect(result.reason).to.equal('invalid pairs');
+        }
+        expect(inserts.length).to.equal(0);
+    });
+
+}
+function registerPriceaggregatorPriceValueShapeTests() {
+    it('rejects non-string price values before canonicalization', async function () {
+        let inserts = stubDb([]);
+        for (const price of [['1'], ['1.00000000'], { toString: () => '1' }]) {
+            let rounds = makeRounds();
+            rounds[0].pairs[0].price = price;
+            let result = await agg.receiveValidatedBatch('BTC', makeBatch({ rounds }));
+            expect(result.accepted).to.equal(false);
+            expect(result.reason).to.equal('invalid pairs');
+        }
+        expect(inserts.length).to.equal(0);
+    });
 }
 
 describe('PriceAggregator.receiveValidatedBatch()', function () {
@@ -366,4 +396,5 @@ describe('PriceAggregator.receiveValidatedBatch()', function () {
     registerPriceaggregatorReceivevalidatedbatch1Tests1();
     registerPriceaggregatorReceivevalidatedbatch1Tests3();
     registerPriceaggregatorReceivevalidatedbatch1Tests4();
+    registerPriceaggregatorPriceValueShapeTests();
 });

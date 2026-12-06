@@ -24,6 +24,7 @@
 // candidates and publishes none says so once.
 
 const { expect }           = require('chai');
+const sinon                = require('sinon');
 const { waitUntil }        = require('../../../../helpers/waitUntil');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
 const ValidatorIdentity    = require('../../../../../src/validators/identity');
@@ -37,9 +38,10 @@ const CP_ROW = {
     anchor_txid: null
 };
 
-const ENV_KEYS = ['ANCHOR_STARTUP_FLUSH_MS', 'ANCHOR_INTERVAL_MS', 'ANCHOR_RANK_WAKE_MS'];
+const ENV_KEYS = ['ANCHOR_STARTUP_FLUSH_MS', 'ANCHOR_INTERVAL_MS', 'ANCHOR_RANK_WAKE_MS',
+    'ANCHOR_FLUSH_PHASE_SPREAD_MS'];
 
-function buildPub() {
+function buildPub(network) {
     let identity = new ValidatorIdentity('11'.repeat(32));
     let hub = {
         db: {
@@ -52,7 +54,7 @@ function buildPub() {
                 return [];
             }
         },
-        network: 'regtest',
+        network: network || 'regtest',
         capabilitySnapshot: null,
         capabilityRegistry: null,
         getIdentity:    () => identity,
@@ -105,7 +107,10 @@ describe('StateAnchorPublisher: startup catch-up flush', function () {
             else process.env[k] = saved[k];
         }
     });
-    afterEach(function () { delete process.env.ANCHOR_STARTUP_FLUSH_MS; });
+    afterEach(function () {
+        delete process.env.ANCHOR_STARTUP_FLUSH_MS;
+        delete process.env.ANCHOR_FLUSH_PHASE_SPREAD_MS;
+    });
 
     registerStartupFlushKnobTests();
     registerStartupFlushTimerTests();
@@ -132,12 +137,57 @@ function registerStartupFlushKnobTests() {
             process.env.ANCHOR_STARTUP_FLUSH_MS = '-1';
             expect(buildPub().pub.startupFlushMs).to.equal(60000);
         });
+        it('defaults the phase spread to rank wake off regtest and to zero on regtest', function () {
+            const regtest = buildPub().pub;
+            const testnet = buildPub('testnet').pub;
+            expect(regtest.flushPhaseSpreadMs).to.equal(0);
+            expect(testnet.flushPhaseSpreadMs).to.equal(testnet.rankWakeMs);
+        });
+        it('allows an explicit zero phase spread off regtest', function () {
+            process.env.ANCHOR_FLUSH_PHASE_SPREAD_MS = '0';
+            expect(buildPub('testnet').pub.flushPhaseSpreadMs).to.equal(0);
+        });
     });
+}
+
+async function assertStaggeredFirstFlushes() {
+    process.env.ANCHOR_STARTUP_FLUSH_MS = '10';
+    process.env.ANCHOR_FLUSH_PHASE_SPREAD_MS = '100';
+    const clock = sinon.useFakeTimers({ now: 1000 });
+    const first = buildPub().pub;
+    const second = buildPub().pub;
+    const calls = [];
+    first.setRandomSource(() => 0.1);
+    second.setRandomSource(() => 0.8);
+    first.flush = async () => { calls.push({ publisher: 'first', at: Date.now() }); };
+    second.flush = async () => { calls.push({ publisher: 'second', at: Date.now() }); };
+    try {
+        await first.start();
+        await second.start();
+        expect(first.flushPhaseOffsetMs).to.equal(10);
+        expect(second.flushPhaseOffsetMs).to.equal(80);
+
+        await clock.tickAsync(20);
+        expect(calls).to.deep.equal([{ publisher: 'first', at: 1020 }]);
+        await clock.tickAsync(69);
+        expect(calls).to.have.length(1);
+        await clock.tickAsync(1);
+        expect(calls).to.deep.equal([
+            { publisher: 'first', at: 1020 },
+            { publisher: 'second', at: 1090 }
+        ]);
+    } finally {
+        await first.stop();
+        await second.stop();
+        clock.restore();
+    }
 }
 
 function registerStartupFlushTimerTests() {
 
     describe('start() runs one NORMAL flush after the delay', function () {
+        it('gives publishers started together different first-flush times from injected randoms',
+            assertStaggeredFirstFlushes);
         it('the flush fires once, not in failover-only mode', async function () {
             process.env.ANCHOR_STARTUP_FLUSH_MS = '5';
             const { pub } = buildPub();

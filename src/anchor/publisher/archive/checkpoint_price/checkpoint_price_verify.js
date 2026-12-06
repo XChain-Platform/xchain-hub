@@ -20,7 +20,9 @@
 
 const { resolveQuorumNetwork } = require('../../../quorum_network.js');
 const checkpointForms = require('../../../checkpoint_engine/canonical_forms.js');
-const { reserializeRefusal, priceKeyFold, samePriceKey } = require('../unheld_row.js');
+const {
+    archivedSignaturesRefusal, reserializeRefusal, priceKeyFold, samePriceKey
+} = require('../unheld_row.js');
 const { priceRecoveryRefusal } = require('./price_recovery_shape.js');
 const { SOURCE_CHAINS } = require('../../../../oracle/price_aggregator/source_chains.js');
 const swq = require('../../../../consensus/stake_weighted_quorum.js');
@@ -189,8 +191,7 @@ function checkpointRecoveryRefusal(row, archiveNetwork){
         HEX64.test(String(row.block_merkle_root || '')) &&
         checkpointInteger(row.block_merkle_version);
     if(!rootless && !rooted) return 'has malformed commitment roots';
-    if(typeof row.validator_signatures !== 'string') return 'has malformed validator_signatures';
-    return null;
+    return archivedSignaturesRefusal(row);
 }
 
 module.exports = {
@@ -232,7 +233,16 @@ module.exports = {
         const block = Number(row.snapshot_block);
         const set = await this.resolveCapabilitySet('oracle_publish', block, network);
         const weighted = swq.isStakeWeightedQuorumActive(block, network);
-        if(!this.quorumVerified(this.stateCheckpointCanonical(row),
+        let canonical;
+        try {
+            canonical = this.stateCheckpointCanonical(row);
+        } catch(err) {
+            logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
+                        row.network + '/' + row.checkpoint_seq + ' cannot be canonicalized: ' +
+                        err.message + '; NOT signing');
+            return false;
+        }
+        if(!this.quorumVerified(canonical,
                                 this.parseSigs(row.validator_signatures), set, weighted)){
             logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
                         row.network + '/' + row.checkpoint_seq +

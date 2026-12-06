@@ -117,11 +117,13 @@ function wiredPub() {
     let pub = new OraclePublisher(makeHub());
     pub.encoder = {
         getUtxos:    sinon.stub().resolves([{ txid: 'a', vout: 0, value: 100000 }]),
-        createTx:    sinon.stub().resolves({ psbt: 'psbthex' }),
+        createTx:    sinon.stub().callsFake(args => Promise.resolve({
+            psbt: require('../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+        })),
         broadcastTx: sinon.stub().resolves({ txid: 'TXID' })
     };
     pub.walletSignFn  = sinon.stub().resolves('signedtxhex');
-    pub.dogeAddress   = 'DwhateverAddress';
+    pub.dogeAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
     pub.dogePubkeyHex = '02' + 'a'.repeat(64);
     return pub;
 }
@@ -260,7 +262,8 @@ oraclePublisherTests('defaultBroadcast()', function () {
         let result = await pub.defaultBroadcast('the-payload');
         expect(result).to.deep.equal({ txid: 'TXID' });
         expect(pub.encoder.createTx.getCall(0).args[0].data).to.equal('the-payload');
-        expect(pub.walletSignFn.calledWith('psbthex')).to.be.true;
+        expect(pub.walletSignFn.calledWith(
+            require('../../../helpers/valid_psbt.js').psbtForAction('the-payload'))).to.be.true;
         expect(pub.encoder.broadcastTx.calledWith('signedtxhex')).to.be.true;
     });
     it('falls back to { txid: null } when broadcast returns nothing', async function () {

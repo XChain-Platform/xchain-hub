@@ -28,6 +28,7 @@ const { TERMINAL_STATUSES } = require('./constants.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const wid = require('../../consensus/gates/attest_responsible_widening_gate.js');
 const { isRankBetterSignerSet } = require('./signer_rank.js');
+const { storedBodyVerdict } = require('./body_check.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -65,6 +66,18 @@ module.exports = {
                           String(row.request_id).substring(0, 16) + '...: ' +
                           (err && err.message ? err.message : err));
         });
+    },
+
+    buildStoredBodyRow(event, rid, requestBlock, status, sigs, effectiveTime){
+        const body = event.responseBody;
+        const bodyBytes = Buffer.isBuffer(body) ? body : Buffer.from(String(body == null ? '' : body), 'utf8');
+        const row = this.mirrorRowFrom(event, rid, requestBlock, status, sigs, effectiveTime, bodyBytes);
+        const verdict = storedBodyVerdict(row);
+        if(verdict.ok) return row;
+        this.stats.skipped++;
+        logger.warn('AttestationResponseMirror: declined finalized response ' + rid.substring(0, 16) +
+                    '... because receivers would refuse it: ' + verdict.error);
+        return null;
     },
 
     // Materialize a mirror row from a 'request:finalized' payload, or null when this
@@ -128,10 +141,7 @@ module.exports = {
             return null;
         }
 
-        let body = event.responseBody;
-        let bodyBytes = Buffer.isBuffer(body) ? body : Buffer.from(String(body == null ? '' : body), 'utf8');
-
-        return this.mirrorRowFrom(event, rid, requestBlock, status, sigs, effectiveTime, bodyBytes);
+        return this.buildStoredBodyRow(event, rid, requestBlock, status, sigs, effectiveTime);
     },
 
     // CANONICAL ORDER, by pubkey. AttestationConsensus hands these over in the order
@@ -167,9 +177,8 @@ module.exports = {
             response_payload:     bodyBytes.toString('utf8'),
             // Over the BYTES the signatures cover, computed the same way
             // AttestationConsensus.buildCanonical computes it. Not over the decoded
-            // string above: for a body that is valid UTF-8 the two coincide, and for
-            // one that is not, this field stays honest about what was signed and the
-            // row is inert on every node identically instead of forking one.
+            // string above. The producer declines a row when decoding cannot reproduce
+            // these signed bytes, matching the receiver's stored-body check.
             response_hash:        crypto.createHash('sha256').update(bodyBytes).digest('hex'),
             meta:                 event.meta == null ? '' : String(event.meta),
             effective_time:       effectiveTime,

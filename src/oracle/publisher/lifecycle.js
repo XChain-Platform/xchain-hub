@@ -69,7 +69,7 @@ module.exports = {
         this.logBatchCadence();
     },
 
-    // The event subscription and the three timers a running publisher owns. Armed
+    // The event subscription and the four timers a running publisher owns. Armed
     // after the durable state is hydrated, so nothing fires against a half-loaded
     // buffer or an unread marker table.
     armPublishRails() {
@@ -111,6 +111,44 @@ module.exports = {
         // Watch broadcasts through to a block. Without it a wire that never mines
         // leaves the rail reporting a healthy lastPublishedTxid indefinitely.
         this.startConfirmationWatchdog();
+
+        // Retry signed wires that a transient spend gate left on the durable queue.
+        this.startQueueRetry();
+    },
+
+    startQueueRetry() {
+        if (this._stopped || this.queueRetryIntervalMs <= 0) return;
+        this.armQueueRetry(this.queueRetryIntervalMs);
+    },
+
+    armQueueRetry(delayMs) {
+        if (this._stopped || this.queueRetryIntervalMs <= 0 || this._queueRetryTimer) return;
+        this._queueRetryTimer = setTimeout(() => {
+            this._queueRetryTimer = null;
+            this.runQueueRetryTick().catch(error =>
+                logger.error(nodeUtil.format('OraclePublisher: queue retry tick failed:', error)));
+        }, delayMs);
+        if (this._queueRetryTimer.unref) this._queueRetryTimer.unref();
+    },
+
+    async runQueueRetryTick() {
+        try {
+            if (this._stopped || this.readQueue().length === 0) return false;
+            let processed = false;
+            const run = this._windowChain.then(async () => {
+                if (this._stopped) return;
+                processed = true;
+                await this.processQueue({ preserveAttemptBudget: true });
+            });
+            this._windowChain = run.then(() => undefined, () => undefined);
+            await run;
+            return processed;
+        } catch (error) {
+            logger.error(nodeUtil.format('OraclePublisher: queue retry failed:', error));
+            return false;
+        } finally {
+            if (!this._stopped) this.armQueueRetry(this.queueRetryIntervalMs);
+        }
     },
 
     // The publish cadence next to the bound it has to fit inside, because a rail
@@ -156,8 +194,10 @@ module.exports = {
         this._takeoverTimers.clear();
         this._takeoverReadRetries.clear();
         this._takeoverUnlanded.clear();
+        this.ambiguityFirstSeen.clear();
         if (this._catchupTimer) { clearTimeout(this._catchupTimer); this._catchupTimer = null; }
         if (this._catchupSweepTimer) { clearTimeout(this._catchupSweepTimer); this._catchupSweepTimer = null; }
+        if (this._queueRetryTimer) { clearTimeout(this._queueRetryTimer); this._queueRetryTimer = null; }
         if (this._confirmTimer) { clearInterval(this._confirmTimer); this._confirmTimer = null; }
         if (this._ownedBatchSigner) {
             try { this._ownedBatchSigner.stop(); } catch (e) { /* stopping is best-effort */ }

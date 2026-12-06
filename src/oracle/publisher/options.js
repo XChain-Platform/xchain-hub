@@ -33,6 +33,34 @@ const SpendGuard    = require('../../lib/spend_guard.js');
 // AttestationPublisher does for its own failover.
 const APPROX_BTC_BLOCK_MS = 600000;
 
+function initAmbiguityDeferral(publisher, cfg) {
+    const defaultMaxDefer = 2 * publisher.takeoverAmbiguousCooldownMs;
+    publisher.takeoverAmbiguousMaxDeferMs = parseInt(
+        hubConfig.ORACLE_TAKEOVER_AMBIGUOUS_MAX_DEFER_MS ||
+        cfg.ORACLE_TAKEOVER_AMBIGUOUS_MAX_DEFER_MS || String(defaultMaxDefer), 10);
+    if (!Number.isFinite(publisher.takeoverAmbiguousMaxDeferMs) ||
+        publisher.takeoverAmbiguousMaxDeferMs < 0) {
+        publisher.takeoverAmbiguousMaxDeferMs = defaultMaxDefer;
+    }
+    publisher.takeoverAmbiguousMaxDeferMs = Math.max(
+        publisher.takeoverAmbiguousCooldownMs, publisher.takeoverAmbiguousMaxDeferMs);
+    publisher.ambiguityFirstSeen = new Map();
+    publisher.takeoverDeferralCapped = 0;
+}
+
+function initTakeoverCounters(publisher) {
+    publisher._takeoverTimers = new Map();
+    publisher._observationProven = false;
+    publisher._takeoverDarkWarned = false;
+    publisher.takeoverAttempts = 0;
+    publisher.takeoverPublished = 0;
+    publisher.takeoverDeferred = 0;
+    publisher.takeoverDeclinedUnproven = 0;
+    publisher.takeoverDeclinedReadError = 0;
+    publisher._takeoverReadRetries = new Map();
+    publisher.takeoverReadRetryExhausted = 0;
+}
+
 module.exports = {
 
     // The durable file paths and the counters getStats reports.
@@ -187,23 +215,7 @@ module.exports = {
         this.approxBlockMs = parseInt(
             hubConfig.ORACLE_PUBLISH_BLOCK_MS || cfg.ORACLE_PUBLISH_BLOCK_MS || APPROX_BTC_BLOCK_MS);
         if (!Number.isFinite(this.approxBlockMs) || this.approxBlockMs <= 0) this.approxBlockMs = APPROX_BTC_BLOCK_MS;
-        // Timers for windows this hub may take over, keyed by window index.
-        this._takeoverTimers   = new Map();
-        // Memoized proof that landed batches actually reach this hub (see
-        // observationFeedProven). Never cached as false: a feed can come up later.
-        this._observationProven = false;
-        this._takeoverDarkWarned = false;
-        this.takeoverAttempts  = 0;
-        this.takeoverPublished = 0;
-        this.takeoverDeferred  = 0;
-        // Takeovers declined because the observation feed is unproven, counted on every
-        // declined window (the decline warning in takeover.js fires once per process).
-        this.takeoverDeclinedUnproven = 0;
-        // Takeovers declined because the hub DB could not answer whether the window is on chain.
-        this.takeoverDeclinedReadError = 0;
-        // windowIndex -> read-error retries spent; and takeovers given up after the last one.
-        this._takeoverReadRetries = new Map();
-        this.takeoverReadRetryExhausted = 0;
+        initTakeoverCounters(this);
         // How long an armed follower waits, once something says a batch for
         // the window may ALREADY be on the wire, before it treats that tx as gone and
         // publishes its own. Mirrors AttestationPublisher's
@@ -218,6 +230,10 @@ module.exports = {
         if (!Number.isFinite(this.takeoverAmbiguousCooldownMs) || this.takeoverAmbiguousCooldownMs < 0) {
             this.takeoverAmbiguousCooldownMs = this.failoverWindowBlocks * this.approxBlockMs;
         }
+        // Bound refreshed evidence. Past this ceiling an unmined leader transaction
+        // can cause a duplicate fee, but without a ceiling any peer can suppress
+        // takeover forever by refreshing a co-signature memo.
+        initAmbiguityDeferral(this, cfg);
         // windowIndex -> ms timestamp of this hub's OWN ambiguous send for that window
         // (the dead-letter branch in processQueue). Insertion-ordered and bounded.
         this._ambiguousWindows = new Map();

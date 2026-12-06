@@ -61,6 +61,13 @@ function memoryDb() {
                 const row = rows.get(key(params[0], params[1], params[2]));
                 return row ? [copy(row)] : [];
             }
+            if (sql.startsWith('UPDATE snapshot_checkpoints SET invalidated_at')) {
+                const rowKey = key(params[0], params[1], params[2]);
+                const row = rows.get(rowKey);
+                if (!row || row.block_hash !== params[3]) return { affectedRows: 0 };
+                rows.delete(rowKey);
+                return { affectedRows: 1 };
+            }
             if (sql.startsWith('SELECT DISTINCT cs.snapshot_block')) {
                 const from = Number(params[1]);
                 const burial = Number(params[4]);

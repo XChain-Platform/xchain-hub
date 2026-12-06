@@ -112,7 +112,7 @@ const hookAt62782 = function () { sinon.restore(); };
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when encoder is not configured', async function () {
         const pub = makePublisher();
         pub.setWalletSignHook(sinon.stub().resolves('txhex'));
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
@@ -123,7 +123,7 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when walletSignFn is not configured', async function () {
         const pub = makePublisher();
         pub.setEncoder({ getUtxos: sinon.stub() });
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
@@ -146,7 +146,7 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         const pub = makePublisher();
         pub.setEncoder({ getUtxos: sinon.stub() });
         pub.setWalletSignHook(sinon.stub().resolves('txhex'));
-        pub.btcAddress = '1Test';
+        pub.btcAddress = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
         expect(err).to.exist;
@@ -157,19 +157,20 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         const pub = makePublisher();
         pub.setEncoder({ getUtxos: sinon.stub().resolves([]) });
         pub.setWalletSignHook(sinon.stub().resolves('txhex'));
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
         expect(err).to.exist;
         expect(err.message).to.match(/no UTXOs/);
+        expect(err.neverSent).to.equal(true);
     }); });
 
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when encoder returns null UTXOs', async function () {
         const pub = makePublisher();
         pub.setEncoder({ getUtxos: sinon.stub().resolves(null) });
         pub.setWalletSignHook(sinon.stub().resolves('txhex'));
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
@@ -185,23 +186,49 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         };
         pub.setEncoder(encoder);
         pub.setWalletSignHook(sinon.stub().resolves('txhex'));
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
         expect(err).to.exist;
         expect(err.message).to.match(/no PSBT/);
+        expect(err.neverSent).to.equal(true);
+    }); });
+
+describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('tags createTx transport errors but not broadcastTx errors', async function () {
+        const pub = makePublisher();
+        const encoder = {
+            getUtxos: sinon.stub().resolves([{ txid: 'tx', vout: 0, value: 1000 }]),
+            createTx: sinon.stub().rejects(Object.assign(new Error('reset'), { code: 'ECONNRESET' })),
+            broadcastTx: sinon.stub()
+        };
+        pub.setEncoder(encoder);
+        pub.setWalletSignHook(sinon.stub().resolves('signed'));
+        pub.btcAddress = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
+        pub.btcPubkeyHex = 'ab'.repeat(33);
+        let err;
+        try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
+        expect(err.neverSent).to.equal(true);
+
+        encoder.createTx.callsFake(args => Promise.resolve({
+            psbt: require('../../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+        }));
+        encoder.broadcastTx.rejects(Object.assign(new Error('reset'), { code: 'ECONNRESET' }));
+        try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
+        expect(err.neverSent).to.equal(undefined);
     }); });
 
 describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookAt62782); it('throws when walletSignFn returns invalid tx hex', async function () {
         const pub = makePublisher();
         const encoder = {
             getUtxos: sinon.stub().resolves([{ txid: 'tx', vout: 0, value: 1000 }]),
-            createTx: sinon.stub().resolves({ psbt: 'psbt-hex' })
+            createTx: sinon.stub().callsFake(args => Promise.resolve({
+                psbt: require('../../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+            }))
         };
         pub.setEncoder(encoder);
         pub.setWalletSignHook(sinon.stub().resolves(null));  // returns null, invalid
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
         let err;
         try { await pub.defaultBroadcast('wire'); } catch (e) { err = e; }
@@ -213,12 +240,14 @@ describe('AttestationPublisher: defaultBroadcast', function () { afterEach(hookA
         const pub = makePublisher();
         const encoder = {
             getUtxos:    sinon.stub().resolves([{ txid: 'tx', vout: 0, value: 1000 }]),
-            createTx:    sinon.stub().resolves({ psbt: 'psbt-hex' }),
+            createTx:    sinon.stub().callsFake(args => Promise.resolve({
+                psbt: require('../../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+            })),
             broadcastTx: sinon.stub().resolves({ txid: 'broadcast-txid' })
         };
         pub.setEncoder(encoder);
         pub.setWalletSignHook(sinon.stub().resolves('signed-tx-hex'));
-        pub.btcAddress   = '1Test';
+        pub.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
         pub.btcPubkeyHex = 'ab'.repeat(33);
 
         const result = await pub.defaultBroadcast('wire-payload');

@@ -44,6 +44,26 @@ module.exports = {
         return this.getActiveOraclePublishPubkeys(blockIndex);
     },
 
+    async resolveArchiveElectionBlock(d, sender){
+        const electionBlock = Number(d.election_block);
+        if(!Number.isFinite(electionBlock)){
+            this.noteArchiveSignReqRefusal('election_block_invalid', d, sender);
+            return null;
+        }
+        let myBtc = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
+        myBtc = myBtc == null ? NaN : Number(myBtc);
+        if(!Number.isFinite(myBtc)){
+            this.noteArchiveSignReqRefusal('own_tip_unresolved', d, sender);
+            return null;
+        }
+        if(Math.abs(myBtc - electionBlock) > this.electionToleranceBlocks){
+            this.noteArchiveSignReqRefusal('election_block_out_of_tolerance', d, sender,
+                'election_block=' + electionBlock + ' local_tip=' + myBtc);
+            return null;
+        }
+        return electionBlock;
+    },
+
     // Follower: co-sign ONLY an archive that byte-matches our own DB state.
     async handleSignReq(envelope){
         let d = envelope.data;
@@ -59,12 +79,8 @@ module.exports = {
         // possibly hours-old snapshot_block). The REQ carries its election block;
         // we verify the SENDER's rank against it, bounded to our own view of the
         // BTC tip (anti-spam; the security property is the DB byte-match below).
-        let electionBlock = Number(d.election_block);
-        if(!Number.isFinite(electionBlock)) return this.noteArchiveSignReqRefusal('election_block_invalid', d, sender);
-        let myBtc = this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
-        if(Number.isFinite(myBtc) && Math.abs(myBtc - electionBlock) > this.electionToleranceBlocks)
-            return this.noteArchiveSignReqRefusal('election_block_out_of_tolerance', d, sender,
-                'election_block=' + electionBlock + ' local_tip=' + myBtc);
+        const electionBlock = await this.resolveArchiveElectionBlock(d, sender);
+        if(electionBlock === null) return;
         let cpNet = resolveQuorumNetwork(cp, this.network);
         let electionPubkeys = await this.archiveFollowerPubkeys(electionBlock, cpNet, 'archive_publish');
         if(!electionPubkeys.includes(sender)) return this.noteArchiveSignReqRefusal('sender_not_elected_or_unlocked', d, sender);
@@ -211,8 +227,13 @@ module.exports = {
     // hub lagging on the wrapper checkpoint must keep recording the leader, or it
     // abstains from the back-fill and the rows re-archive under a fresh seq.
     bindObservedArchiveLeader(d, sender, cp, electionPubkeys){
-        if(electionPubkeys.includes(sender))
+        if(electionPubkeys.includes(sender)){
             this.recordObservedArchiveLeader(Number(d.batch_seq), sender, cp);
+            this.recordObservedV1ArchiveKey(Number(d.batch_seq), sender, {
+                cp, batchCrc32: d.batch_crc32,
+                matchCount: d.match_count, totalChunks: d.total_chunks
+            });
+        }
     },
 
     // Our own row for the archive's wrapper checkpoint, or null when we hold none or it
@@ -262,8 +283,8 @@ module.exports = {
     // empty) rather than introducing a new p2p type: an un-upgraded leader runs this
     // through handleSign's `ValidatorIdentity.verify(round.canonical, '')`, which is
     // false, so it drops the message exactly as it drops any other unusable co-signature.
-    // The refusal is signed because it can abandon a live round: unsigned, any peer could
-    // stall archiving federation-wide.
+    // A signed refusal removes that member from the reachable signing set. It ends the
+    // round only once the remaining count or stake can no longer meet quorum.
     broadcastSeqRefusal(batchSeq, consumedSeq){
         if(!this.peerManager || !this.identity) return;
         this.peerManager.broadcast(XANC_SIGN, {
@@ -275,13 +296,40 @@ module.exports = {
         });
     },
 
+    recordArchiveSeqRefusal(round, pubkey, consumedSeq){
+        if(!(round.refusals instanceof Map)) round.refusals = new Map();
+        if(round.refusals.has(pubkey)) return;
+        round.refusals.set(pubkey, consumedSeq);
+        logger.warn('StateAnchorPublisher: archive round (batch ' + round.batchSeq + ') recorded refusal from ' +
+                    pubkey.substring(0, 12) + '..., which holds batch seq ' + consumedSeq + ' as consumed');
+
+        let signatures = round.signatures instanceof Map ? round.signatures : new Map();
+        let all = Array.isArray(round.validators) ? round.validators.map(v => v.pubkey) : [];
+        let reachable = pubkeys => round.weighted
+            ? swq.meetsStakeThreshold(round.validators, pubkeys)
+            : (Number.isSafeInteger(round.quorum) && pubkeys.length >= round.quorum);
+        if(!reachable(all)) return;
+        let possible = all.filter(key => !round.refusals.has(key) || signatures.has(key));
+        if(reachable(possible)) return;
+
+        let counted = all.filter(key => round.refusals.has(key) && !signatures.has(key));
+        let floor = Math.min(...counted.map(key => round.refusals.get(key)));
+        logger.warn('StateAnchorPublisher: archive round (batch ' + round.batchSeq + ') has ' + counted.length +
+                    ' signing-set refusal(s), so quorum is unreachable; abandoning above consumed seq ' + floor);
+        this.noteConsumedBatchSeq(floor, 'blocking co-sign refusals from ' + counted.length + ' signing-set members',
+                                  'archive-refusal-quorum');
+        round.done = true;
+        if(round.timer){ clearTimeout(round.timer); round.timer = null; }
+        if(this._archiveRound === round) this._archiveRound = null;
+    },
+
     async handleSign(envelope){
         let d = envelope.data;
         let round = this._archiveRound;
         if(!round || round.done || Number(d.batch_seq) !== round.batchSeq) return;
         let pubkey = String(d.sig_pubkey || '').toLowerCase();
         // Accept only signed refusals from archive publishers elected for this round.
-        // A refusal can advance the consumed sequence floor, never lower it.
+        // A distinct signing-set refusal counts against quorum reachability.
         if(d.consumed_seq !== undefined && d.consumed_seq !== null){
             if(Number(d.consumed_seq) < round.batchSeq) return;
             let electionPubkeys = await this.archiveFollowerPubkeys(
@@ -290,14 +338,7 @@ module.exports = {
             if(!electionPubkeys.includes(pubkey)) return;
             if(!ValidatorIdentity.verify(this.seqRefusalCanonical(round.batchSeq, Number(d.consumed_seq)),
                                          String(d.refusal_sig || ''), pubkey)) return;
-            logger.warn('StateAnchorPublisher: archive round (batch ' + round.batchSeq + ') refused by ' +
-                         pubkey.substring(0, 12) + '..., which holds batch seq ' + Number(d.consumed_seq) +
-                         ' as consumed; abandoning the round rather than publishing a second archive under ' +
-                         'seq ' + round.batchSeq + ' (rows stay pending and re-archive above the learned seq)');
-            this.noteConsumedBatchSeq(Number(d.consumed_seq), 'co-sign refusal from ' + pubkey.substring(0, 12) + '...');
-            round.done = true;
-            if(round.timer){ clearTimeout(round.timer); round.timer = null; }
-            if(this._archiveRound === round) this._archiveRound = null;
+            this.recordArchiveSeqRefusal(round, pubkey, Number(d.consumed_seq));
             return;
         }
         if(!round.validators.some(v => v.pubkey === pubkey)) return;

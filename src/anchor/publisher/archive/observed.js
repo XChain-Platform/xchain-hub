@@ -23,6 +23,7 @@
 
 const canonicalForms = require('../canonical_forms.js');
 const { observedListIds, firstListOutside } = require('./list/list_observed.js');
+const { v1ArchiveContentBindingActive } = require('./content_binding/content_binding_gate.js');
 
 function sameNumber(a, b){
     const numericType = value => typeof value === 'number' || typeof value === 'string';
@@ -49,6 +50,26 @@ function foldArchiveHeadVerdict(pub, row, observed, announced){
        !sameNumber(row.block_index, observed.cp.block_index) ||
        !sameNumber(row.checkpoint_seq, observed.cp.checkpoint_seq)) return 'rejected:checkpoint';
     if(!(Number(row.confirmations) >= pub.dogeConfirmations)) return 'shallow';
+    if(row.chunks_complete !== true) return 'incomplete:chunks';
+    return 'verified';
+}
+
+function v1ArchiveHeadVerdict(pub, row, observed, announced){
+    if(!row || !row.exists) return 'absent';
+    if(/^invalid/i.test(String(row.status || ''))) return 'rejected:status';
+    if(Number(row.version) !== 1) return 'rejected:version';
+    if(!row.txid || String(row.txid).toLowerCase() !== String(announced.txid).toLowerCase())
+        return 'rejected:txid';
+    if(!sameNumber(row.match_count, observed.match_count)) return 'rejected:match-count';
+    if(String(row.batch_crc32 || '').toLowerCase() !== observed.batch_crc32)
+        return 'rejected:batch-crc32';
+    if(!sameNumber(row.total_chunks, observed.total_chunks)) return 'rejected:total-chunks';
+    if(String(row.checkpoint_chain) !== observed.cp.chain ||
+       String(row.checkpoint_network) !== observed.cp.network ||
+       !sameNumber(row.block_index, observed.cp.block_index) ||
+       !sameNumber(row.checkpoint_seq, observed.cp.checkpoint_seq)) return 'rejected:checkpoint';
+    if(!(Number(row.confirmations) >= pub.dogeConfirmations)) return 'shallow';
+    if(row.chunks_complete !== true) return 'incomplete:chunks';
     return 'verified';
 }
 
@@ -82,6 +103,7 @@ module.exports = {
             this._observedArchiveLeaders.delete(oldest);
             this._observedArchiveCheckpoints.delete(oldest);
             this._observedArchiveContents.delete(oldest);
+            if(this._observedV1ArchiveKeys) this._observedV1ArchiveKeys.delete(oldest);
             if(this._observedFoldArchiveKeys) this._observedFoldArchiveKeys.delete(oldest);
         }
     },
@@ -94,6 +116,32 @@ module.exports = {
     hasObservedArchiveContent(batchSeq, pubkey){
         const byProposer = this._observedArchiveContents.get(Number(batchSeq));
         return !!byProposer && byProposer.has(String(pubkey || '').toLowerCase());
+    },
+
+    recordObservedV1ArchiveKey(batchSeq, pubkey, signed){
+        if(!Number.isFinite(batchSeq) || !pubkey || !signed || !signed.cp) return;
+        if(!/^[0-9a-f]{8}$/.test(String(signed.batchCrc32 || '').toLowerCase())) return;
+        if(!this._observedV1ArchiveKeys) this._observedV1ArchiveKeys = new Map();
+        let byProposer = this._observedV1ArchiveKeys.get(batchSeq);
+        if(!byProposer){
+            byProposer = new Map();
+            this._observedV1ArchiveKeys.set(batchSeq, byProposer);
+        }
+        byProposer.set(String(pubkey).toLowerCase(), {
+            cp: {
+                chain: String(signed.cp.chain), network: String(signed.cp.network),
+                block_index: Number(signed.cp.block_index),
+                checkpoint_seq: Number(signed.cp.checkpoint_seq)
+            },
+            batch_crc32: String(signed.batchCrc32).toLowerCase(),
+            match_count: Number(signed.matchCount), total_chunks: Number(signed.totalChunks)
+        });
+    },
+
+    observedV1ArchiveKey(batchSeq, pubkey){
+        if(!this._observedV1ArchiveKeys) return null;
+        const byProposer = this._observedV1ArchiveKeys.get(Number(batchSeq));
+        return byProposer && byProposer.get(String(pubkey || '').toLowerCase()) || null;
     },
 
     recordObservedFoldArchiveKey(batchSeq, pubkey, signed){
@@ -254,6 +302,33 @@ module.exports = {
             Object.assign({ txid: String(announcedTxid) }, expect || { version: 1 }));
     },
 
+    async v1ArchiveContentBindingActive(batchSeq){
+        const id = this.observedArchiveCheckpoint(batchSeq);
+        if(!id) return false;
+        const rows = await this.db.getStateCheckpointByChain(
+            id.chain, id.network, Number(id.block_index), Number(id.checkpoint_seq));
+        const row = rows && rows[0];
+        return !!row && v1ArchiveContentBindingActive(Number(row.snapshot_block), String(id.network));
+    },
+
+    async verifyObservedV1ArchiveHead(d, sender){
+        const key = this.observedV1ArchiveKey(Number(d.batch_seq), sender);
+        if(!key) return 'rejected:unbound-v1';
+        const ix = this.indexers && this.indexers.DOGE;
+        if(!ix || !ix.url) return 'no-indexer';
+        let row;
+        try {
+            row = await this.indexerCall('DOGE', 'getarchiveanchor', {
+                chain: key.cp.chain, network: key.cp.network,
+                block_index: key.cp.block_index, checkpoint_seq: key.cp.checkpoint_seq,
+                batch_crc32: key.batch_crc32, match_count: key.match_count
+            });
+        } catch(_e){
+            return 'unreachable';
+        }
+        return v1ArchiveHeadVerdict(this, row, key, d);
+    },
+
     // Probe the announced transaction as a legacy v1 head first. A stale fold key can
     // remain after a co-signed archive exceeded the v3 head budget and was omitted, so
     // the cache alone cannot select the on-chain version. Only an actual v3 wrapper
@@ -262,7 +337,10 @@ module.exports = {
         const batchSeq = Number(d.batch_seq);
         const legacy = await this.verifyArchiveCheckpointOnChain(
             batchSeq, String(d.txid), { version: 1 });
-        if(legacy === 'verified') return legacy;
+        if(legacy === 'verified'){
+            if(!(await this.v1ArchiveContentBindingActive(batchSeq))) return legacy;
+            return this.verifyObservedV1ArchiveHead(d, sender);
+        }
         if(legacy !== 'absent' && legacy !== 'absent:other-anchor') return legacy;
         const fold = this.observedFoldArchiveKey(batchSeq, sender);
         const id = fold ? fold.cp : this.observedArchiveCheckpoint(batchSeq);

@@ -12,6 +12,7 @@
 
 const http = require('http');
 const https = require('https');
+const { resolvePinnedAddress, pinnedLookup } = require('../../providers/http_get.js');
 
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 const RESPONSE_TOO_LARGE = 'CATCHUP_RESPONSE_TOO_LARGE';
@@ -48,11 +49,27 @@ function refusedRequestError(res) {
     return err;
 }
 
-function requestJson(url, feedKey, timeoutMs) {
+async function guardedLookup(url) {
+    const hostname = url.hostname.replace(/^\[|\]$/g, '');
+    try {
+        return await resolvePinnedAddress(hostname);
+    } catch (cause) {
+        const err = new Error('Hub DB catch-up destination refused');
+        err.code = /non-public|SSRF guard/.test(String(cause && cause.message))
+            ? 'CATCHUP_DESTINATION_BLOCKED' : 'CATCHUP_CONNECT_FAILED';
+        throw err;
+    }
+}
+
+async function requestJson(url, feedKey, timeoutMs, options) {
+    const opts = options || {};
+    const pinned = opts.guardDestination ? await guardedLookup(url) : null;
     return new Promise((resolve, reject) => {
         const transport = url.protocol === 'https:' ? https : http;
-        const headers = feedKey ? { 'x-api-key': feedKey } : {};
-        const req = transport.request(url, { method: 'GET', headers }, (res) => {
+        const headers = opts.sendKey === false || !feedKey ? {} : { 'x-api-key': feedKey };
+        const requestOptions = { method: 'GET', headers };
+        if (pinned) requestOptions.lookup = pinnedLookup(pinned);
+        const req = transport.request(url, requestOptions, (res) => {
             const contentLength = Number(res.headers && res.headers['content-length']);
             if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
                 req.destroy(tooLargeError(contentLength));
@@ -75,10 +92,18 @@ function requestJson(url, feedKey, timeoutMs) {
                     return;
                 }
                 try { resolve(JSON.parse(body)); }
-                catch (e) { reject(new Error('Snapshot response was not valid JSON')); }
+                catch (e) {
+                    const err = new Error('Snapshot response was not valid JSON');
+                    err.code = 'CATCHUP_INVALID_JSON';
+                    reject(err);
+                }
             });
         });
-        req.setTimeout(timeoutMs, () => req.destroy(new Error('Snapshot request timed out')));
+        req.setTimeout(timeoutMs, () => {
+            const err = new Error('Snapshot request timed out');
+            err.code = 'CATCHUP_TIMEOUT';
+            req.destroy(err);
+        });
         req.on('error', reject);
         req.end();
     });

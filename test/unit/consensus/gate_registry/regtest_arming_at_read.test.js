@@ -43,11 +43,11 @@ const INDEXER_DIR = process.env.XCHAIN_INDEXER_DIR || path.resolve(__dirname, '.
 const INDEXER_SHARED_ROWS_DIR = path.join(INDEXER_DIR, 'src', 'protocol_changes');
 const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
     'shared_rows.js': 'a834741de0cc8e04350fcc0ecd1b8376ede2cc5c730a486ee56ce9067d573f71',
-    'shared_rows_1.js': '141975560c1646036d08d86b1e8c55ead2afefc94900153ef08b9715cac50a91',
-    'shared_rows_2.js': 'f11392f3802e0274f6a771b5e1b2a795a4997d90914d8bb2a284af4d643f2d7a',
-    'shared_rows_3.js': 'd1de4a20c02fa2338ee10e70c5d262a498ebaf915074aa518355b5e3ac22bc44',
-    'shared_rows_4.js': '08e0e852d04c0736d88c19c6ae2c63d0061591c3dc700a22a9018a23a1d3069d',
-    'shared_rows_5.js': '9f7a58c210fba3559d9fcc5d6853f188782291e5aa378690f5fcdf2cf5338bb1',
+    'shared_rows_1.js': '9f5e50407eb9e3a13785c7f15e716e50849fdff1be853ed3080904e1d90e7267',
+    'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
+    'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
+    'shared_rows_4.js': 'a823697aafacd3134a5a5d8f81dd91284eb403fb42db35c7f995d221943d04e9',
+    'shared_rows_5.js': 'c9113ed3e109109a51b95d923d03843823c87e3daacc1830a8ee164b22a61f19',
 });
 
 function sha256(bytes) {
@@ -79,7 +79,13 @@ function rowOf(key) {
 function assertAttestBatchHeadRow() {
     const row = registry.get(ATTEST_BATCH_HEAD_KEY);
 
-    assert.strictEqual(row.mainnet, registry.UNARMED);
+    // Mainnet arms per chain above its genesis dump block, with no bare fallback.
+    assert.strictEqual(row.mainnet, undefined);
+    for (const [coin, height] of Object.entries({ BTC: 961000, LTC: 3154250, DOGE: 6319000 })) {
+        assert.strictEqual(row[coin + ':mainnet'], height, coin);
+        assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height - 1, 0), false, coin);
+        assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height, 0), true, coin);
+    }
     assert.strictEqual(row.testnet, registry.UNARMED);
     assert.strictEqual(row.regtest, 0);
     assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', null, 0, 0), false);
@@ -138,7 +144,7 @@ describe('gate_registry: regtest arming is applied at READ time @regression @tie
         });
     });
 
-    it('keeps the attest batch-head gate dark on mainnet, armed per testnet chain, and active at regtest genesis', assertAttestBatchHeadRow);
+    it('keeps the attest batch-head gate active on mainnet, armed per testnet chain, and active at regtest genesis', assertAttestBatchHeadRow);
 
 });
 

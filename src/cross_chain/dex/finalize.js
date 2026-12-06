@@ -105,7 +105,7 @@ module.exports = {
             // chain with its own generation, stamped from that side's open-order RPC. A
             // source reorg retraction for chain C fences only the leg on C by its
             // generation, so a re-published order at a recycled action_index survives.
-            // Metadata only; NOT part of the signed canonical.
+            // Bind these values into the gated EQUIV round id while leaving legacy bytes intact.
             a_push_generation: Number(lo.push_generation) || 0,
             b_push_generation: Number(hi.push_generation) || 0
         };
@@ -281,8 +281,8 @@ module.exports = {
         // left untouched (status='retracted' guard), preserving the double-finalize dedupe so a
         // genuine duplicate finalize never double-counts a fill.
         if(!inserted){
-            let revive = await this.db.updateCrossChainMatchByMatchId(row.validator_signatures, row.finalizing_view, row.effective_time, row.match_id);
-            if(revive && Number(revive.affectedRows) > 0) inserted = true;
+            let revived = await this.db.updateCrossChainMatchByMatchId(row.validator_signatures, row.finalizing_view, row.effective_time, row.match_id, ...this.reviveGenerationArgs(row));
+            if(revived && Number(revived.affectedRows) > 0) inserted = true;
         }
         // The indexer mirror deliberately does NOT happen here. A throw between the durable
         // write and this return skips the caller's `if(inserted) this.applyCommit(row, +1)`

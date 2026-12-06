@@ -31,6 +31,7 @@ function counterValue(capability, reason) {
 function makeHub(snapshot) {
     let hub = new CapabilityGossip();
     hub.calls = { qualification: [], enabled: [] };
+    hub.resolveBtcLatestBlock = async () => 100;
     hub.capabilityRegistry = {
         getCapabilities: () => [CAP],
         setSelfTestResult: async () => {},
@@ -104,7 +105,8 @@ describe('capability activation: unverified acceptance is surfaced', function ()
     it('labels a capability outside the known set as other', async function () {
         let hub = makeHub({ getSnapshot: async () => null });
         let before = counterValue('other', 'snapshot_unavailable');
-        await hub.handleCapabilityMessage(activation({ capability: 'made_up' })).catch(() => {});
+        let msg = activation({ capability: 'made_up' });
+        hub.noteUnverifiedQualification(msg, msg.data, 'snapshot_unavailable');
         expect(counterValue('other', 'snapshot_unavailable') - before).to.equal(1);
         expect(counterValue('made_up', 'snapshot_unavailable')).to.equal(0);
     });

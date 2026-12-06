@@ -192,7 +192,14 @@ module.exports = {
 
     // Updates cross_chain_matches.
     // Moved here from src/cross_chain/dex_engine.js:968.
-    async updateCrossChainMatchByMatchId(validator_signatures, finalizing_view, effective_time, match_id) {
+    async updateCrossChainMatchByMatchId(validator_signatures, finalizing_view, effective_time, match_id,
+                                         a_push_generation, b_push_generation) {
+        if(arguments.length >= 6) return this.doQuery(
+            `UPDATE cross_chain_matches SET status = 'finalized', validator_signatures = ?, ` +
+            `finalizing_view = ?, effective_time = ?, a_push_generation = ?, b_push_generation = ? ` +
+            `WHERE match_id = ? AND status = 'retracted'`,
+            [validator_signatures, finalizing_view, effective_time, a_push_generation,
+             b_push_generation, match_id]);
         return this.doQuery(`UPDATE cross_chain_matches SET status = 'finalized', validator_signatures = ?, finalizing_view = ?, effective_time = ? WHERE match_id = ? AND status = 'retracted'`, [validator_signatures, finalizing_view, effective_time, match_id]);
     },
 

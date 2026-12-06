@@ -28,12 +28,27 @@ const swq         = require('../../consensus/stake_weighted_quorum.js');
 // BTC-anchored snapshot block.
 const gateRegistry = require('../../consensus/gate_registry');
 const ATTEST_RELAY_KEY = 'attest_relay_activation.ATTEST_RELAY_ACTIVATION';
-const { allCanonicalInts } = require('../../lib/canonical_int.js');
+const { allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
+    noObjectFields } = require('../../lib/canonical_int.js');
 const { RELAY_CANONICAL_INT_FIELDS, HOME_CHAIN, ORIGIN_CHAINS, SNAPSHOT_DRIFT_BLOCKS } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
 module.exports = {
+    signedFieldTypesOk(row){
+        if(!row) return false;
+        const common = ['round_id', 'request_id', 'network', 'origin_chain', 'provider_id'];
+        if(row.phase === 'request') {
+            return allCanonicalStrings(row, common.concat(['request_payload'])) &&
+                noObjectFields(row, RELAY_CANONICAL_INT_FIELDS.request);
+        }
+        if(row.phase === 'response') {
+            return allCanonicalStrings(row, common.concat(['response_hash', 'status'])) &&
+                allCanonicalStringsOrNull(row, ['response_payload_b64', 'meta']) &&
+                noObjectFields(row, RELAY_CANONICAL_INT_FIELDS.response);
+        }
+        return false;
+    },
 
     // ----- follower verification -----
 
@@ -43,6 +58,7 @@ module.exports = {
     // unrecognised is refused rather than falling through to a permissive default.
     async validateProposedMatch(row){
         if(!row) return false;
+        if(!this.signedFieldTypesOk(row)) return false;
         // Canonical integer spellings. These fields are signed verbatim into
         // relayRequestCanonical / relayResponseCanonical and ride the v3/v4 wire, but
         // the indexer re-parses them with parseInt() before rebuilding the canonical it
@@ -68,7 +84,10 @@ module.exports = {
         if(String(row.round_id).toLowerCase() !== this.roundId(phase, rid)) return false;
         if(!gateRegistry.activeAt(ATTEST_RELAY_KEY, this.network, null, row.snapshot_block, null)) return false;
         let myBlock = await this.resolveSnapshotBlock();
-        if(myBlock != null && Math.abs(Number(row.snapshot_block) - Number(myBlock)) > SNAPSHOT_DRIFT_BLOCKS) return false;
+        let mine = myBlock == null ? NaN : Number(myBlock);
+        let theirs = Number(row.snapshot_block);
+        if(!Number.isFinite(mine) || !Number.isFinite(theirs) ||
+           Math.abs(theirs - mine) > SNAPSHOT_DRIFT_BLOCKS) return false;
         return true;
     },
 

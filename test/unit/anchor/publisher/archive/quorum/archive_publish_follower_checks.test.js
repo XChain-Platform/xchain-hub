@@ -82,7 +82,11 @@ async function consumedSeqUsesGatedArchiveSet(){
         batchSeq: 7,
         done: false,
         electionBlock: 500,
-        cp: checkpoint(network)
+        cp: checkpoint(network),
+        validators: [{ pubkey: leader.pubkey }, { pubkey: oracleOnlyFollower.pubkey }],
+        quorum: 2,
+        weighted: false,
+        signatures: new Map([[leader.pubkey, 'leader']])
     });
 
     const aboveGate = round('regtest');

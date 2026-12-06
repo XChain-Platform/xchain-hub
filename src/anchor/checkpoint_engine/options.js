@@ -146,6 +146,8 @@ module.exports = {
         // every incoming FINALIZED fails here, not only via the indirect tip-stall.
         this._malformedFinalized  = 0;
         this._subQuorumFinalized  = 0;
+        this._staleFinalized      = 0;
+        this._finalizedTipUnresolved = 0;
         // Quorum-signed FINALIZED broadcasts refused because a DIFFERENT payload is
         // already seated at that (chain, network, checkpoint_seq). Nothing honest
         // produces this shape, so any non-zero value is a federation-level equivocation
@@ -243,7 +245,8 @@ module.exports = {
         this._leaderDeclines = { indexer_replaying: 0, supersede_no_replay: 0, supersede_unwitnessed: 0,
                                  supersede_no_disagreement: 0, supersede_target_mismatch: 0,
                                  supersede_digest_mismatch: 0, checkpoint_disagreement: 0, checkpoint_reorged: 0,
-                                 indexer_no_block: 0, off_cadence: 0, seq_second_payload: 0 };
+                                 indexer_no_block: 0, off_cadence: 0, truncated_snapshot: 0,
+                                 seq_second_payload: 0 };
         this._leaderDeclinesTotal      = 0;
         this._lastLeaderDeclineByChain = {};
     }

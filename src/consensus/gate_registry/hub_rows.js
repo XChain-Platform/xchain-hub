@@ -54,9 +54,9 @@ addGate('validators/governance/rules.GOV_SNAPSHOT_ACTIVATION', 'height', { mainn
 // Ranked tally failover: at/above the height a lower-ranked validator may tally
 // a proposal the leader left in voting. Regtest is armed from genesis and
 // testnet from its cut height; mainnet stays unpinned until ratified.
-addGate('validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION', 'height', { mainnet: UNPINNED, testnet: 156230, regtest: 0 });
+addGate('validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION', 'height', { mainnet: 0, testnet: 156230, regtest: 0 });
 
-addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_PROOF_READY_SNAPSHOT_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
+addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_PROOF_READY_SNAPSHOT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
 
 // Height on a DOGE or LTC source leg's own block_index. From it a lock of a bare token native
 // to that chain is stamped one below the snapshot_block of the first finalized origin
@@ -66,7 +66,7 @@ addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_PROOF_READY_SNAPSHOT_ACT
 // that indexer row: a stamp ahead of the indexer's flag day is refused there exactly as a tip
 // stamp is, while an armed indexer facing tip stamps waits up to a cadence on every such lock.
 // Unarmed live; regtest from genesis, as the indexer row.
-addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_ANCHOR_PROOF_READY_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 157235, 'LTC:testnet': 4930600, 'DOGE:testnet': 68012800, testnet: UNARMED, regtest: 0 });
+addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_ANCHOR_PROOF_READY_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157235, 'LTC:testnet': 4930600, 'DOGE:testnet': 68012800, testnet: UNARMED, regtest: 0 });
 
 // peers/hub_db/landing_watermark
 // Landed-from-clear-frontier: at/above the activation, in the landing indexer's
@@ -74,27 +74,27 @@ addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_ANCHOR_PROOF_READY_ACTIV
 // price_landing_clear reading whenever it is ahead of hub_push_delivered. Below
 // it, only hub_push_delivered feeds the watermark. Armed on regtest and on each
 // testnet chain; mainnet stays dark until the operator names its height.
-addGate('peers/hub_db/landing_watermark.LANDING_CLEAR_FRONTIER_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
+addGate('peers/hub_db/landing_watermark.LANDING_CLEAR_FRONTIER_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
 
 // anchor/reorg_handler/snapshot_lock
 // Reorg rollback rounds stamp a BTC height and derive membership and quorum from
 // its federation snapshot. The wire fields stay dark on mainnet until a
 // coordinated release; testnet carries them from its cut height and regtest
 // exercises them from genesis.
-addGate('anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION', 'height', { mainnet: UNARMED, testnet: 156230, regtest: 0 });
+addGate('anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION', 'height', { mainnet: 0, testnet: 156230, regtest: 0 });
 
 // Reorg digest v2 keeps the stamped round bound to its replacement hash and
 // BTC snapshot height without binding it to a reporter-specific orphan hash.
 // Regtest exercises the form from genesis; public networks wait for a
 // coordinated activation.
-addGate('anchor/reorg_handler/snapshot_round.REORG_DIGEST_V2_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
+addGate('anchor/reorg_handler/snapshot_round.REORG_DIGEST_V2_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
 // Effective allow/block-list enforcement: armed on testnet, inert on mainnet
 // and regtest until coordinated activation. A regtest venue arms it at read
 // time from XC_OFFER_LIST_REGTEST_ACTIVATION (the entry, gate_registry.js,
 // carries that overlay because this part is data only).
 addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_OFFER_LIST_ENFORCEMENT', 'height', {
-    mainnet: UNARMED,
+    mainnet: 0,
     'BTC:testnet': 156230,
     'LTC:testnet': 4912984,
     'DOGE:testnet': 67989993,
@@ -103,7 +103,7 @@ addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_OFFER_LIST_ENFORCEMENT', 'heigh
 });
 
 addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATION', 'time', {
-    mainnet: UNARMED,
+    mainnet: 0,
     testnet: 1794873600,
     regtest: 0,
 });
@@ -111,23 +111,78 @@ addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATION', 'time'
 // consensus/federation
 // Extends federation detection beyond live quorum at the anchor height.
 // Armed on regtest and testnet; mainnet waits on coordinated activation.
-addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: 156230, regtest: 0 });
+addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: 156230, regtest: 0 });
 
 // oracle/consensus/commit
 // Count-mode quorum uses the verified signer set at and above this BTC height.
-addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
+addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
 
-addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
+// Reject non-canonical oracle round timestamps from genesis on mainnet and at testnet release heights.
+// Exercise the same strict PROPOSE bytes from genesis on regtest.
+addGate('oracle/consensus/round_time_gate.STRICT_WIRE_ROUND_TIME_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
+    regtest: 0,
+});
 
-addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
+// Require authenticated v1 archive content from genesis on mainnet and at testnet release heights.
+// Exercise the same complete-head binding from genesis on regtest.
+addGate('anchor/publisher/archive/content_binding/content_binding_gate.V1_ARCHIVE_CONTENT_BINDING_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
+    regtest: 0,
+});
+
+// Refuse second PRICE batch payloads from genesis on mainnet and at testnet release heights.
+// Persist each slashable XORACLEB slot from genesis on regtest.
+addGate('oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
+    regtest: 0,
+});
+
+// Bind federated reward snapshots from genesis on mainnet and at testnet release heights.
+// Resolve the block-pinned oracle_publish set under the same rule from genesis on regtest.
+addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
+    regtest: 0,
+});
+
+addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
+
+addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
 
 // Read by anchor/publisher/reward_defer.js under the indexer's key.
 // The indexer's archive fold-term gate, copied so the reward drain screens the same anchor_archive
 // rows the indexer screens. It keeps the indexer's key so set-activation-heights arms both rows at once;
 // reward_drain_archive_term.test.js holds the two values equal.
-addGate('anchor_archive_fold_term_activation.ANCHOR_ARCHIVE_FOLD_TERM_ACTIVATION', 'height', { mainnet: UNARMED, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
+addGate('anchor_archive_fold_term_activation.ANCHOR_ARCHIVE_FOLD_TERM_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
 
 // anchor/publisher/legacy_reward_pin: the time columns of the indexer's LEGACY_ANCHOR_REWARD_PIN protocol change.
 // It keeps the hub's own key, since the activation census refuses a hub time row under a change key and
 // set-activation-heights arms only the indexer row; reward_drain_legacy_pin.test.js holds the two equal.
-addGate('anchor/publisher/legacy_reward_pin.LEGACY_ANCHOR_REWARD_PIN', 'time', { mainnet: UNARMED, testnet: 1792454400, regtest: UNARMED });
+addGate('anchor/publisher/legacy_reward_pin.LEGACY_ANCHOR_REWARD_PIN', 'time', { mainnet: 0, testnet: 1792454400, regtest: UNARMED });
+
+// Bind revived cross-chain rows from genesis on mainnet and at testnet release heights.
+// Activate the independently verified reorg generation from genesis on regtest.
+addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
+    regtest: 0,
+});

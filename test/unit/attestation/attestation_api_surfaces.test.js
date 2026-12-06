@@ -25,6 +25,7 @@ const { expect }    = require('chai');
 const proxyquire    = require('proxyquire').noPreserveCache();
 const { waitUntil }  = require('../../helpers/waitUntil');
 const AttestationRound = require('../../../src/attestation/round');
+const wid = require('../../../src/consensus/gates/attest_responsible_widening_gate.js');
 
 function makeApiSurfaceServer() {
     const mockApp = {
@@ -132,9 +133,11 @@ it('pages past a full first page to find a request further back in the queue', a
         });
 
         const result = await methods.getattestationresponsibleset({ request_id: RID });
+        const expectedWiden = wid.widenSlots(declaredBlock, declaredBlock, request.deadline_block, 'mainnet');
         expect(result.error, JSON.stringify(result)).to.equal(undefined);
         expect(post.callCount).to.equal(2);
-        expect(result.responsible).to.have.lengthOf(1);
+        expect(result.widen).to.equal(expectedWiden);
+        expect(result.responsible).to.have.lengthOf(Math.min(validators.length, 1 + expectedWiden));
     });
 }
 
@@ -150,7 +153,8 @@ it('returns the same set AttestationRound.computeResponsibleSet computes for a s
             deadline_block: declaredBlock + 1000, provider_id: 'http_get'
         };
         const round = new AttestationRound({ getPeerManager: () => null, db: null, p2pConfig: {} }, null);
-        const expected = round.computeResponsibleSet(validators, RID, redundancy, false, null, 0)
+        const expectedWiden = wid.widenSlots(declaredBlock, declaredBlock, request.deadline_block, 'mainnet');
+        const expected = round.computeResponsibleSet(validators, RID, redundancy, false, null, expectedWiden)
             .map((v) => v.pubkey);
 
         const { methods } = await bootApi({
@@ -158,8 +162,8 @@ it('returns the same set AttestationRound.computeResponsibleSet computes for a s
                 network: 'mainnet',
                 getAttestationRound: () => round,
                 capabilitySnapshot: { getSnapshot: async () => ({ validators: validators }) },
-                // latestBlock === declaredBlock => widenSlots' elapsed <= 0 => widen 0,
-                // regardless of network activation heights.
+                // The registry decides whether step-zero headroom exists at the
+                // declared block, so the expectation above follows the same row.
                 resolveBtcIndexerUrl: async () => 'http://fake-indexer.local',
             },
             axiosPost: makeIndexerResponse({ requests: [request], latestBlock: declaredBlock })
@@ -170,9 +174,9 @@ it('returns the same set AttestationRound.computeResponsibleSet computes for a s
         expect(result.request_id).to.equal(RID);
         expect(result.block_index).to.equal(declaredBlock);
         expect(result.redundancy).to.equal(redundancy);
-        expect(result.widen).to.equal(0);
+        expect(result.widen).to.equal(expectedWiden);
         expect(result.responsible).to.deep.equal(expected);
-        expect(result.responsible).to.have.lengthOf(redundancy);
+        expect(result.responsible).to.have.lengthOf(Math.min(validators.length, redundancy + expectedWiden));
     });
 
     registerResponsibleSetWideningTest();

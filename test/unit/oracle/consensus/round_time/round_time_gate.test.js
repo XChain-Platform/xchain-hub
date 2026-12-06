@@ -19,7 +19,21 @@ const sinon = require('sinon');
 
 const gateRegistry = require('../../../../../src/consensus/gate_registry');
 const roundTimeGate = require('../../../../../src/oracle/consensus/round_time_gate');
-const { ROUND_TIME_GATE, roundTimeGateActive } = roundTimeGate;
+const {
+    ROUND_TIME_GATE,
+    STRICT_WIRE_ROUND_TIME_GATE,
+    roundTimeGateActive,
+    roundTimeGateStates,
+    strictWireRoundTimeActive
+} = roundTimeGate;
+
+const invalidHeights = [
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['NaN', NaN],
+    ['null', null],
+    ['string', '42']
+];
 
 describe('oracle consensus round time gate', function () {
     afterEach(function () {
@@ -29,7 +43,13 @@ describe('oracle consensus round time gate', function () {
     it('exports only the shared key and reader', function () {
         assert.deepStrictEqual(
             Object.keys(roundTimeGate).sort(),
-            ['ROUND_TIME_GATE', 'roundTimeGateActive']
+            [
+                'ROUND_TIME_GATE',
+                'STRICT_WIRE_ROUND_TIME_GATE',
+                'roundTimeGateActive',
+                'roundTimeGateStates',
+                'strictWireRoundTimeActive'
+            ]
         );
     });
 
@@ -52,19 +72,12 @@ describe('oracle consensus round time gate', function () {
         assert.strictEqual(roundTimeGateActive({ network: 'mainnet', btcHeight: 0 }), false);
     });
 
-    const invalidHeights = [
-        ['negative', -1],
-        ['fractional', 1.5],
-        ['NaN', NaN],
-        ['null', null],
-        ['string', '42']
-    ];
-
     for (const [label, btcHeight] of invalidHeights) {
         it(`returns false without a registry read for a ${label} height`, function () {
             const activeAt = sinon.stub(gateRegistry, 'activeAt');
 
             assert.strictEqual(roundTimeGateActive({ network: 'testnet', btcHeight }), false);
+            assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight }), false);
             assert.strictEqual(activeAt.called, false);
         });
     }
@@ -77,5 +90,57 @@ describe('oracle consensus round time gate', function () {
             () => roundTimeGateActive({ network: 'regtest', btcHeight: 7 }),
             thrown => thrown === error
         );
+    });
+});
+
+describe('oracle consensus round time gate states', function () {
+    afterEach(function () {
+        sinon.restore();
+    });
+
+    it('reads both round-time gate states together', function () {
+        sinon.stub(gateRegistry, 'activeAt').onFirstCall().returns(true).onSecondCall().returns(false);
+
+        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
+            roundTimeActive: true,
+            strictWireTimeActive: false
+        });
+    });
+
+    it('fails both gate states closed on a registry miss', function () {
+        const error = new Error('missing gate key');
+        error.name = 'RegistryMissError';
+        sinon.stub(gateRegistry, 'activeAt').throws(error);
+
+        assert.deepStrictEqual(roundTimeGateStates({ network: 'testnet', btcHeight: 42 }), {
+            roundTimeActive: false,
+            strictWireTimeActive: false
+        });
+    });
+});
+
+describe('oracle consensus strict wire round time gate', function () {
+    afterEach(function () {
+        sinon.restore();
+    });
+
+    it('reads the strict wire-time gate at the same coordinates', function () {
+        const activeAt = sinon.stub(gateRegistry, 'activeAt').returns(true);
+
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'regtest', btcHeight: 7 }), true);
+        assert.deepStrictEqual(activeAt.args, [[
+            STRICT_WIRE_ROUND_TIME_GATE,
+            'regtest',
+            'BTC',
+            7,
+            null
+        ]]);
+    });
+
+    it('arms mainnet and the testnet height, and exercises the strict gate on regtest', function () {
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'mainnet', btcHeight: 1 }), true);
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165449 }), false);
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165450 }), true);
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'regtest', btcHeight: 0 }), true);
     });
 });

@@ -62,6 +62,12 @@ function logger() {
     return { info: sinon.stub(), warn: sinon.stub(), error: sinon.stub() };
 }
 
+function deferred() {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+}
+
 function authContext(keys = {}) {
     return {
         HUB_API_KEY: '', HUB_FEED_API_KEY: '', HUB_REORG_API_KEY: '',
@@ -223,6 +229,101 @@ describe('telemetry window validation through Express', function () {
         expect(findLatest.called).to.equal(false);
         expect((await request(server, { path: '/telemetry/summary?days=365' })).status).to.equal(200);
         expect(findLatest.lastCall.args).to.deep.equal([365]);
+    });
+});
+
+describe('telemetry ingress resource bounds', function () {
+    it('deduplicates and byte-caps modules, then skips the thirty-first ping per IP', async function () {
+        const createTelemetryPing = sinon.stub().resolves();
+        const app = express();
+        app.use(express.json({ limit: '100kb' }));
+        mountTelemetryRoutes(app, {
+            hub: { db: { createTelemetryPing } }, logger: logger(),
+            geoip: { lookup: sinon.stub().returns(null) },
+            TELEMETRY_ENABLED: true, TELEMETRY_IP_SALT: '', TELEMETRY_ADMIN_KEY: ''
+        });
+        const server = await listen(app);
+        try {
+            const modules = Array.from({ length: 100 }, (_, i) => ({
+                module: 'module-' + i + '-'.repeat(55), coin: 'LONG-COIN-' + i,
+                network: 'network-' + i + '-'.repeat(20), version: 'v'.repeat(32), running: true
+            }));
+            modules.splice(1, 0, { ...modules[0] });
+            for (let i = 0; i < 31; i++) {
+                const res = await request(server, {
+                    method: 'POST', path: '/telemetry', body: { install_id: 'install-' + i, modules }
+                });
+                expect(res.status).to.equal(200);
+            }
+            expect(createTelemetryPing.callCount).to.equal(30);
+            const stored = createTelemetryPing.firstCall.args[9];
+            expect(Buffer.byteLength(stored)).to.be.at.most(12 * 1024);
+            const parsed = JSON.parse(stored);
+            expect(parsed.filter(entry => entry.module === parsed[0].module)).to.have.length(1);
+            expect(parsed.length).to.be.lessThan(100);
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+        }
+    });
+});
+
+describe('telemetry summary resource bounds', function () {
+    it('shares one summary computation, caches it, and sheds a different window', async function () {
+        const held = deferred();
+        const findLatest = sinon.stub().returns(held.promise);
+        const getCount = sinon.stub().resolves([{ c: 4 }]);
+        const app = express();
+        mountTelemetryRoutes(app, {
+            hub: { db: { findLatestTelemetryPingPerInstall: findLatest,
+                getTelemetryPingCountInWindow: getCount } }, logger: logger(),
+            geoip: { lookup: sinon.stub().returns(null) },
+            TELEMETRY_ENABLED: true, TELEMETRY_IP_SALT: '', TELEMETRY_ADMIN_KEY: ''
+        });
+        const server = await listen(app);
+        try {
+            const first = request(server, { path: '/telemetry/summary?days=30' });
+            const shared = request(server, { path: '/telemetry/summary?days=30' });
+            while (findLatest.callCount === 0) await new Promise(resolve => setImmediate(resolve));
+            const shed = await request(server, { path: '/telemetry/summary?days=31' });
+            expect(shed.status).to.equal(429);
+            expect(shed.headers['retry-after']).to.equal('1');
+            held.resolve([]);
+            expect((await first).status).to.equal(200);
+            expect((await shared).status).to.equal(200);
+            expect(findLatest.callCount).to.equal(1);
+            expect((await request(server, { path: '/telemetry/summary?days=30' })).status).to.equal(200);
+            expect(findLatest.callCount).to.equal(1);
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+        }
+    });
+});
+
+describe('telemetry operator resource bounds', function () {
+    it('requests stats only for install IDs in the bounded detail result', async function () {
+        const findStats = sinon.stub().resolves([]);
+        const app = express();
+        mountTelemetryRoutes(app, {
+            hub: { db: {
+                findLatestTelemetryOperatorPingPerInstall: sinon.stub().resolves([
+                    { install_id: 'install-a', modules: '[]', last_seen: '2026-01-01' },
+                    { install_id: 'install-b', modules: '[]', last_seen: '2026-01-02' }
+                ]),
+                findTelemetryPingStatsPerInstall: findStats
+            } },
+            logger: logger(), geoip: { lookup: sinon.stub().returns(null) },
+            TELEMETRY_ENABLED: true, TELEMETRY_IP_SALT: '', TELEMETRY_ADMIN_KEY: 'admin-key'
+        });
+        const server = await listen(app);
+        try {
+            const res = await request(server, {
+                path: '/telemetry/operators?days=30', headers: { 'x-api-key': 'admin-key' }
+            });
+            expect(res.status).to.equal(200);
+            expect(findStats.calledOnceWithExactly(30, ['install-a', 'install-b'])).to.equal(true);
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+        }
     });
 });
 

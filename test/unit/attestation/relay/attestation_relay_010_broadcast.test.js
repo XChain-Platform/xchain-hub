@@ -269,11 +269,13 @@ describe('AttestationRelay', function () { beforeEach(hookAt6668); afterEach(hoo
             const relay = new AttestationRelay(makeHub());
             relay.setEncoder({
                 getUtxos:    async () => [{ txid: 'a', vout: 0, value: 100000 }],
-                createTx:    async () => ({ psbt: 'psbt' }),
+                createTx:    async args => ({
+                    psbt: require('../../../helpers/valid_psbt.js').psbtForAction(args.data), encoding: 'OP_RETURN'
+                }),
                 broadcastTx: async () => { const e = new Error('socket hang up'); e.code = 'ECONNRESET'; throw e; },
             });
             relay.setWalletSignHook(async () => 'deadbeef');
-            relay.btcAddress   = 'mtest';
+            relay.btcAddress   = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
             relay.btcPubkeyHex = 'ab'.repeat(33);
 
             await relay.onRoundFinalized(finalizedEvent([{ pubkey: PUBKEY_A, sig: SIG_A }]));

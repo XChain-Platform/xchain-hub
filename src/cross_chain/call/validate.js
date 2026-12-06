@@ -22,10 +22,27 @@
 
 const { RELAY_MIN_FUTURE_S } = require('../../lib/relay_margin.js');
 // Canonical integer-spelling guard for the signed fields (see lib/canonical_int.js).
-const { allCanonicalInts } = require('../../lib/canonical_int.js');
-const { ALLOWED_CHAINS, RESULT_STATUSES, CANONICAL_INT_FIELDS } = require('./constants.js');
+const { allCanonicalInts, allCanonicalStrings, allCanonicalStringsOrNull,
+    noObjectFields } = require('../../lib/canonical_int.js');
+const { ALLOWED_CHAINS, RESULT_STATUSES, CANONICAL_INT_FIELDS, CANONICAL_STRING_FIELDS,
+    CANONICAL_NULLABLE_STRING_FIELDS } = require('./constants.js');
+const CALL_WRITER_SCALAR_FIELDS = [
+    'call_id', 'phase', 'snapshot_block', 'network', 'source_chain',
+    'source_action_index', 'source_contract_index', 'target_chain',
+    'target_contract_index', 'method', 'params_json', 'gas_limit', 'cross_hops',
+    'effective_time', 'result_status', 'return_payload_b64', 'push_generation',
+    'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
+];
 
 module.exports = {
+    signedFieldTypesOk(row){
+        let fields = CANONICAL_STRING_FIELDS[row && row.phase];
+        let nullable = CANONICAL_NULLABLE_STRING_FIELDS[row && row.phase];
+        return !!fields && allCanonicalStrings(row, fields) &&
+            allCanonicalStringsOrNull(row, nullable) &&
+            noObjectFields(row, CALL_WRITER_SCALAR_FIELDS);
+    },
+
     // Independent confirmation a peer runs before signing a leader's proposed
     // row. Dispatch: the request must exist on OUR source-chain indexer, field-
     // for-field, at confirmation depth. Result: the execution outcome must
@@ -34,6 +51,7 @@ module.exports = {
     async validateProposedMatch(row){
         if(!row || !ALLOWED_CHAINS.includes(row.source_chain) || !ALLOWED_CHAINS.includes(row.target_chain)) return false;
         if(row.source_chain === row.target_chain) return false;
+        if(!this.signedFieldTypesOk(row)) return false;
         // call_id is signed verbatim and re-hashed into the EQUIV round id and the reorg
         // retraction key, so only the canonical 64-lowercase-hex spelling the leader path
         // builds is co-signable, and round_id must be its exact derivation.
@@ -71,7 +89,9 @@ module.exports = {
            Number(row.effective_time) - now > 3600 ||
            Number(row.effective_time) - now < RELAY_MIN_FUTURE_S) return false;
         let myBlock = await this.resolveSnapshotBlock();
-        if(myBlock != null && Math.abs(Number(row.snapshot_block) - Number(myBlock)) > 144) return false;
+        let mine = myBlock == null ? NaN : Number(myBlock);
+        let theirs = Number(row.snapshot_block);
+        if(!Number.isFinite(mine) || !Number.isFinite(theirs) || Math.abs(theirs - mine) > 144) return false;
 
         // The admission map is a leader-choice field too, and above the activation it is
         // the field that decides WHEN every indexer binds this row. Bound it against our
@@ -118,9 +138,8 @@ module.exports = {
                (Number(call.cross_hops) || 0)      === (Number(row.cross_hops) || 0) &&
                // Pin the source-reorg fence generation to the value our own source
                // indexer reports for this call (mirrors the DEX validateProposedMatch
-               // per-leg pin). push_generation is stamped onto the row but never
-               // enters the signed canonical, so without this a Byzantine leader
-               // could inflate it and evade a later source-keyed retraction fence.
+               // per-leg pin). The gated round id signs push_generation, and this check
+               // prevents a leader from inflating it to evade a later retraction fence.
                (Number(call.push_generation) || 0) === (Number(row.push_generation) || 0);
     },
 
@@ -137,8 +156,8 @@ module.exports = {
            String(d[0].target_chain) !== String(row.target_chain) ||
            String(d[0].network)      !== String(row.network || '')) return false;
         // Pin the dispatch-inherited reorg-fence metadata to our OWN dispatch row.
-        // source_action_index and push_generation are NOT in the signed result
-        // canonical, yet retractCallsForReorg selects by source_action_index and
+        // The gated round id signs push_generation but not source_action_index, while
+        // retractCallsForReorg selects by source_action_index and
         // fences by push_generation. A Byzantine round leader could otherwise stamp
         // a divergent value here; followers would co-sign and persist it, and a
         // later source-chain reorg retraction could then miss the sibling result

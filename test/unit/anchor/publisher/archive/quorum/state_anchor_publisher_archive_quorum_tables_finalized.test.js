@@ -27,7 +27,7 @@ function ids(){
         checkpointIds: [{ chain: 'BTC', network: 'regtest', checkpoint_seq: 4 }],
         priceIds: [{
             round_number: 8, coin_pair: 'BTC/USD', status: 'finalized',
-            batch_block_time: 1234,
+            batch_block_time: 1234, reference_block: 55, source_action_index: 9,
             proof_sha: crypto.createHash('sha256').update(PROOF).digest('hex')
         }],
         tombstoneIds: [{ round_number: 3, coin_pair: 'DOGE/USD' }]
@@ -104,7 +104,7 @@ describe('archive quorum-table FINALIZED back-fill', function () {
             ['bridge', 7, 'finalized', TXID, 'bridge-1'],
             ['policy', 7, TXID, 'policy-1'],
             ['checkpoint', 7, 'BTC', 'regtest', 4],
-            ['price', 7, 'finalized', 1234, all.priceIds[0].proof_sha, 8, 'BTC/USD'],
+            ['price', 7, 'finalized', 1234, all.priceIds[0].proof_sha, 55, 9, 8, 'BTC/USD'],
             ['tombstone', 7, 3, 'DOGE/USD']
         ]);
     });
@@ -228,6 +228,27 @@ describe('archive quorum-table deferred FINALIZED staging', function () {
 });
 
 describe('archive quorum-table received FINALIZED handling', function () {
+    it('learns the seq only from the archive leader observed for that batch', async function () {
+        const leader = new ValidatorIdentity('33'.repeat(32));
+        const sender = leader.getPubkeyHex().toLowerCase();
+        const { pub } = publisher();
+        const learned = [];
+        let observed = false;
+        pub.getActiveOraclePublishPubkeys = async () => [sender];
+        pub.isObservedArchiveLeader = () => observed;
+        pub.noteConsumedBatchSeq = (seq) => learned.push(seq);
+        pub.verifyFinalizedAgainstLocal = async () => false;
+        const d = { batch_seq: 7, txid: null, matches: [], sig_pubkey: sender };
+        d.sig = leader.sign(pub.finalizedCanonical(7, null, 0));
+
+        await pub.handleFinalized({ data: d });
+        expect(learned, 'an unobserved member moves no floor').to.deep.equal([]);
+
+        observed = true;
+        await pub.handleFinalized({ data: d });
+        expect(learned, 'the observed leader teaches its batch seq').to.deep.equal([7]);
+    });
+
     it('treats missing optional fields as empty and stamps none of them', async function () {
         const leader = new ValidatorIdentity('22'.repeat(32));
         const sender = leader.getPubkeyHex().toLowerCase();

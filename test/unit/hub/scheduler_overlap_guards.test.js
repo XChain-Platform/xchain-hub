@@ -71,16 +71,16 @@ function flush() {
 
     function book(coin) {
         const base = {
-            home_network: 'mainnet', give_tick: 'XCH', get_tick: 'XCH',
+            home_network: 'testnet', give_tick: 'XCH', get_tick: 'XCH',
             give_ownership: 0, get_ownership: 0, give_decimals: 8, block_index: 10
         };
-        if (coin === 'BTC') return { network: 'mainnet', latest_block_index: 20, orders: [Object.assign({
+        if (coin === 'BTC') return { network: 'testnet', latest_block_index: 20, orders: [Object.assign({
             action_index: 1, give_coin: 'BTC', give_amount: '100', get_coin: 'LTC', get_amount: '500',
             get_address: 'ltc1abc' }, base)] };
-        if (coin === 'LTC') return { network: 'mainnet', latest_block_index: 20, orders: [Object.assign({
+        if (coin === 'LTC') return { network: 'testnet', latest_block_index: 20, orders: [Object.assign({
             action_index: 2, give_coin: 'LTC', give_amount: '500', get_coin: 'BTC', get_amount: '100',
             get_address: 'bc1xyz' }, base)] };
-        return { network: 'mainnet', latest_block_index: 20, orders: [] };
+        return { network: 'testnet', latest_block_index: 20, orders: [] };
     }
 
     async function aPassFiringWhileTheBooksTest2() {

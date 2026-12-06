@@ -122,15 +122,20 @@ module.exports = {
     // the evidence first (an oracle_publish member's signature, or an on-chain read):
     // the floor decides which seq the next round draws, so unauthenticated input here
     // would let any peer push this hub's numbering forward at will.
-    noteConsumedBatchSeq(seq, why){
+    noteConsumedBatchSeq(seq, why, source){
         // Reject null/undefined/'' outright rather than leaning on Number(): all three
         // coerce to 0, which is a REAL seq, so a wire field that simply was not set
         // would otherwise pin the floor at batch 0.
         if(seq === null || seq === undefined || seq === '') return;
         let s = Number(seq);
         // A batch seq is a whole number >= 0; anything else would make the next draw fractional or negative
-        if(!Number.isSafeInteger(s) || s < 0 || s <= this._observedConsumedBatchSeq) return;
-        this._observedConsumedBatchSeq = s;
+        if(!Number.isSafeInteger(s) || s < 0) return;
+        let key = source === null || source === undefined || source === '' ? 'unspecified' : String(source);
+        if(!(this._consumedSeqBySource instanceof Map)) this._consumedSeqBySource = new Map();
+        let prior = this._consumedSeqBySource.get(key);
+        if(Number.isSafeInteger(prior) && s <= prior) return;
+        this._consumedSeqBySource.set(key, s);
+        if(s > this._observedConsumedBatchSeq) this._observedConsumedBatchSeq = s;
         logger.warn('StateAnchorPublisher: batch seq ' + s + ' is already consumed by the federation (' +
                      why + '); the next archive round will draw above it rather than rebuilding under a ' +
                      'stale local seq');

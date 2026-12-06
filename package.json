@@ -2,13 +2,14 @@
   "name": "xchain-hub",
   "private": true,
   "description": "Config oracle and cross-chain coordinator for the XChain Platform. Stores service configs in MariaDB and serves them via JSON-RPC.",
-  "version": "0.28.0",
+  "version": "1.0.0",
   "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
     "url": "https://github.com/XChain-Platform/xchain-hub.git"
   },
   "dependencies": {
+    "@dankest-llc/xchain-sdk": "0.28.2",
     "acorn": "8.16.0",
     "axios": "^1.21.1",
     "cors": "^2.8.5",

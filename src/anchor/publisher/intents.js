@@ -211,9 +211,11 @@ module.exports = {
     //
     // Two invariants dominate these DELETEs, both load-bearing on a money-bearing path:
     //
-    //   1. `sent_at IS NOT NULL` is mandatory. A sent_at NULL row that survived is the
-    //      AMBIGUOUS-send record: publishPendingCheckpoints deliberately keeps the
-    //      intent when the failure could have reached the DOGE node (the `if(!(e &&
+    //   1. Checkpoint markers require `settled_at IS NOT NULL`; sent but unresolved
+    //      transactions stay available to the finality sweep. Archive markers require
+    //      `sent_at IS NOT NULL`. A sent_at NULL row that survived is the AMBIGUOUS-send
+    //      record: publishPendingCheckpoints deliberately keeps the intent when the
+    //      failure could have reached the DOGE node (the `if(!(e &&
     //      e.anchorAmbiguousSend))` guard), and the empty-txid path keeps it too. That
     //      row is the only durable trace that DOGE may already have paid, so it is
     //      retained forever regardless of age, exactly as the oracle sibling retains
@@ -249,15 +251,15 @@ module.exports = {
         // Checkpoints first, then archives, the order the sweep has always run in; each
         // table has its own fixed statement, so no table name is assembled into SQL here.
         let deleted = 0;
-        let res = await this.db.deleteAnchorPublishedCheckpointsSentBefore(windowSec);
+        let res = await this.db.deleteAnchorPublishedCheckpointsSettledBefore(windowSec);
         deleted += (res && res.affectedRows) ? Number(res.affectedRows) : 0;
         res = await this.db.deleteAnchorPublishedArchivesSentBefore(windowSec);
         deleted += (res && res.affectedRows) ? Number(res.affectedRows) : 0;
         if(deleted > 0){
             this.anchorMarkersPruned += deleted;
             logger.info('StateAnchorPublisher: anchor-marker retention pruned ' + deleted +
-                        ' confirmed marker row(s) older than ' + windowSec + 's (intent-only rows, which are ' +
-                        'the ambiguous-send record, are never pruned)');
+                        ' final marker row(s) older than ' + windowSec + 's (unresolved checkpoints and ' +
+                        'intent-only ambiguous-send records are never pruned)');
         }
         return deleted;
     },

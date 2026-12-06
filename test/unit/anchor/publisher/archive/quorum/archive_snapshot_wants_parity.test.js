@@ -125,4 +125,47 @@ describe('archive capability groups: builder and follower agree per kind', funct
             expect(await pub.verifyArchivedSnapshotGroups(groups, stripped), key).to.equal(false);
         }
     });
+
+    it('refuses repeated capability rows without collapsing distinct sources', async function () {
+        const pub = buildPub();
+        const base = {
+            snapshot_block: WRAPPER_BLOCK, capability: 'archive_publish',
+            signing_pubkey: 'aa'.repeat(32), amount: '1', source: ''
+        };
+        const distinctSource = Object.assign({}, base, { source: 'src-b' });
+        const distinct = pub.archivedSnapshotGroups({ capability_snapshots: [base, distinctSource] });
+        expect(distinct).to.be.instanceof(Map);
+        expect(distinct.get(WRAPPER_BLOCK + '|archive_publish').size).to.equal(2);
+
+        for(const duplicate of [
+            Object.assign({}, base, { amount: '999' }),
+            Object.assign({}, base),
+            Object.assign({}, base, { signing_pubkey: base.signing_pubkey.toUpperCase() })
+        ]){
+            const archive = { network: 'regtest', matches: [], capability_snapshots: [duplicate, base] };
+            expect(pub.archivedSnapshotGroups(archive)).to.equal(null);
+            expect(await pub.verifyArchiveAgainstLocal(archive, WRAPPER_BLOCK, 'regtest')).to.equal(false);
+        }
+    });
+});
+
+describe('archive capability group boundary validation', function () {
+    it('refuses an extra group whose delimiter hides a different capability', async function () {
+        const pub = buildPub();
+        const archive = await buildAllKinds(pub);
+        const row = archive.capability_snapshots.find(item => item.capability === 'cross_chain');
+        archive.capability_snapshots.push(Object.assign(copy(row), { capability: 'cross_chain|x' }));
+        const groups = pub.archivedSnapshotGroups(archive);
+        expect(groups).to.be.instanceof(Map);
+        expect(pub.seedRequiredSnapshotGroups(groups, archive, WRAPPER_BLOCK)).to.equal(false);
+    });
+
+    it('refuses non-integer snapshot group blocks at the archive boundary', async function () {
+        for(const block of ['1001', 1001.5, -1, null]){
+            const pub = buildPub();
+            const archive = await buildAllKinds(pub);
+            archive.capability_snapshots[0].snapshot_block = block;
+            expect(pub.archivedSnapshotGroups(archive), String(block)).to.equal(null);
+        }
+    });
 });

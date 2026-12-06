@@ -126,10 +126,39 @@ let engines = [];
 describe('multi-source pubkey (checkpoint/anchor family)', function () {
     afterEach(async function () { for (let e of engines) { try { await e.stop(); } catch (_) {} } engines = []; });
 
+    registerTruncatedSnapshotTests();
     registerMultiSourcePersistenceTests();
     registerMultiSourceArchiveTests();
     registerMultiSourceNetworkTest();
 });
+
+function registerTruncatedSnapshotTests() {
+    it('declines a truncated sole-validator snapshot before signing', async function () {
+        let PK = new ValidatorIdentity('66'.repeat(32)).getPubkeyHex().toLowerCase();
+        let rows = [
+            { pubkey: PK, source: 'srcA', weight: '100' },
+            { pubkey: PK, source: 'srcB', weight: '100' }
+        ];
+        let truncatedRows = rows.slice();
+        truncatedRows.truncated = true;
+        let ctx = buildEngine({ validators: rows, truncated: true },
+            { privkey: '66'.repeat(32), btcBlock: 101 });
+        engines.push(ctx.engine);
+
+        expect(ctx.engine.isSoleSelfFederation(rows, PK)).to.equal(true);
+        expect(ctx.engine.isSoleSelfFederation(truncatedRows, PK)).to.equal(false);
+        await ctx.engine.start();
+        await ctx.engine.tick();
+
+        expect(ctx.db.checkpoints.length).to.equal(0);
+        expect(ctx.finalized.length).to.equal(0);
+        expect(ctx.broadcasts.filter((row) => row.table === 'state_checkpoints').length).to.equal(0);
+        expect(ctx.engine.pending.size).to.equal(0);
+        expect(ctx.engine._signedAtSeq.size).to.equal(0);
+        expect(ctx.engine._leaderDeclines.truncated_snapshot).to.equal(1);
+        expect(ctx.engine._lastLeaderDeclineByChain.BTC.reason).to.equal('truncated_snapshot');
+    });
+}
 
     // 2651 + 2647: a single-validator federation whose one key is delegated by TWO
     // sources self-signs and finalizes a checkpoint at an ODD cadence block. Pre-fix the
@@ -230,17 +259,17 @@ function registerMultiSourceArchiveTests() {
         let archive = {
             network: 'regtest', matches: [], calls: [], rewards: [],
             capability_snapshots: [
-                { snapshot_block: 970000, capability: 'oracle_publish', signing_pubkey: PK, amount: '100', source: 'srcA' },
-                { snapshot_block: 970000, capability: 'oracle_publish', signing_pubkey: PK, amount: '100', source: 'srcB' }
+                { snapshot_block: 970000, capability: 'archive_publish', signing_pubkey: PK, amount: '100', source: 'srcA' },
+                { snapshot_block: 970000, capability: 'archive_publish', signing_pubkey: PK, amount: '100', source: 'srcB' }
             ]
         };
-        let ok = await pub.verifyArchiveAgainstLocal(archive, null, 'regtest');
+        let ok = await pub.verifyArchiveAgainstLocal(archive, 970000, 'regtest');
         expect(ok, 'multi-source archive snapshot group verifies').to.be.true;
 
         // Control: a genuinely divergent archived set (a source we did not resolve) is
         // still rejected, proving the widened key did not weaken the check.
         archive.capability_snapshots[1].source = 'srcWRONG';
-        let bad = await pub.verifyArchiveAgainstLocal(archive, null, 'regtest');
+        let bad = await pub.verifyArchiveAgainstLocal(archive, 970000, 'regtest');
         expect(bad, 'a mismatched source is still rejected').to.be.false;
     });
 }

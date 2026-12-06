@@ -244,8 +244,8 @@ describe('below the activation', () => {
         after(() => { inert.restore(); });
 
         it('a LEGACY-era match canonical is byte-identical to what it was before this field existed', () => {
-            // mainnet is INERT in this train at every height, so this is the from-genesis
-            // replay case: no separator, no field, nothing appended.
+            // A row without an admission map keeps the legacy bytes whether mainnet is
+            // below its registry height or armed from genesis.
             let r = matchRow({ network: 'mainnet' });
             let raw = inert.DEX.call({}, r, 0);
             expect(raw).to.not.match(/BTC:/);
@@ -254,13 +254,13 @@ describe('below the activation', () => {
 
         it('the match builder ignores an admission map on a legacy-era row', () => {
             // Inert means absent, whatever a newer producer put on the row.
-            let raw = inert.DEX.call({}, matchRow({ network: 'mainnet', admit_blocks: { BTC: 1004, DOGE: 2004 } }), 0);
+            let raw = inert.DEX.call({}, matchRow({ network: 'testnet', admit_blocks: { BTC: 1004, DOGE: 2004 } }), 0);
             expect(raw).to.not.match(/BTC:/);
         });
 
         it('the policy builder ignores an admission map on a legacy-era row', () => {
             // The policy carrier reads the same era gate as the match carrier.
-            let raw = inert.BRIDGE.call({}, policyRow({ network: 'mainnet', admit_block_btc: 1004 }), 0);
+            let raw = inert.BRIDGE.call({}, policyRow({ network: 'testnet', admit_block_btc: 1004 }), 0);
             expect(raw).to.not.match(/BTC:/);
         });
     });

@@ -11,8 +11,17 @@ function nominalRoundSeconds(round, epochStartMs, roundIntervalMs) {
     return Math.floor((epochStartMs + round * roundIntervalMs) / 1000);
 }
 
+function parseWireRoundTime(wireTime) {
+    if (typeof wireTime === 'number') {
+        return Number.isSafeInteger(wireTime) && wireTime >= 0 ? wireTime : null;
+    }
+    if (typeof wireTime !== 'string' || !/^(0|[1-9][0-9]*)$/.test(wireTime)) return null;
+    const parsed = Number(wireTime);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
 function roundTimeMatches(wireTime, round, epochStartMs, roundIntervalMs) {
     return parseInt(wireTime) === nominalRoundSeconds(round, epochStartMs, roundIntervalMs);
 }
 
-module.exports = { nominalRoundSeconds, roundTimeMatches };
+module.exports = { nominalRoundSeconds, parseWireRoundTime, roundTimeMatches };

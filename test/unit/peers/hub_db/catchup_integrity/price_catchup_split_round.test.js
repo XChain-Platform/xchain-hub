@@ -123,7 +123,7 @@ describe('price catch-up bounds for a fragmented producer round', function () {
         expect(catchup.refusals.size()).to.equal(1);
     });
 
-    it('remembers a pooled refusal when a later page fetch fails', async function () {
+    it('does not memoize an unverified round when a later page fetch fails', async function () {
         const env = setup();
         const rows = fragmentedRows(env, 1);
         const fetchPage = sinon.stub();
@@ -131,7 +131,7 @@ describe('price catch-up bounds for a fragmented producer round', function () {
         fetchPage.onSecondCall().rejects(new Error('later page failed'));
         const { catchup, logger } = walkOf(env, rows, 2, { fetchPage });
         await catchup.run();
-        expect(catchup.refusals.size()).to.equal(1);
+        expect(catchup.refusals.size()).to.equal(0);
         expect(logger.warn.calledWithMatch('later page failed')).to.equal(true);
     });
 });
@@ -146,18 +146,16 @@ function capacityRows(env, forged) {
 describe('price catch-up pool capacity for split producer rounds', function () {
     afterEach(function () { sinon.restore(); });
 
-    it('reserves a bounded retry so a split round can join on the next walk', async function () {
+    it('verifies a complete split round without consuming the fragment retry pool', async function () {
         const env = setup();
         const { catchup, logger } = walkOf(env, capacityRows(env, false), 2, { maxPooledRounds: 1 });
         await catchup.run();
-        expect(storedPairs(env.db)).to.not.include('7|BTC/USD');
+        expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
         const capacityLine = logger.warn.getCalls().map(call => call.args[0])
             .find(line => String(line).includes('not joined: producer round pool is full'));
-        expect(capacityLine).to.match(/: .+ \(not joined: producer round pool is full\)/);
-        expect(logger.warn.calledWithMatch('2 capacity turn-away(s); 1 split round(s) queued')).to.equal(true);
-
-        await catchup.run();
-        expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
+        expect(capacityLine).to.equal(undefined);
+        expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(0);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 
     it('does not reserve the same joined refusal again without a new row', async function () {
@@ -177,7 +175,7 @@ describe('price catch-up pool capacity for split producer rounds', function () {
 describe('price catch-up capacity tracking bounds for split producer rounds', function () {
     afterEach(function () { sinon.restore(); });
 
-    it('does not memoize a joined row set that the walk byte cap prevented checking', async function () {
+    it('verifies a complete joined row set once before applying the walk byte cap', async function () {
         const env = setup();
         const [targetBtc, targetLtc] = producerRows(env, 7, 1);
         const middle = producerRows(env, 8, 2);
@@ -187,10 +185,7 @@ describe('price catch-up capacity tracking bounds for split producer rounds', fu
         await catchup.run();
         expect(catchup.refusals.size()).to.equal(0);
         expect(logger.warn.calledWithMatch('not joined: producer round exceeded catch-up walk byte limit'))
-            .to.equal(true);
-
-        catchup.maxPooledBytesPerWalk = Number.MAX_SAFE_INTEGER;
-        await catchup.run();
+            .to.equal(false);
         expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
     });
 
@@ -237,12 +232,14 @@ describe('price catch-up reserve retries for split producer rounds', function ()
         expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
     });
 
-    it('keeps a split round queued when its reserved joined check gets a retryable verdict', async function () {
+    it('retries a complete split round after its terminal joined check gets a retryable verdict', async function () {
         const env = setup();
         const { catchup } = walkOf(env, capacityRows(env, false), 2, { maxPooledRounds: 1 });
-        let failJoined = false;
+        let failJoined = true;
+        const verifiedSizes = [];
         catchup.getVerifier = () => async (row, context) => {
             const rows = context && context.priceRoundRows;
+            if (Array.isArray(rows) && Number(rows[0].round_number) === 7) verifiedSizes.push(rows.length);
             if (failJoined && Array.isArray(rows) && rows.length === 2 && Number(rows[0].round_number) === 7) {
                 failJoined = false;
                 return { ok: false, reason: 'validator lookup failed', retry: true };
@@ -250,13 +247,15 @@ describe('price catch-up reserve retries for split producer rounds', function ()
             return verifyPriceSnapshot(row, context);
         };
         await catchup.run();
-        failJoined = true;
-        await catchup.run();
         expect(storedPairs(env.db)).to.not.include('7|BTC/USD');
-        expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(1);
+        expect(verifiedSizes).to.deep.equal([2]);
+        expect(catchup.splitRetryRounds.get('price_snapshots').size).to.equal(0);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(false);
 
         await catchup.run();
+        expect(verifiedSizes).to.deep.equal([2, 2]);
         expect(storedPairs(env.db)).to.include.members(['7|BTC/USD', '7|LTC/USD']);
+        expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 
     it('settles a queued round whose joined check finds it not mirrored instead of queuing it again', async function () {

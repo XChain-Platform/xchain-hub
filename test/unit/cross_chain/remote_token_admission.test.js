@@ -23,6 +23,7 @@ const queries = require('../../../src/db/snapshots/remote_token_snapshots.js');
 const CrossChainDexConsensus = require('../../../src/cross_chain/dex_consensus.js');
 const { AdmissionHeightWatermark, ADMISSION_WATERMARK_TABLES } = require('../../../src/peers/hub_db/admission_height_watermark.js');
 const ah = require('../../../src/lib/admission_height.js');
+const gateRegistry = require('../../../src/consensus/gate_registry.js');
 const { siblingCheckout, skipOrFail } = require('../../helpers/sibling_checkout.js');
 
 const SNAPSHOT_BLOCK = 840000;
@@ -64,14 +65,16 @@ describe('remote-token admission era: stamp and signed bytes @regression', funct
         assert.strictEqual(r.admit_block_btc, undefined);
     });
 
-    it('stamps nothing below the era, on a regtest venue without the variable included', async function () {
+    it('stamps according to each registry entry while preserving pre-activation coverage', async function () {
         for (const network of ['mainnet', 'testnet', 'regtest']) {
             if (network === 'regtest') delete process.env[ARM];
             const r = row(network, network === 'testnet' ? TESTNET_BELOW_ERA : undefined);
             const { e, calls } = engine(() => MAP);
+            const active = gateRegistry.activeAt(
+                remote.REMOTE_TOKEN_ADMISSION_KEY, network, null, r.snapshot_block, null);
             assert.strictEqual(await e.stampRemoteTokenAdmission(r), true);
-            assert.strictEqual(calls.length, 0);
-            assert.strictEqual('admit_block_btc' in r, false);
+            assert.strictEqual(calls.length, active ? 1 : 0);
+            assert.strictEqual('admit_block_btc' in r, active);
         }
     });
 

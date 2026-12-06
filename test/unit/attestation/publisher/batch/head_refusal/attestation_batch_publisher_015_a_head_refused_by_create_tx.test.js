@@ -227,7 +227,9 @@ function makeEncoder(script){
     enc.createTx = async (params) => {
         let e = script[enc.createCalls++];
         if(e) throw e;
-        return { psbt: 'psbt:' + params.data };
+        enc.lastData = params.data;
+        return { psbt: require('../../../../../helpers/valid_psbt.js').psbtForAction(params.data),
+            encoding: 'OP_RETURN' };
     };
     enc.broadcastTx = async (txHex) => { enc.sent.push(txHex); return { txid: 'tx' + enc.sent.length }; };
     return enc;
@@ -237,8 +239,8 @@ function makeEncoder(script){
 function makeDefaultPipelinePublisher(hub, encoder){
     let p = new AttestationBatchPublisher(hub);
     p.encoder = encoder;
-    p.dogeAddress = 'DTestAddressXXXXXXXXXXXXXXXXXXXXXX';
-    p.setWalletSignHook(async (psbt) => 'signed:' + psbt);
+    p.dogeAddress = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH';
+    p.setWalletSignHook(async () => 'signed:psbt:' + encoder.lastData);
     return p;
 }
 

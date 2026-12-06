@@ -50,14 +50,13 @@ module.exports = {
         // caught by the confirmation watchdog, not by starving its chunks.
         let chunkBroadcaster = round.signer.broadcastFn ||
             ((p) => this.defaultBroadcast(p, round.signer, { allowUnconfirmed: true }));
-        let result = await this.sendArchiveHead(network, round, broadcaster, v1Payload, cp);
-        let txid = result && result.txid ? result.txid : null;
+        const result = await this.sendArchiveHead(network, round, broadcaster, v1Payload, cp);
+        const txid = result && result.txid ? result.txid : null;
+        const chunkSeq = this.adoptedChunkSeq(result, round, txid);
+        // Record the possibly spent seq before any database bookkeeping can fail.
+        this.noteOwnArchiveSeq(chunkSeq);
         if(txid) await this.markArchiveSent(network, round.batchSeq, txid);
         if(txid && !(result && result.exists)) this.notePendingConfirmation('archive_head', txid, String(round.batchSeq));
-        let chunkSeq = this.adoptedChunkSeq(result, round, txid);
-        // Count the head's seq as spent by our address at once, so a partial archive whose
-        // rows stamp nothing can never be re-drawn under the same seq by this process
-        this.noteOwnArchiveSeq(chunkSeq);
         let lostChunks = await this.broadcastArchiveChunks(round, chunkSeq, chunkBroadcaster, cp);
         let onChainValid = this.archiveOnChainValid(round, sigs);
         let noTxid = !txid;
@@ -177,6 +176,7 @@ module.exports = {
             // happened. An AMBIGUOUS or funds-committed send KEEPS its intent: that case
             // is exactly what the marker exists for.
             if(!anchorSendMayHaveLanded(e)) await this.withdrawArchiveIntent(network, round.batchSeq);
+            else this.markOwnArchiveSeqFloorUnknown(round.batchSeq, 'ambiguous head send');
             throw e;
         }
         return result;
@@ -202,7 +202,8 @@ module.exports = {
             // one our rows produced, which is the on-chain form of "we are behind on the
             // back-fill". Strongest evidence available (no peer asserted it), so feed the
             // floor and stop the next round from re-drawing a seq DOGE already carries.
-            this.noteConsumedBatchSeq(chunkSeq, 'archive head found on DOGE under batch ' + chunkSeq);
+            this.noteConsumedBatchSeq(chunkSeq, 'archive head found on DOGE under batch ' + chunkSeq,
+                                      'doge-adopted-head');
         }
         return chunkSeq;
     },

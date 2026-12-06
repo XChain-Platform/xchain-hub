@@ -39,13 +39,6 @@ module.exports = {
         if(pubkeys.length === 0 || !pubkeys.includes(sender)) return;
         if(!ValidatorIdentity.verify(this.finalizedCanonical(Number(d.batch_seq), d.txid, d.matches.length),
                                      String(d.sig || ''), sender)) return;
-        // batch_seq is bound into the canonical just verified and the sender is
-        // an oracle_publish member, so this is authenticated evidence that the seq is
-        // spent. Learn it HERE, ahead of the observed-leader gate below: a hub that
-        // missed the SIGN_REQ (the very hub most likely to be behind) is rejected by that
-        // gate and would otherwise learn nothing, then draw the taken seq on its own next
-        // round. Recording the floor stamps no rows, so it cannot suppress anything.
-        this.noteConsumedBatchSeq(Number(d.batch_seq), 'XANC_FINALIZED from ' + sender.substring(0, 12) + '...');
         // Authenticate the FINALIZED sender as an archive leader we actually
         // observed getting elected for THIS batch_seq (via handleSignReq). The
         // archive election is keyed on election_block, which the FINALIZED
@@ -62,6 +55,11 @@ module.exports = {
         // IGNORE-deduped). A Byzantine ELECTED leader announcing a never-published
         // txid is the residual, closable only by on-chain DOGE txid verification.
         if(!this.isObservedArchiveLeader(Number(d.batch_seq), sender)) return;
+        // Only the archive leader observed for this batch may teach its consumed seq.
+        // Fold followers record an admitted, signature-verified leader before a higher
+        // seq makes them decline the archive co-sign, preserving stale-hub catch-up.
+        this.noteConsumedBatchSeq(Number(d.batch_seq), 'XANC_FINALIZED from ' + sender.substring(0, 12) + '...',
+                                  'peer:' + sender);
         // XANC-FINALIZED-CONTENT-1: the signed canonical binds only (batch_seq,
         // txid, match COUNT); the match/call/reward id+status lists are UNSIGNED
         // wire fields. The observed-leader gate above bounds WHO may send this,
@@ -112,9 +110,9 @@ module.exports = {
     //
     // A hub that never parsed a body for this (batch_seq, proposer) abstains, so the
     // gate binds the co-signers rather than every listener. Closing the residual (the
-    // co-signed body is the one that reached DOGE) is closed for folded archives by
-    // reading the head's crc32 and match_count back through author-free
-    // getarchiveanchor. The legacy v1 path remains checkpoint-bound only.
+    // co-signed body is the one that reached DOGE) is closed above its activation by
+    // reading the head's content key and complete-chunk verdict through author-free
+    // getarchiveanchor for both v1 and folded archives.
     // True when the announcement names a row the archive this hub co-signed does not carry.
     finalizedCarriesStrayRows(d, sender, calls, rewards, quorumRows){
         const q = quorumRows || this.finalizedQuorumRows(d);
@@ -212,9 +210,8 @@ module.exports = {
     //     faces is the confirmation-DEPTH question, the same one the already-landed v0
     //     gate faces at its own back-fill assertion (:283), and XANC-ELECTED-FORGE-1
     //     landed (31b7475) without editing that file.
-    // Folded archives also bind the co-signed batch content through getarchiveanchor.
-    // The legacy v1 residual remains checkpoint-bound because this hub does not retain
-    // a peer v1 request's content key for an author-free lookup.
+    // Armed v1 and folded archives bind the co-signed batch content through
+    // getarchiveanchor before any terminal status is stamped.
     async stageFinalizedBackfill(d, sender, calls, rewards, quorumRows){
         const q = quorumRows || this.finalizedQuorumRows(d);
         if(!d.txid){

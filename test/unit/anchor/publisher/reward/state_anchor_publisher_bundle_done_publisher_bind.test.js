@@ -43,11 +43,11 @@ async function apply(pub, network){
 }
 
 function registerGateRowCase(){
-    it('is armed from regtest genesis, armed on testnet at its v0.25.0 heights, and unarmed on mainnet', function () {
+    it('is armed from mainnet and regtest genesis and on testnet at its v0.25.0 heights', function () {
         // The v0.25.0 cut arms BTC:testnet 157073, LTC:testnet 4928460, DOGE:testnet 68009330,
         // and the bare testnet key at the BTC height for the null-coin read.
         expect(registry.get(GATE)).to.deep.equal({
-            mainnet: registry.UNARMED,
+            mainnet: 0,
             'BTC:testnet': 157073,
             'LTC:testnet': 4928460,
             'DOGE:testnet': 68009330,
@@ -90,16 +90,23 @@ function registerBindingVerdictCases(){
 }
 
 function registerLegacyMirrorCases(){
-    for(const network of ['mainnet', 'testnet']){
-        it('preserves the legacy mirror before activation on ' + network, async function () {
-            const pub = makePublisher('rejected');
+    it('enforces publisher binding on mainnet from genesis', async function () {
+        const pub = makePublisher('rejected');
 
-            await apply(pub, network);
+        await apply(pub, 'mainnet');
 
-            expect(pub.rewards).to.have.length(1);
-            expect(pub.bindings).to.deep.equal([]);
-        });
-    }
+        expect(pub.rewards).to.deep.equal([]);
+        expect(pub.bindings).to.have.length(1);
+    });
+
+    it('preserves the legacy mirror before activation on testnet', async function () {
+        const pub = makePublisher('rejected');
+
+        await apply(pub, 'testnet');
+
+        expect(pub.rewards).to.have.length(1);
+        expect(pub.bindings).to.deep.equal([]);
+    });
 }
 
 function registerRetiredMirrorCase(){

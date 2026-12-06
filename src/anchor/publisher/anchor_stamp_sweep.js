@@ -110,10 +110,11 @@ module.exports = {
             if(!bundleBlocks.has(txid) || block > bundleBlocks.get(txid)) bundleBlocks.set(txid, block);
         }
 
-        const vanished = await this.lookupAnchorStampTxids(encoder, Array.from(rowsByTxid.keys()));
+        const locations = await this.lookupAnchorStampTxids(encoder, Array.from(rowsByTxid.keys()));
+        for(const txid of locations.settled) await this.settleAnchorStampTxid(txid);
         let cleared = 0;
         const clearedTxids = [];
-        for(const txid of vanished){
+        for(const txid of locations.vanished){
             const n = await this.clearAnchorStampRows(txid, rowsByTxid.get(txid));
             cleared += n;
             if(n > 0) clearedTxids.push(txid);
@@ -139,16 +140,17 @@ module.exports = {
     },
 
     // Look each txid up once, from the rotating cursor, within the lookup cap and the time
-    // budget. Returns the txids the encoder reports unknown to both mempool and chain. A failed
-    // lookup fails closed (the stamp stays); a lookup still pending at the budget ends the sweep.
+    // budget. Returns the txids reported unknown and the txids final on chain. A failed lookup
+    // fails closed (the stamp stays); a lookup still pending at the budget ends the sweep.
     async lookupAnchorStampTxids(encoder, txids){
         const maxLookups = positiveIntOr(this.anchorStampSweepMaxLookups, DEFAULT_SWEEP_MAX_LOOKUPS);
         const budgetMs = positiveIntOr(this.anchorStampSweepBudgetMs, DEFAULT_SWEEP_BUDGET_MS);
         const startedAt = Date.now();
         const vanished = [];
+        const settled = [];
         let looked = 0;
         for(const txid of rotateFromCursor(txids, this._anchorStampSweepCursor)){
-            if(looked >= maxLookups) return vanished;
+            if(looked >= maxLookups) return { vanished, settled };
             const remaining = budgetMs - (Date.now() - startedAt);
             if(remaining <= 0) break;
             looked++;
@@ -167,11 +169,24 @@ module.exports = {
                 break;
             }
             if(location && location.status === 'unknown') vanished.push(txid);
+            if(location && location.status === 'chain') settled.push(txid);
         }
         if(looked < txids.length)
             logger.warn('StateAnchorPublisher: anchor stamp sweep stopped at its ' + budgetMs + 'ms budget after ' +
                         looked + ' of ' + txids.length + ' transaction(s); the next sweep resumes after the last one');
-        return vanished;
+        return { vanished, settled };
+    },
+
+    // Persist finality only after the reorg horizon selected this txid for lookup.
+    async settleAnchorStampTxid(txid){
+        try {
+            await this.db.updateAnchorPublishedCheckpointsSettled(txid);
+            return true;
+        } catch(err){
+            logger.warn('StateAnchorPublisher: anchor stamp sweep could not settle transaction ' +
+                        txid + ': ' + (err && err.message));
+            return false;
+        }
     },
 
     // Clear every section stamp a vanished txid holds. Returns how many stamps were cleared.

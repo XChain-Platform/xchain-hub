@@ -78,6 +78,7 @@ async function oracleConsensusTheClampReferenceIsAlignedTSuite1RunStraddledRound
     }]
   }]));
   const store = sinon.stub(oracleConsensusTheClampReferenceIsAlignedTSuite1Oc, 'storeSnapshot').resolves();
+  sinon.stub(oracleConsensusTheClampReferenceIsAlignedTSuite1Oc, 'resolveRoundAdmitBlocks').resolves({ BTC: 1, DOGE: 1, LTC: 1 });
   await oracleConsensusTheClampReferenceIsAlignedTSuite1Oc.finalizeRound(101, btcBlockHeight, 1700000000);
   expect(store.calledOnce, 'round 101 stored').to.be.true;
   return store.firstCall.args[1].find(p => p.coinPair === 'BTC/USD').price;

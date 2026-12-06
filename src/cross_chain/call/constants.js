@@ -70,4 +70,16 @@ const CANONICAL_INT_FIELDS = {
     result:   ['snapshot_block', 'effective_time']
 };
 
-module.exports = { ALLOWED_CHAINS, DEFAULT_POLL_MS, RESULT_STATUSES, RESULT_BACKOFF_BASE_MS, RESULT_BACKOFF_MAX_MS, RESULT_BACKOFF_EXCLUDE_MAX, RESULT_BACKOFF_MAP_MAX, CALL_LIST_MAX, CANONICAL_INT_FIELDS };
+const CANONICAL_STRING_FIELDS = {
+    dispatch: ['call_id', 'round_id', 'network', 'method', 'params_json'],
+    result:   ['call_id', 'round_id', 'network', 'result_status']
+};
+
+const CANONICAL_NULLABLE_STRING_FIELDS = {
+    dispatch: [],
+    result:   ['return_payload_b64']
+};
+
+module.exports = { ALLOWED_CHAINS, DEFAULT_POLL_MS, RESULT_STATUSES, RESULT_BACKOFF_BASE_MS,
+    RESULT_BACKOFF_MAX_MS, RESULT_BACKOFF_EXCLUDE_MAX, RESULT_BACKOFF_MAP_MAX, CALL_LIST_MAX,
+    CANONICAL_INT_FIELDS, CANONICAL_STRING_FIELDS, CANONICAL_NULLABLE_STRING_FIELDS };

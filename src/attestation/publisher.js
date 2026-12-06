@@ -82,7 +82,8 @@ const retention   = require('./publisher/retention.js');
 const responsible = require('./publisher/responsible.js');
 const sweep       = require('./publisher/sweep.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
-const { assertSingleTxEncoding } = require('../lib/guards/two_phase_guard.js');
+const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
+const { markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
 const { abandonBuild } = require('../lib/encoder/encoder_reservation.js');
 const hubConfig = require('../config');
 const nodeUtil  = require('node:util');
@@ -198,16 +199,17 @@ class AttestationPublisher {
     }
 
     async defaultBroadcast(payload){
-        if (!this.encoder)       throw new Error('no encoder configured');
-        if (!this.walletSignFn)  throw new Error('no wallet sign hook configured');
-        if (!this.btcAddress)    throw new Error('no BTC_ADDRESS configured');
-        if (!this.btcPubkeyHex)  throw new Error('no BTC_PUBKEY_HEX configured');
+        if (!this.encoder)       throw markNeverSent(new Error('no encoder configured'));
+        if (!this.walletSignFn)  throw markNeverSent(new Error('no wallet sign hook configured'));
+        if (!this.btcAddress)    throw markNeverSent(new Error('no BTC_ADDRESS configured'));
+        if (!this.btcPubkeyHex)  throw markNeverSent(new Error('no BTC_PUBKEY_HEX configured'));
 
-        let utxos = await this.encoder.getUtxos(this.btcAddress);
+        let utxos = await Promise.resolve().then(() => this.encoder.getUtxos(this.btcAddress))
+            .catch(e => { throw markNeverSent(e); });
         if (!utxos || (Array.isArray(utxos) && utxos.length === 0)){
-            throw new Error('no UTXOs available for ' + this.btcAddress);
+            throw markNeverSent(new Error('no UTXOs available for ' + this.btcAddress));
         }
-        let psbtResult = await this.encoder.createTx({
+        let psbtResult = await Promise.resolve().then(() => this.encoder.createTx({
             // Forwarded only while inside the encoder's caller-facing MAX_UTXO_COUNT;
             // past it the param is omitted so the encoder selects from its own
             // uncapped fetch of this same address (lib/encoder/encoder_utxo_forward.js).
@@ -217,8 +219,9 @@ class AttestationPublisher {
             pubkey:   this.btcAddress,
             data:     payload,
             change:   this.btcAddress,
-            encoding: 'P2SH'  // response payloads can exceed 80-byte OP_RETURN
-        });
+            encoding: 'P2SH',  // response payloads can exceed 80-byte OP_RETURN
+            attachPrevTx: true
+        })).catch(e => { throw markNeverSent(e); });
         // Hand back the inputs a successful create_tx reserved on any abandon below, and
         // only here: past broadcast_tx, holding them is what stops a double-spend
         // (lib/encoder/encoder_reservation.js).
@@ -228,15 +231,17 @@ class AttestationPublisher {
             // Refuse phase 1 of a two-transaction encoding before anything is signed: this
             // pipeline has no reveal, so broadcasting the P2SH funding tx would publish an
             // ATTEST no indexer can decode and strand the carrier value (lib/guards/two_phase_guard.js).
-            assertSingleTxEncoding(psbtResult, 'AttestationPublisher');
-            txHex = await this.walletSignFn(psbtResult.psbt);
+            txHex = await signReconciled(this.walletSignFn, psbtResult, {
+                coin: 'BTC', network: this.hub && this.hub.network,
+                address: this.btcAddress, payload, who: 'AttestationPublisher'
+            });
             if (!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
         } catch (e) {
             await abandonBuild(this.encoder, psbtResult, 'AttestationPublisher');
-            throw e;
+            throw markNeverSent(e);
         }
-        // Everything above is pre-send (build/sign; no money moved). Only broadcast_tx
-        // has a side effect, so only ITS failures are classified for ambiguity.
+        // Everything above is tagged neverSent. Only broadcast_tx has a side effect,
+        // so only its failures are classified for ambiguity.
         try {
             return await this.encoder.broadcastTx(txHex);
         } catch (e) {

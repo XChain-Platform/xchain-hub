@@ -345,6 +345,17 @@ describe('archive verifiers shape-check unheld checkpoint and price rows', () =>
         expect(await pub.verifyArchivedStateCheckpoint(good, { network: pub.network + '-other' })).to.equal(false);
     });
 
+    it('returns refusal when inactive supersede fields make checkpoint canonicalization throw', async () => {
+        const row = Object.assign(checkpointRow(), {
+            network: 'testnet', supersedes_from: 1, rules_digest: 'c'.repeat(64)
+        });
+        for(const held of [{}, { checkpoint: row }]){
+            const pub = buildPub(held);
+            const archived = pub.serializeStateCheckpoint(row);
+            expect(await pub.verifyArchivedStateCheckpoint(archived, { network: 'testnet' })).to.equal(false);
+        }
+    });
+
     it('accepts a builder-shaped price row and refuses extra or mis-coerced columns', async () => {
         const pub = buildPub({});
         const good = priceRows().map(row => pub.serializePriceSnapshot(row));

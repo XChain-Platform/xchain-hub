@@ -96,6 +96,20 @@ function registerIsAmbiguousSendErrorSuite1Part2() {
       rpcCode: -32603, rpcMethod: 'broadcast_tx', response: { status: 429 }
     })).to.equal(false);
   });
+  it('keeps pre-send transport failures definitive for every RPC envelope', function () {
+    expect(isAmbiguousSendError({ code: 'ECONNABORTED', rpcMethod: 'get_utxos' })).to.equal(false);
+    expect(isAmbiguousSendError({ code: 'ECONNRESET', rpcMethod: 'create_tx' })).to.equal(false);
+    expect(isAmbiguousSendError({ response: { status: 502 }, rpcMethod: 'create_tx' })).to.equal(false);
+    expect(isAmbiguousSendError({ code: 'ECONNRESET', rpcMethod: 'broadcast_tx' })).to.equal(true);
+  });
+  it('keeps landed and post-funding evidence ahead of the pre-send method backstop', function () {
+    expect(isAmbiguousSendError({
+      fundsCommitted: true, code: 'ECONNRESET', rpcMethod: 'create_tx'
+    })).to.equal(true);
+    expect(isAmbiguousSendError({
+      rpcMethod: 'create_tx', rpcData: { reason: 'TX_ALREADY_IN_CHAIN' }
+    })).to.equal(true);
+  });
   it('keeps a sub-500 HTTP refusal DEFINITIVE even when it carries that message', function () {
     // A 4xx body proves the encoder refused the call before the node ever saw it,
     // so there is nothing ambiguous to defer for.

@@ -31,6 +31,7 @@ const { POOL_CONNECTION_LIMIT } = require('../db/schema/pool_params.js');
 
 const DEFAULT_REST_SNAPSHOT_MAX_INFLIGHT = 4;
 const DEFAULT_RPC_SNAPSHOT_MAX_INFLIGHT = 3;
+const DEFAULT_REST_SNAPSHOT_RESPONSE_DEADLINE_MS = 120000;
 const MIN_FREE_CONNECTIONS = 3;
 
 // A positive whole number written in digits only, as a number or a string. Anything
@@ -59,13 +60,19 @@ function resolveRpcSnapshotCap(hubConfig) {
     return resolveCap((hubConfig || {}).HUB_RPC_SNAPSHOT_MAX_INFLIGHT, DEFAULT_RPC_SNAPSHOT_MAX_INFLIGHT);
 }
 
+function resolveRestSnapshotResponseDeadlineMs(hubConfig) {
+    return resolveCap((hubConfig || {}).HUB_SNAPSHOT_RESPONSE_DEADLINE_MS,
+        DEFAULT_REST_SNAPSHOT_RESPONSE_DEADLINE_MS);
+}
+
 // One line per problem with the snapshot caps the hub will run with: an override the
 // parser refused (the default is used instead), and a pair whose sum leaves fewer than
 // MIN_FREE_CONNECTIONS of the pool free. Empty when the configuration is sound.
 function snapshotCapWarnings(hubConfig) {
     const config = hubConfig || {};
     const warnings = [];
-    for (const name of ['HUB_SNAPSHOT_MAX_INFLIGHT', 'HUB_RPC_SNAPSHOT_MAX_INFLIGHT']) {
+    for (const name of ['HUB_SNAPSHOT_MAX_INFLIGHT', 'HUB_RPC_SNAPSHOT_MAX_INFLIGHT',
+        'HUB_SNAPSHOT_RESPONSE_DEADLINE_MS']) {
         if (isSet(config[name]) && parseCap(config[name]) === null) {
             warnings.push(name + '=' + JSON.stringify(String(config[name])) +
                 ' is not a positive whole number; using the default.');
@@ -85,9 +92,11 @@ function snapshotCapWarnings(hubConfig) {
 module.exports = {
     DEFAULT_REST_SNAPSHOT_MAX_INFLIGHT,
     DEFAULT_RPC_SNAPSHOT_MAX_INFLIGHT,
+    DEFAULT_REST_SNAPSHOT_RESPONSE_DEADLINE_MS,
     MIN_FREE_CONNECTIONS,
     parseCap,
     resolveRestSnapshotCap,
     resolveRpcSnapshotCap,
+    resolveRestSnapshotResponseDeadlineMs,
     snapshotCapWarnings,
 };

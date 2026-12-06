@@ -228,9 +228,20 @@ function registerBoundsCases() {
         const { pub, queries } = makeRewardPub();
         pub.announceQueueMax = 3;
         for (let i = 0; i < 6; i++)
-            pub.deferRewardAttestation(entry({ roundReference: i, txid: (i + 10).toString(16).repeat(32) }));
+            pub.deferRewardAttestation(entry({ roundReference: i, txid: (i + 10).toString(16).repeat(32), federate: true }));
         expect(pub._deferredRewardAttest.size).to.equal(3);
         expect(inserts(queries).length).to.equal(0);
+    });
+
+    it('keeps a local reward entry when relayed entries fill the queue', function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const { pub } = makeRewardPub();
+        pub.announceQueueMax = 3;
+        pub.deferRewardAttestation(entry({ federate: true }));
+        for(let i = 0; i < 5; i++)
+            pub.deferRewardAttestation(entry({ roundReference: i + 1, txid: (i + 10).toString(16).repeat(32) }));
+        expect([...pub._deferredRewardAttest.values()].some(item => item.federate === true)).to.equal(true);
+        expect(pub._deferredRewardAttest.size).to.equal(3);
     });
 }
 

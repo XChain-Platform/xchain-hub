@@ -58,7 +58,7 @@ describe('health peer_catchup section', function () {
         expect(body.peer_catchup.caught_up).to.equal(false);
         expect(body.peer_catchup.unserved).to.have.length(1);
         expect(body.peer_catchup.unserved[0].table).to.equal('price_snapshots');
-        expect(body.peer_catchup.unserved[0].reason).to.contain('HTTP 401');
+        expect(body.peer_catchup.unserved[0].reason).to.equal('http_401');
     });
 
     it('reports caught up with nothing unserved once a walk succeeds', async function () {

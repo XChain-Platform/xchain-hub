@@ -22,7 +22,7 @@ const { expect }           = require('chai');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
 
 function mkPub(){
-    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: 'Dpub1' } });
+    const pub = new StateAnchorPublisher({ db: {}, p2pConfig: { DOGE_ADDRESS: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH' } });
     pub.chunkRetryDelayMs    = 1;
     pub.ambiguousPollDelayMs = 1;
     pub.ambiguousPollAttempts = 2;
@@ -73,7 +73,10 @@ describe('StateAnchorPublisher: defaultBroadcast tagging', function () {
         return Object.assign({
             encoder: {
                 getUtxos:    async () => [{ txid: 'u1', vout: 0 }],
-                createTx:    async () => ({ psbt: 'psbt-hex' }),
+                createTx:    async args => ({
+                    psbt: require('../../../../helpers/valid_psbt.js').psbtForAction(args.data),
+                    encoding: 'OP_RETURN'
+                }),
                 broadcastTx: async () => ({ txid: 'tx1' })
             },
             walletSignFn: async () => 'signed-hex'
