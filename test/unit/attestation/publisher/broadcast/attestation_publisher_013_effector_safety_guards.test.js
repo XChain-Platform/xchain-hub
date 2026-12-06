@@ -420,4 +420,141 @@ describe('AttestationPublisher: chain-era reorg replay', function () { afterEach
         expect(readQueue(pub.queuePath)).to.have.length(1);
         expect(rows[0].txid).to.equal('fa'.repeat(32));
     }); });
+
+// ── chain-era v7 mined where it cannot bind (V7R2-ZEROCONF-STRANDED-V7) ──
+// A zero-conf request reorged past its v7 leaves that v7 mined BEFORE the re-mined
+// request, which the indexer ignores; the sweep must re-publish the identical wire.
+
+const hookChainEraStrand = function () { hookAt68170(); nock.cleanAll(); };
+const STRAND_HASH = '0f'.repeat(32);
+
+// A pending view carrying the request row the sweep's proof reads.
+function pendingWithRow(rid, row) {
+    const ids = new Set([rid]);
+    Object.defineProperty(ids, 'requestRows', { value: new Map([[rid, row]]) });
+    return ids;
+}
+
+// A chain-era sweep fixture: one sent v7 marker, one queued entry, one encoder answer.
+function strandFixture(rid, opts) {
+    opts = opts || {};
+    const rows = [{ request_id: rid, txid: opts.txid || 'a1'.repeat(32), sent_at: new Date(),
+                    sent_statuses: 'ok', intent_status: null }];
+    const pub = makePublisher(MY_PUB, { db: makeMarkerDb(rows, opts.failOn), network: 'regtest' });
+    let n = 0;
+    const bcast = sinon.stub().callsFake(async () => ({ txid: (++n).toString(16).padStart(2, '0').repeat(32) }));
+    const encoder = {
+        getTxStatus: sinon.stub().resolves({ status: opts.status || 'chain' }),
+        getTxBlock: sinon.stub().resolves({ block_hash: STRAND_HASH, block_height: opts.v7Block || 100,
+                                            sync: { committed_height: opts.trackerTip || 102 } })
+    };
+    pub.setBroadcastHook(bcast);
+    pub.setEncoder(encoder);
+    const wire = 'ATTEST|7|' + rid;
+    writeQueue(pub.queuePath, [{ ts: Date.now() - 10 * 60000, requestId: rid, wire: wire, status: 'ok',
+        requestBlock: 1, responsible: [MY_PUB], leaderPubkey: MY_PUB }]);
+    return { pub, rows, bcast, encoder, wire };
+}
+
+// The BTC indexer's committed block hash at `height`, served `times` times.
+function indexerBlockHash(height, hash, times) {
+    return nock('http://indexer.local').post('/rpc', b => b.method === 'getblockhashes' && b.params.block_index === height)
+        .times(times || 1).reply(200, { result: { block_index: height, block_hash: hash } });
+}
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('re-publishes the identical wire for a v7 mined before its request, then drops it once the request binds', async function () {
+        const rid = 'e1'.repeat(32);
+        const f = strandFixture(rid);
+        indexerBlockHash(100, STRAND_HASH);
+        const fetch = sinon.stub(f.pub, 'fetchPendingRequestIds');
+        fetch.onFirstCall().resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 102 }));
+        fetch.onSecondCall().resolves(new Set());
+
+        await f.pub.processQueue();
+        expect(f.bcast.calledOnceWithExactly(f.wire, { requestId: rid })).to.equal(true);
+        expect(f.rows[0].txid).to.equal('01'.repeat(32));
+        expect(readQueue(f.pub.queuePath)).to.have.length(1);
+
+        await f.pub.processQueue();
+        expect(f.bcast.callCount).to.equal(1);
+        expect(readQueue(f.pub.queuePath)).to.have.length(0);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('does not re-publish while the marked v7 is still unconfirmed', async function () {
+        const rid = 'e2'.repeat(32);
+        const f = strandFixture(rid, { status: 'mempool' });
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 102 }));
+        await f.pub.processQueue();
+        expect(f.encoder.getTxBlock.called).to.equal(false);
+        expect(f.bcast.called).to.equal(false);
+        expect(readQueue(f.pub.queuePath)).to.have.length(1);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('does not re-publish a v7 mined after its request block, which binds or was refused on its merits', async function () {
+        const rid = 'e3'.repeat(32);
+        const f = strandFixture(rid, { v7Block: 102, trackerTip: 103 });
+        indexerBlockHash(102, STRAND_HASH);
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 103 }));
+        await f.pub.processQueue();
+        expect(f.bcast.called).to.equal(false);
+        expect(readQueue(f.pub.queuePath)).to.have.length(1);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('waits for one indexer block on top of the request block before re-publishing', async function () {
+        const rid = 'e4'.repeat(32);
+        const f = strandFixture(rid, { trackerTip: 101 });
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 101 }));
+        await f.pub.processQueue();
+        expect(f.bcast.called).to.equal(false);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('does not re-publish once the deadline leaves no block for a new v7', async function () {
+        const rid = 'e5'.repeat(32);
+        const f = strandFixture(rid, { trackerTip: 120 });
+        indexerBlockHash(100, STRAND_HASH);
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 119 }));
+        await f.pub.processQueue();
+        expect(f.bcast.called).to.equal(false);
+        expect(readQueue(f.pub.queuePath)).to.have.length(1);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('does not re-publish when the indexer holds a different block at the v7 height', async function () {
+        const rid = 'e6'.repeat(32);
+        const f = strandFixture(rid);
+        indexerBlockHash(100, '1e'.repeat(32));
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 102 }));
+        await f.pub.processQueue();
+        expect(f.bcast.called).to.equal(false);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('does not re-publish after the request is fulfilled or expired', async function () {
+        const rid = 'e7'.repeat(32);
+        const f = strandFixture(rid);
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(new Set());
+        await f.pub.processQueue();
+        expect(f.encoder.getTxStatus.called).to.equal(false);
+        expect(f.bcast.called).to.equal(false);
+        expect(readQueue(f.pub.queuePath)).to.have.length(0);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('bounds re-publishes per request even when every pass proves a fresh stranded v7', async function () {
+        const rid = 'e8'.repeat(32);
+        const f = strandFixture(rid);
+        indexerBlockHash(100, STRAND_HASH, 10);
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 102 }));
+        for (let pass = 0; pass < 5; pass++) await f.pub.processQueue();
+        expect(f.bcast.callCount).to.equal(3);
+        expect(readQueue(f.pub.queuePath)).to.have.length(1);
+    }); });
+
+describe('AttestationPublisher: chain-era stranded v7', function () { afterEach(hookChainEraStrand); it('never re-publishes twice from the same marked txid when the marker write fails', async function () {
+        const rid = 'e9'.repeat(32);
+        const f = strandFixture(rid, { failOn: /^UPDATE/ });
+        indexerBlockHash(100, STRAND_HASH, 10);
+        sinon.stub(f.pub, 'fetchPendingRequestIds').resolves(pendingWithRow(rid, { block: 101, deadline: 120, latest: 102 }));
+        await f.pub.processQueue();
+        await f.pub.processQueue();
+        expect(f.rows[0].txid).to.equal('a1'.repeat(32));
+        expect(f.bcast.callCount).to.equal(1);
+    }); });
 }

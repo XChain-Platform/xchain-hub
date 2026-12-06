@@ -83,6 +83,7 @@ const markers     = require('./publisher/markers.js');
 const retention   = require('./publisher/retention.js');
 const responsible = require('./publisher/responsible.js');
 const sweep       = require('./publisher/sweep.js');
+const republish   = require('./publisher/chain_era_republish.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
 const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
@@ -270,6 +271,6 @@ function installParts(target, parts){
     }
 }
 
-installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep]);
+installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep, republish]);
 
 module.exports = AttestationPublisher;
