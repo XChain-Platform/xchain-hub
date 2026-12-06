@@ -42,7 +42,7 @@ const SHARED_ROWS_DIR = path.resolve(__dirname, '../../../../src/consensus/gate_
 const INDEXER_DIR = process.env.XCHAIN_INDEXER_DIR || path.resolve(__dirname, '../../../../../xchain-indexer');
 const INDEXER_SHARED_ROWS_DIR = path.join(INDEXER_DIR, 'src', 'protocol_changes');
 const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
-    'shared_rows.js': 'a834741de0cc8e04350fcc0ecd1b8376ede2cc5c730a486ee56ce9067d573f71',
+    'shared_rows.js': '0254f4ce8e68ffebc9701062ff61f5a7f0ba32fff90b184d4d183c13a4f0e281',
     'shared_rows_1.js': '9f5e50407eb9e3a13785c7f15e716e50849fdff1be853ed3080904e1d90e7267',
     'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
     'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
@@ -198,5 +198,73 @@ describe('gate_registry: regtest arming at read, the edges @regression @tier1', 
         assert.strictEqual(r.get('stem.X').regtest, 7);
         assert.strictEqual(r.rows()[0][1].regtest, 7);
         assert.strictEqual(r.activeAt('stem.X', 'regtest', null, 7, 0), true);
+    });
+});
+
+// ATTEST v7 binds from regtest genesis; a venue keeps the mirror path by moving the entry above its blocks.
+describe('gate_registry: regtest arming of the ATTEST chain-response gate @regression @tier1', function () {
+    const CHAIN_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION';
+    const CHAIN_ENV = 'XC_ATTEST_CHAIN_RESPONSE_REGTEST_ACTIVATION';
+    const era = require('../../../../src/attestation/response_mirror_era.js');
+
+    function withChainEnv(value, fn) {
+        const saved = process.env[CHAIN_ENV];
+        try {
+            if (value === undefined) delete process.env[CHAIN_ENV];
+            else process.env[CHAIN_ENV] = value;
+            return fn();
+        } finally {
+            if (saved === undefined) delete process.env[CHAIN_ENV];
+            else process.env[CHAIN_ENV] = saved;
+        }
+    }
+
+    it('arms only the bare regtest entry, from its own variable', function () {
+        const rule = REGTEST_ARMING[CHAIN_KEY];
+        assert.deepStrictEqual({ env: rule.env, armedHeight: rule.armedHeight, keys: rule.keys },
+            { env: CHAIN_ENV, armedHeight: 0, keys: ['regtest'] });
+    });
+
+    it('reads the committed 0 when the variable is unset, so a request at genesis is chain era', function () {
+        withChainEnv(undefined, () => {
+            assert.strictEqual(registry.get(CHAIN_KEY).regtest, 0);
+            assert.strictEqual(era.isChainEraRequest('regtest', 0), true);
+            assert.strictEqual(era.isMirrorEraRequest('regtest', 100), false);
+        });
+    });
+
+    it('moves the regtest entry to the venue height, so the hub serves requests below it from the mirror', function () {
+        const committed = withChainEnv(undefined, () => registry.get(CHAIN_KEY));
+        withChainEnv('500', () => {
+            const row = registry.get(CHAIN_KEY);
+            assert.strictEqual(row.regtest, 500);
+            assert.strictEqual(era.isChainEraRequest('regtest', 499), false);
+            assert.strictEqual(era.isChainEraRequest('regtest', 500), true);
+            for (const k of ['mainnet', 'testnet', 'BTC:mainnet', 'BTC:testnet']) {
+                assert.strictEqual(row[k], committed[k], k + ' does not move');
+            }
+        });
+        withChainEnv('9999999999', () => assert.strictEqual(era.isMirrorEraRequest('regtest', 5000000), true));
+    });
+
+    it('keeps the committed 0 for off and armed, since only a height moves a row armed at genesis', function () {
+        for (const value of ['off', 'armed', '']) {
+            withChainEnv(value, () => assert.strictEqual(registry.get(CHAIN_KEY).regtest, 0, JSON.stringify(value)));
+        }
+    });
+
+    it('reads the same row as the sibling indexer registry under every venue value', function () {
+        const entry = path.join(INDEXER_DIR, 'src', 'protocol_changes.js');
+        if (!skipOrFail(this, siblingCheckout(__dirname, entry), 'the indexer gate registry')) return;
+        const indexerRegistry = require(entry);
+        for (const value of [undefined, '500', '9999999999', 'off']) {
+            withChainEnv(value, () => {
+                assert.deepStrictEqual(registry.get(CHAIN_KEY), indexerRegistry.get(CHAIN_KEY), String(value));
+                for (const height of [0, 499, 500, 5000000]) {
+                    assert.strictEqual(registry.activeAt(CHAIN_KEY, 'regtest', 'BTC', height, null),
+                        indexerRegistry.activeAt(CHAIN_KEY, 'regtest', 'BTC', height, null), String(value) + '@' + height);
+                }
+            });
+        }
     });
 });
