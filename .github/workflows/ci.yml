@@ -365,6 +365,8 @@ jobs:
       # sibling checkout above reads the SDK default branch (master): the
       # rate-limit window and flood tests moved into api_rate_limit_window.test.js
       # and the lint-core parity titles changed with the regex nesting gate.
+      # Both are re-taken again at their v1.0.0-train masters (SDK 1.0.1, sync 1.0.0):
+      # the SDK reworded a file-assembly title and sync armed the DOGE mainnet floor.
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
@@ -375,14 +377,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sdk
-          ref: 6196c44bf7be88ef030ec46ed02fd76055975d13
+          ref: 50183cd095cd12f1823caa893f422c6bd16254e8
           path: suite-title-pins/sdk/xchain-sdk
 
       - name: Check out the re-taken sync suite-title pin
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sync
-          ref: c10ffb8451b1c39276e11f35cca9b072225fdddc
+          ref: c1640fa5f02a977e6554e9adb0931fdad0e9adfa
           path: suite-title-pins/sync/xchain-sync
 
       - name: Verify complete sibling checkout roster
