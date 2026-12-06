@@ -186,3 +186,5 @@ addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'heig
     testnet: 165450,
     regtest: 0,
 });
+
+addGate('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });

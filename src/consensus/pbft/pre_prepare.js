@@ -27,6 +27,7 @@
 
 const { PBFT_PREPARE } = require('./message_types.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
+const futurePrePrepare = require('./future_pre_prepare.js');
 const { noteDrop } = require('../diagnostics');
 const { hasNodeLocalParams } = require('../../hub/config_scope.js');
 const { getLogger } = require('../../observability');
@@ -281,6 +282,7 @@ function castPrepare(self, envelope, seq, configDigest) {
 }
 
 module.exports = {
+    ...futurePrePrepare,
 
     async handlePrePrepare(envelope) {
         let { seq, view, configDigest, config, btcBlockHeight } = envelope.data;
@@ -308,6 +310,7 @@ module.exports = {
             } else {
                 let round = followerRoundQuorum(this, { seq, view, envelope, snapshot, weighted, btcBlockHeight });
                 if (!round) return;
+                if (this.holdUncertifiedPrePrepare(envelope, this.memberPubkeySet(snapshot))) return;
                 if (!openFollowerRound(this, { seq, view, config, configDigest, snapshot,
                     weighted: round.weighted, quorum: round.quorum, btcBlockHeight })) return;
             }
@@ -318,6 +321,7 @@ module.exports = {
             return;
         }
 
+        if (this.holdUncertifiedPrePrepare(envelope, this.memberPubkeysForSeq(seq))) return;
         castPrepare(this, envelope, seq, configDigest);
     }
 };

@@ -26,6 +26,7 @@
 'use strict';
 
 const { PBFT_VIEW_CHANGE, PBFT_NEW_VIEW } = require('./message_types.js');
+const { isCertifiedViewRatified } = require('./future_view_activation.js');
 const { noteDrop } = require('../diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -60,6 +61,8 @@ function acceptViewChange(self, view, seq, vcCtx) {
     // cannot hand the round to a node the rest of the federation would
     // not recognize as leader.
     self.view = view;
+    if (isCertifiedViewRatified(self.hub && self.hub.network))
+        self.certifyView(seq, view, self.hasViewChangeSequenceQuorum(seq, view, vcCtx));
     let newLeader = self.getLeader(seq, vcCtx.memberPubkeys || null);
     if (self.isLeaderIdentity(newLeader, self.peerManager.validatorAddr, self.selfPubkey())) {
         logger.info('PBFT: View change to view ' + view + '; this node is the new leader');
@@ -118,6 +121,9 @@ module.exports = {
             this.pendingViewChanges.set(view, new Set());
         }
         this.pendingViewChanges.get(view).add(envelope.sender);
+        const certifiedViewActive = isCertifiedViewRatified(this.hub && this.hub.network);
+        if (certifiedViewActive)
+            this.recordViewChangeSequence(this.pendingViewChanges.get(view), envelope.sender, seq);
 
         let vcCtx = viewChangeContext(this, seq);
         if (vcCtx.quorum === 0) return;
@@ -130,6 +136,8 @@ module.exports = {
             this.pendingViewChangePubkeys.set(view, new Set());
         let vcPk = this.resolveSenderPubkey(envelope);
         if (vcPk) this.pendingViewChangePubkeys.get(view).add(vcPk);
+        if (certifiedViewActive && vcPk)
+            this.recordViewChangeSequence(this.pendingViewChangePubkeys.get(view), vcPk, seq);
 
         if (this.quorumMet(vcCtx, this.pendingViewChanges.get(view), this.pendingViewChangePubkeys.get(view)))
             acceptViewChange(this, view, seq, vcCtx);
@@ -159,8 +167,13 @@ module.exports = {
         let { view, seq } = envelope.data;
         if (typeof view !== 'number' || typeof seq !== 'number') return;
 
-        // A NEW_VIEW must advance the view, never rewind it.
-        if (view <= this.view) return;
+        // A node may already be at an uncertified target after its own timeout,
+        // or after certifying another sequence at the same view.
+        // NEW_VIEW has no height. Record releases once ratified so proposals at
+        // the registry activation height can use them when admission turns on.
+        const certifiedViewActive = isCertifiedViewRatified(this.hub && this.hub.network);
+        if (view < this.view || (view === this.view &&
+            (!certifiedViewActive || this.isViewCertified(seq, view)))) return;
 
         // Validate the announcer against the claimed view's designated leader,
         // evaluated at the CLAIMED view rather than the local one. With no
@@ -190,6 +203,7 @@ module.exports = {
 
         this.view = view;
         logger.info('PBFT: New view ' + view + ' announced by ' + envelope.sender);
+        if (certifiedViewActive) return this.certifyView(seq, view);
     },
 
     // Initiate a view change (called when leader times out). The weighted context
@@ -198,6 +212,7 @@ module.exports = {
     // though the proposal is gone.
     initiateViewChange(seq, lockedQuorum, lockedWeighted, lockedValidators, lockedMemberPubkeys) {
         this.view++;
+        if (isCertifiedViewRatified(this.hub && this.hub.network)) this.pruneFuturePrePrepares();
         logger.info('PBFT: Initiating view change to view ' + this.view + ' (seq ' + seq + ')');
 
         // Stash the round-locked quorum CONTEXT for this seq so handleViewChange
@@ -231,10 +246,15 @@ module.exports = {
             this.pendingViewChanges.set(this.view, new Set());
         }
         this.pendingViewChanges.get(this.view).add(this.peerManager.validatorAddr);
+        const certifiedViewActive = isCertifiedViewRatified(this.hub && this.hub.network);
+        if (certifiedViewActive)
+            this.recordViewChangeSequence(this.pendingViewChanges.get(this.view), this.peerManager.validatorAddr, seq);
         if (lockedWeighted) {
             if (!this.pendingViewChangePubkeys.has(this.view))
                 this.pendingViewChangePubkeys.set(this.view, new Set());
             this.addSelfPubkey(this.pendingViewChangePubkeys.get(this.view));
+            if (certifiedViewActive && this.selfPubkey())
+                this.recordViewChangeSequence(this.pendingViewChangePubkeys.get(this.view), this.selfPubkey(), seq);
         }
     }
 };
