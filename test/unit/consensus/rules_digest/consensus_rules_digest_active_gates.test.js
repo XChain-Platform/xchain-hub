@@ -34,9 +34,9 @@ function stubRegistryRow(key, table) {
 // The zero-confirmation flip's three appended SHARED_GATES rows (§8), plus the two
 // helpers a ROLLCALL v1 publisher and the rules-aware capability set filter both read.
 function registerGateInventoryTest() {
-    it('is sorted, has 49 entries, and contains the gates the last trains append', function () {
+    it('is sorted, has 51 entries, and contains the gates the last trains append', function () {
         const keys = crd.knownGateKeys();
-        expect(keys).to.have.lengthOf(50, 'SHARED_GATES total entry count moved; re-derive this floor before changing it');
+        expect(keys).to.have.lengthOf(51, 'SHARED_GATES total entry count moved; re-derive this floor before changing it');
         expect(keys).to.deep.equal([...keys].sort());
         expect(keys).to.include.members([
             'attest_zero_conf_activation.ATTEST_ZERO_CONF_ACTIVATION',
@@ -78,7 +78,8 @@ function registerGateInventoryTest() {
             'remote_token_admission_activation.REMOTE_TOKEN_ADMISSION_ACTIVATION',
             'archive_rollcall_presence_activation.ARCHIVE_ROLLCALL_PRESENCE_ACTIVATION',
             'checkpoint_supersede_activation.CHECKPOINT_SUPERSEDE_ACTIVATION',
-            'revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION'
+            'revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION',
+            'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION'
         ]);
     });
 }
@@ -112,7 +113,7 @@ function registerPinnedDigestTest() {
             for (const [p] of saved) delete require.cache[p];
             const fresh = require('../../../../src/consensus_rules_digest.js');
             expect(fresh.computeConsensusRulesDigest().digest)
-                .to.equal('47af6d3a51d1025a14af2116af776bc720a391d704c32beee3bf42a33d2ef956',
+                .to.equal('e51c095ccfe313107feca481a58401b343d281c653aa998357c00bb7045d3680',
                     'the consensus rules digest moved; a gate was added, removed, reordered or re-armed');
         } finally {
             for (const [p, mod] of saved) { if (mod === undefined) delete require.cache[p]; else require.cache[p] = mod; }
@@ -153,7 +154,7 @@ function registerGateOrderingTest() {
                 'list_share_producer_activation', 'list_meta_activation', 'mirror_admission_margin_activation',
                 'order_match_price_cross_activation', 'remote_token_admission_activation',
                 'archive_rollcall_presence_activation', 'checkpoint_supersede_activation',
-                'revive_discriminator_activation']);
+                'revive_discriminator_activation', 'attest_chain_response_activation']);
     });
 }
 

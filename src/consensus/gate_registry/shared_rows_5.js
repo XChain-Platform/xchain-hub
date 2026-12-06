@@ -385,4 +385,13 @@ addGate('stateHash.ATTEST_BATCH_HEAD_STATE_HASH_ACTIVATION', 'height', {
     testnet: UNARMED,
     regtest: 0,
 });
+// attest_chain_response_activation: requests admitted at or above this BTC
+// height carry their signed response certificate in an ATTEST v7 transaction.
+addGate('attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION', 'height', {
+    'BTC:mainnet': 985000,
+    'BTC:testnet': 166000,
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
 // SHARED-GATES END

@@ -108,7 +108,7 @@ class AttestationConsensus extends EventEmitter {
         let quorum = this.admittableQuorum(rid, roundState);
         if(quorum === null) return;
 
-        let { myPubkey, myBody, myMeta, myStatus, requestBlock, mirrorEra, myEffective } = this.ownProposalFields(roundState);
+        let { myPubkey, myBody, myMeta, myStatus, requestBlock, mirrorEra, chainEra, myEffective } = this.ownProposalFields(roundState);
         // The ADMISSION map for this round, resolved once here for the same reason
         // myEffective is: every canonical below reads the round's stored value rather
         // than re-resolving a tip that moves under it. An attest response is read by
@@ -127,9 +127,13 @@ class AttestationConsensus extends EventEmitter {
                 return;
             }
         }
-        let mySig     = this.signCanonical(rid, roundState.providerId, myBody, myStatus, myMeta, requestBlock, myEffective, myAdmit);
+        // The leader must not sign a body the selected response wire cannot carry.
+        let mySig = this.responseBodyWithinCap(myBody, chainEra)
+            ? this.signCanonical(rid, roundState.providerId, myBody, myStatus, myMeta, requestBlock, myEffective, myAdmit)
+            : null;
         this.openRound(rid, roundState, { quorum: quorum, myPubkey: myPubkey, myBody: myBody, myMeta: myMeta,
-            myStatus: myStatus, mirrorEra: mirrorEra, myEffective: myEffective, myAdmit: myAdmit, mySig: mySig });
+            myStatus: myStatus, mirrorEra: mirrorEra, chainEra: chainEra,
+            myEffective: myEffective, myAdmit: myAdmit, mySig: mySig });
     }
 
     readPeerAdmitBlocks(pending, d){

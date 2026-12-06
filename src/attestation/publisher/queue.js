@@ -26,6 +26,7 @@ const fs       = require('fs');
 const nodeUtil = require('node:util');
 const { isAmbiguousSendError } = require('../../lib/guards/idempotent_broadcast.js');
 const { rewriteFileAtomically, splitJsonLines } = require('../../lib/fs/durable_file.js');
+const { encodeAdmitBlocks } = require('../../consensus/gates/mirror_admission_gate.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -205,7 +206,8 @@ module.exports = {
     // binary payloads round-trip losslessly through the pipe-delimited
     // format and so the indexer's signature verification hashes the same
     // bytes the hub signed.
-    buildAttestationResponseWire({ requestId, providerId, responseBody, status, meta, signatures }){
+    buildAttestationResponseWire({ requestId, providerId, responseBody, status, meta, signatures,
+                                   chainEra, effectiveTime, admitBlocks }){
         let bodyBuf;
         if (Buffer.isBuffer(responseBody))      bodyBuf = responseBody;
         else if (responseBody == null)          bodyBuf = Buffer.alloc(0);
@@ -213,14 +215,18 @@ module.exports = {
         let bodyB64 = bodyBuf.toString('base64');
         let parts = [
             'ATTEST',
-            '1',
+            chainEra ? '7' : '1',
             String(requestId).toLowerCase(),
             String(providerId),
             bodyB64,
             String(status),
-            String(meta || ''),
-            String(signatures.length)
+            String(meta || '')
         ];
+        if(chainEra){
+            parts.push(effectiveTime == null ? '' : String(effectiveTime));
+            parts.push(admitBlocks == null ? '' : encodeAdmitBlocks(admitBlocks));
+        }
+        parts.push(String(signatures.length));
         for (let s of signatures){
             parts.push(String(s.pubkey).toLowerCase());
             parts.push(String(s.sig).toLowerCase());

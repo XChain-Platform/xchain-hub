@@ -175,4 +175,12 @@ describe('attestation_responses catch-up verifier', function () {
             .to.equal('attestation response request position differs from local state');
         expect(badPosition.mirror.verifyGossipedRow.called).to.equal(false);
     });
+
+    it('refuses a catch-up mirror row when the local request is chain era', async function () {
+        const f = fixture({ ok: true, error: null });
+        f.mirror.isMirrorEra.returns(false);
+        expect((await attestationVerifier.verifyAttestationResponseRow(f.row, { hub: f.hub })).reason)
+            .to.equal('local attestation request is not in the response mirror era');
+        expect(f.mirror.verifyGossipedRow.called).to.equal(false);
+    });
 });

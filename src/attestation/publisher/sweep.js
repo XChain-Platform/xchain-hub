@@ -24,6 +24,7 @@
 
 const axios    = require('axios');
 const nodeUtil = require('node:util');
+const { isChainEraRequest } = require('../response_mirror_era.js');
 const { PENDING_PAGE_LIMIT } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -111,7 +112,7 @@ module.exports = {
                 continue;
             }
 
-            let spendToken = await this.armReplaySend(rid, entryStatus, drop);
+            let spendToken = await this.armReplaySend(rid, entryStatus, drop, entry);
             if (!spendToken) continue;
 
             replayed += await this.replayEntry(entry, rid, entryStatus, rank, broadcaster, spendToken, drop);
@@ -123,13 +124,17 @@ module.exports = {
 
     // The durable half of the decision to spend on a replay, in the order it ran
     // inline. Returns the spend reservation, or null when the entry stays queued.
-    async armReplaySend(rid, entryStatus, drop){
+    async armReplaySend(rid, entryStatus, drop, entry){
         // The guard the pending-set check above cannot give us. A
         // response the PREVIOUS process broadcast is still pending here (accepted
         // but unmined), and both in-process guards died with that process, so
         // without a durable marker this sweep pays a second BTC fee for it.
         let gate = await this.durableSendGate(rid, entryStatus);
-        if (gate === 'sent'){ drop.add(rid); return null; }
+        if (gate === 'sent'){
+            let disposition = await this.chainEraReplayDisposition(rid, entryStatus, entry);
+            if (disposition === 'landed'){ drop.add(rid); return null; }
+            if (disposition !== 'republish') return null;
+        }
         if (gate === 'defer') return null;   // retained, retried on a later sweep
 
         // Per-window BTC spend ceiling. When exhausted, retain the
@@ -151,6 +156,43 @@ module.exports = {
             return null;   // retained, retried on a later sweep
         }
         return spendToken;
+    },
+
+    // A confirmed publication marker normally closes the spend forever. Chain-era
+    // responses are different: a BTC reorg can remove the v7 and return its request
+    // to pending. When the encoder confirms the marked txid is now unknown, reopen
+    // exactly that publication. Mempool and chain answers keep the marker closed;
+    // an unavailable lookup fails closed and retains the WAL entry for a later pass.
+    async chainEraReplayDisposition(rid, entryStatus, entry){
+        if(entryStatus !== 'ok' || !entry ||
+           !isChainEraRequest(this.hub && this.hub.network, Number(entry.requestBlock))) return 'landed';
+        // durableSendGate marks a confirmed row in process. Chain-era rows must
+        // remain eligible for this status check on the next pass when lookup fails.
+        this._publishedRequests.delete(rid);
+        this._publishedRequests.delete(this.publicationKey(rid, entryStatus));
+        let marker;
+        try {
+            marker = await this.getPublishedMarker(rid);
+        } catch(e){
+            logger.warn('AttestationPublisher: cannot re-check chain-era marker for ' + rid.substring(0,16) +
+                        '...; retaining queued response: ' + (e && e.message ? e.message : e));
+            return 'hold';
+        }
+        let txid = marker && marker.txid;
+        if(typeof txid !== 'string' || !/^[0-9a-f]{64}$/.test(txid) ||
+           !this.encoder || typeof this.encoder.getTxStatus !== 'function') return 'hold';
+        let location;
+        try {
+            location = await this.encoder.getTxStatus(txid);
+        } catch(e){
+            logger.warn('AttestationPublisher: chain-era transaction lookup failed for ' + rid.substring(0,16) +
+                        '...; retaining queued response: ' + (e && e.message ? e.message : e));
+            return 'hold';
+        }
+        if(!location || location.status !== 'unknown') return 'landed';
+        logger.warn('AttestationPublisher: chain-era response ' + rid.substring(0,16) +
+                    '... is pending but its published v7 txid is unknown after a BTC reorg; re-publishing');
+        return 'republish';
     },
 
     // This entry's step-in rank, or null when the sweep must leave it alone: it is

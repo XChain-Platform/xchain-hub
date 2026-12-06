@@ -34,7 +34,7 @@ const { buildResponseCanonicalRaw } = require('../../../../src/attestation/attes
 const { DB_METHODS } = require('../../../helpers/mockHub.js');
 
 const RID = '11'.repeat(32);
-const REQUEST_BLOCK = 120, REQUEST_ACTION = 4400, EFFECTIVE_TIME = 1770000120;
+const REQUEST_BLOCK = 152000, REQUEST_ACTION = 4400, EFFECTIVE_TIME = 1770000120;
 const BODY = 'the agreed body', META = '200', PROVIDER = 'http_get';
 const IDENTITIES = ['01', '02', '03', '04'].map(b => new ValidatorIdentity(b.repeat(32)));
 const pk = (id) => id.getPubkeyHex().toLowerCase();
@@ -47,7 +47,7 @@ function canonical(){
         responseHash: crypto.createHash('sha256').update(Buffer.from(BODY, 'utf8')).digest('hex'),
         status: 'ok', meta: META, effectiveTime: EFFECTIVE_TIME
     });
-    if(eq.isEquivHeaderActive(REQUEST_BLOCK, 'regtest'))
+    if(eq.isEquivHeaderActive(REQUEST_BLOCK, 'testnet'))
         raw = eq.buildEquivCanonical(eq.ENGINE_TAGS.ATTEST, RID, 0, raw);
     return raw;
 }
@@ -55,7 +55,7 @@ function canonical(){
 function payload(signers, canon){
     let sigs = signers.map(id => ({ pubkey: pk(id), sig: id.sign(canon || canonical()) }));
     return {
-        network: 'regtest', request_id: RID, request_action_index: REQUEST_ACTION,
+        network: 'testnet', request_id: RID, request_action_index: REQUEST_ACTION,
         request_block_index: REQUEST_BLOCK, provider_id: PROVIDER, status: 'ok',
         response_payload: BODY,
         response_hash: crypto.createHash('sha256').update(Buffer.from(BODY, 'utf8')).digest('hex'),
@@ -100,7 +100,7 @@ function makeMirror(){
     round.computeResponsibleSet = () => [A, B, C].map(id => ({ pubkey: pk(id) }));
     let validators = IDENTITIES.map((id, i) => ({ pubkey: pk(id), source: 's' + i, weight: '100000' }));
     let hub = {
-        network: 'regtest', db: makeDb(),
+        network: 'testnet', db: makeDb(),
         hubDbBroadcaster: { broadcastRow: sinon.stub() },
         peerManager: Object.assign(new EventEmitter(), { broadcast: sinon.stub() }),
         attestationConsensus: consensus, attestationRound: round,
@@ -113,9 +113,9 @@ function makeMirror(){
         resolveBtcIndexerUrl: async () => 'http://indexer.invalid/api'
     };
     consensus.hub = hub;
-    sinon.stub(axios, 'post').resolves({ data: { result: { latest_block_index: 130, count: 1, requests: [{
+    sinon.stub(axios, 'post').resolves({ data: { result: { latest_block_index: 152010, count: 1, requests: [{
         request_id: RID, block_index: REQUEST_BLOCK, action_index: REQUEST_ACTION,
-        deadline_block: 200, redundancy: 2, provider_id: PROVIDER, request_status: 'pending' }] } } });
+        deadline_block: 152100, redundancy: 2, provider_id: PROVIDER, request_status: 'pending' }] } } });
     return { hub, mirror: new AttestationResponseMirror(hub) };
 }
 

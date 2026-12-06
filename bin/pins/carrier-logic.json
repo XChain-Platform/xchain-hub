@@ -37,7 +37,7 @@
     },
     "consensus_rules_digest": {
       "path": "src/consensus_rules_digest.js",
-      "hash": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
+      "hash": "e0d086863cc2b50f13063b11c576dea54d86a3ee5ab0833774bec33141383dd0",
       "twins": [
         "xchain-indexer"
       ],
@@ -906,6 +906,13 @@
       "from": "0e122379d3090a0b70dc6983592f9b4254e36adcaec682305c3390e1b04d7d61",
       "to": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
       "reason": "return REVIVE_DISCRIMINATOR_ACTIVATION to the shared digest under the wire-safe stem revive_discriminator_activation",
+      "date": "2026-12-05"
+    },
+    {
+      "id": "consensus_rules_digest",
+      "from": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
+      "to": "e0d086863cc2b50f13063b11c576dea54d86a3ee5ab0833774bec33141383dd0",
+      "reason": "append attest chain response activation to the shared rules digest",
       "date": "2026-12-05"
     }
   ]

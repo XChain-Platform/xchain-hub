@@ -45,6 +45,9 @@ module.exports = {
     // number spelling to drift between two hubs' copies of one logical row, and the
     // on-chain batch (§6.1) puts those columns on chain verbatim.
     gossipRow(row){
+        // Defensive send-side era gate. Local production and received-row ingest
+        // already apply it, but no caller may gossip a chain-era row directly.
+        if(!row || !this.isMirrorEra(Number(row.request_block_index))) return;
         let pm = this.hubPeerManager();
         if(!pm || typeof pm.broadcast !== 'function') return;
         let data = {};

@@ -25,6 +25,7 @@ const AttestationConsensus = require('../../../../src/attestation/consensus.js')
 const ValidatorIdentity    = require('../../../../src/validators/identity.js');
 const {
     ATTEST_RESPONSE_BODY_MAX_BYTES,
+    ATTEST_CHAIN_BODY_MAX_BYTES,
     bodyByteLength,
     assertBodyWithinCap
 } = require('../../../../src/attestation/attest_response_body_cap.js');
@@ -34,7 +35,7 @@ const META     = 'tag=1';
 const PROVIDER = 'http_get';
 const NOW      = 1780000000;
 const LEGACY_BLK = 10;   // no network below arms the mirror, so any block is legacy era
-const MIRROR_BLK = 500;  // regtest arms the mirror at genesis (the attest_response_mirror_activation registry row)
+const MIRROR_BLK = 152000;  // testnet mirror era before the chain-response and admission gates
 
 // Bodies straddling the cap. Plain ASCII, so byte length equals Buffer length
 // directly; the multibyte cases below prove the measurement is bytes, not
@@ -75,6 +76,13 @@ describe('ATTEST_RESPONSE_BODY_MAX_BYTES module', function () {
 
     it('is frozen at 8189', function () {
         expect(ATTEST_RESPONSE_BODY_MAX_BYTES).to.equal(8189);
+        expect(ATTEST_CHAIN_BODY_MAX_BYTES).to.equal(5120);
+    });
+
+    it('selects the 5120-byte chain-era cap without changing the legacy cap', function () {
+        expect(assertBodyWithinCap(Buffer.alloc(5120), true)).to.equal(true);
+        expect(assertBodyWithinCap(Buffer.alloc(5121), true)).to.equal(false);
+        expect(assertBodyWithinCap(Buffer.alloc(5121), false)).to.equal(true);
     });
 
     it('measures a Buffer by its own length', function () {
@@ -154,7 +162,7 @@ describe('LEADER: propose() refuses an over-cap body before broadcasting (legacy
     });
 
     it('refuses the same way in the MIRROR era', async function () {
-        let e = makeEngine('regtest');  // regtest is armed at genesis
+        let e = makeEngine('testnet');
         sinon.stub(e.engine, 'nowSeconds').returns(NOW);
         await e.engine.propose(RID, {
             request:      { request_id: RID, block_index: MIRROR_BLK, deadline_block: MIRROR_BLK + 100 },
@@ -172,6 +180,38 @@ describe('LEADER: propose() refuses an over-cap body before broadcasting (legacy
         expect(pending.mirrorEra).to.equal(true);
         expect(pending.proposals.has(e.me)).to.equal(false);
         expect(e.broadcast.called).to.equal(false);
+        clearTimer(pending);
+    });
+});
+
+describe('CHAIN ERA: leader refuses a body above 5120 before signing', function () {
+    it('accepts 5120 and refuses 5121 without calling identity.sign for the refused body', async function () {
+        let accepted = makeEngine('regtest');
+        await accepted.engine.propose(RID, {
+            request: { request_id: RID, block_index: 1, deadline_block: 101 },
+            providerId: PROVIDER, redundancy: 3, snapshot: { validators: [] },
+            responsible: [{ pubkey: accepted.me }, { pubkey: accepted.peerKey }, { pubkey: accepted.thirdKey }],
+            leaderPubkey: accepted.me, role: 'leader',
+            myProposal: { body: Buffer.alloc(ATTEST_CHAIN_BODY_MAX_BYTES), meta: META, status: 'ok' },
+            pinnedConsensusStrategy: 'byte_equality', pinnedMaxResponseBytes: 65536
+        });
+        expect(accepted.engine.pending.get(RID).proposals.has(accepted.me)).to.equal(true);
+        clearTimer(accepted.engine.pending.get(RID));
+
+        let refused = makeEngine('regtest');
+        let sign = sinon.spy(refused.identity, 'sign');
+        await refused.engine.propose(RID, {
+            request: { request_id: RID, block_index: 1, deadline_block: 101 },
+            providerId: PROVIDER, redundancy: 3, snapshot: { validators: [] },
+            responsible: [{ pubkey: refused.me }, { pubkey: refused.peerKey }, { pubkey: refused.thirdKey }],
+            leaderPubkey: refused.me, role: 'leader',
+            myProposal: { body: Buffer.alloc(ATTEST_CHAIN_BODY_MAX_BYTES + 1), meta: META, status: 'ok' },
+            pinnedConsensusStrategy: 'byte_equality', pinnedMaxResponseBytes: 65536
+        });
+        let pending = refused.engine.pending.get(RID);
+        expect(pending.chainEra).to.equal(true);
+        expect(pending.proposals.has(refused.me)).to.equal(false);
+        expect(sign.called).to.equal(false);
         clearTimer(pending);
     });
 });

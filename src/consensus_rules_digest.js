@@ -160,7 +160,10 @@ const SHARED_GATES = [
     ['checkpoint_supersede_activation',         ['CHECKPOINT_SUPERSEDE_ACTIVATION']],
     // The hub and indexer derive slashable cross-chain round ids under this gate. A one-sided
     // activation changes the canonical, so it must be visible in the signed cross-repo digest.
-    ['revive_discriminator_activation',         ['REVIVE_DISCRIMINATOR_ACTIVATION']]
+    ['revive_discriminator_activation',         ['REVIVE_DISCRIMINATOR_ACTIVATION']],
+    // Chain-carried ATTEST responses: both sides must select the same request era.
+    // Appended last so older digest preimages retain their ordering.
+    ['attest_chain_response_activation',        ['ATTEST_CHAIN_RESPONSE_ACTIVATION']]
 ];
 
 // A per-network height at or above this value is a far-future placeholder, not an

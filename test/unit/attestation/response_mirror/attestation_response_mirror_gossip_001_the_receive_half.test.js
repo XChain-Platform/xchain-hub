@@ -47,10 +47,10 @@ const { buildResponseCanonicalRaw } = require('../../../../src/attestation/attes
 const { DB_METHODS } = require('../../../helpers/mockHub.js');
 
 const RID            = '11'.repeat(32);
-const REQUEST_BLOCK  = 120;
+const REQUEST_BLOCK  = 152000;
 const REQUEST_ACTION = 4400;
-const DEADLINE_BLOCK = 200;
-const LATEST_BLOCK   = 130;
+const DEADLINE_BLOCK = 152100;
+const LATEST_BLOCK   = 152010;
 const EFFECTIVE_TIME = 1770000120;
 const BODY           = 'the agreed body';
 const META           = '200';
@@ -61,7 +61,7 @@ const IDENTITIES = ['01', '02', '03', '04'].map(b => new ValidatorIdentity(b.rep
 
 // ---------------------------------------------------------------------------
 // Canonical + row construction, derived from the protocol modules rather than
-// from the engine. On regtest the EQUIV header is armed at 0, so the wrapper is
+// from the engine. On testnet the EQUIV header is armed before this request, so the wrapper is
 // applied here exactly as AttestationConsensus.buildCanonical applies it.
 // ---------------------------------------------------------------------------
 function canonicalFor(overrides){
@@ -77,7 +77,7 @@ function canonicalFor(overrides){
         meta:          o.meta,
         effectiveTime: o.effectiveTime
     });
-    if(eq.isEquivHeaderActive(o.requestBlock, 'regtest'))
+    if(eq.isEquivHeaderActive(o.requestBlock, 'testnet'))
         raw = eq.buildEquivCanonical(eq.ENGINE_TAGS.ATTEST, o.requestId, 0, raw);
     return raw;
 }
@@ -86,7 +86,7 @@ function canonicalFor(overrides){
 // identities co-sign; `signCanonical` lets a case sign the WRONG bytes.
 function gossipPayload(overrides){
     let o = Object.assign({
-        signWith: IDENTITIES, signCanonical: canonicalFor(), network: 'regtest',
+        signWith: IDENTITIES, signCanonical: canonicalFor(), network: 'testnet',
         requestBlock: REQUEST_BLOCK, requestAction: REQUEST_ACTION, requestId: RID,
         status: 'ok', body: BODY, meta: META, effectiveTime: EFFECTIVE_TIME
     }, overrides || {});
@@ -185,7 +185,7 @@ function makeHub(overrides){
     let consensus = Object.create(AttestationConsensus.prototype);
     let round     = Object.create(AttestationRound.prototype);
     let hub = Object.assign({
-        network:              'regtest',
+        network:              'testnet',
         db:                   makeDb(),
         hubDbBroadcaster:     { broadcastRow: sinon.stub() },
         peerManager:          Object.assign(new EventEmitter(), { broadcast: sinon.stub() }),
@@ -271,7 +271,7 @@ describe('AttestationResponseMirror: ATTEST_RESULT gossip', function () { afterE
             let post   = stubRequestLookup([localRequest()]);
             await mirror.start();
 
-            await mirror.handleResult({ type: ATTEST_RESULT, data: gossipPayload({ network: 'testnet' }) });
+            await mirror.handleResult({ type: ATTEST_RESULT, data: gossipPayload({ network: 'mainnet' }) });
 
             expect(hub.db.table).to.have.length(0);
             expect(post.callCount).to.equal(0);

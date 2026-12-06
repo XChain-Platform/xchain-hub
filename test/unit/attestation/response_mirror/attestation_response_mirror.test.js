@@ -85,7 +85,7 @@ function makeHub(overrides){
     overrides = overrides || {};
     let consensus = new EventEmitter();
     let hub = Object.assign({
-        network:              'regtest',   // ATTEST_RESPONSE_MIRROR_ACTIVATION.regtest === 0
+        network:              'testnet',
         attestationConsensus: consensus,
         db:                   makeDb(),
         hubDbBroadcaster:     { broadcastRow: sinon.stub() }
@@ -100,7 +100,7 @@ function makeHub(overrides){
 function finalizedEvent(overrides){
     return Object.assign({
         requestId:     RID,
-        request:       { block_index: 120, action_index: 4400, redundancy: 2 },
+        request:       { block_index: 152000, action_index: 4400, redundancy: 2 },
         providerId:    'http_get',
         responseBody:  Buffer.from('the agreed body', 'utf8'),
         meta:          '200',
@@ -190,7 +190,7 @@ describe('the 10-second pending eviction', function () {
             let row = hub.db.table[0];
             expect(row.response_payload).to.equal('the agreed body');
             expect(row.effective_time).to.equal(1770000120);
-            expect(row.request_block_index).to.equal(120);
+            expect(row.request_block_index).to.equal(152000);
             expect(row.status).to.equal('ok');
             expect(JSON.parse(row.signer_pubkeys)).to.deep.equal([PUB_A, PUB_B]);
         });
@@ -251,10 +251,10 @@ describe('below the activation height', function () {
             let m   = new AttestationResponseMirror(hub);
             await m.start();
 
-            hub._consensus.emit('request:finalized', finalizedEvent({ request: { block_index: 999999 } }));
+            hub._consensus.emit('request:finalized', finalizedEvent({ request: { block_index: 984999 } }));
             await settle();
 
-            const active = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 999999, null);
+            const active = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 984999, null);
             expect(hub.db.queries).to.have.length(active ? 2 : 0);
             expect(hub.hubDbBroadcaster.broadcastRow.calledOnce).to.equal(active);
         });
@@ -289,9 +289,9 @@ it('writes every column the snapshot route selects, with the values the round si
         for(let col of AttestationResponseMirror.MIRROR_COLUMNS)
             expect(row, 'column ' + col + ' must be written').to.have.property(col);
 
-        expect(row.network).to.equal('regtest');
+        expect(row.network).to.equal('testnet');
         expect(row.request_id).to.equal(RID);
-        expect(row.request_block_index).to.equal(120);
+        expect(row.request_block_index).to.equal(152000);
         expect(row.request_action_index).to.equal(4400);
         expect(row.provider_id).to.equal('http_get');
         expect(row.status).to.equal('ok');

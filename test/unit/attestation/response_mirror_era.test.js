@@ -28,7 +28,8 @@ const path = require('path');
 const { expect } = require('chai');
 
 const gateRegistry = require('../../../src/consensus/gate_registry');
-const { ATTEST_RESPONSE_MIRROR_KEY, isMirrorEraRequest } = require('../../../src/attestation/response_mirror_era.js');
+const { ATTEST_RESPONSE_MIRROR_KEY, ATTEST_CHAIN_RESPONSE_KEY,
+        isChainEraRequest, isMirrorEraRequest } = require('../../../src/attestation/response_mirror_era.js');
 const AttestationPublisher      = require('../../../src/attestation/publisher');
 const AttestationResponseMirror = require('../../../src/attestation/response_mirror');
 const AttestationConsensus      = require('../../../src/attestation/consensus');
@@ -56,15 +57,20 @@ describe('ATTEST response mirror era: one predicate for publisher, mirror and co
     });
 
     for (const network of NETWORKS) {
-        it(`follows the registry row on ${network}: on at and above the height, off below it and on an unarmed network`, () => {
+        it(`bounds the mirror interval on ${network} at the chain-response gate`, () => {
             let t = threshold(network);
             if (typeof t !== 'number') {
                 for (const h of heightsFor(network)) expect(isMirrorEraRequest(network, h), `h=${h}`).to.equal(false);
                 return;
             }
-            expect(isMirrorEraRequest(network, t)).to.equal(true);
-            expect(isMirrorEraRequest(network, t + 1)).to.equal(true);
+            let chain = gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY);
+            let c = chain['BTC:' + network] === undefined ? chain[network] : chain['BTC:' + network];
+            expect(isMirrorEraRequest(network, t)).to.equal(t < c);
+            expect(isMirrorEraRequest(network, t + 1)).to.equal(t + 1 < c);
             if (t > 0) expect(isMirrorEraRequest(network, t - 1)).to.equal(false);
+            expect(isChainEraRequest(network, c)).to.equal(true);
+            expect(isMirrorEraRequest(network, c)).to.equal(false);
+            if(c > 0) expect(isChainEraRequest(network, c - 1)).to.equal(false);
         });
 
         it(`gives the mirror, consensus and the publisher the same answer on ${network} at every height`, () => {
@@ -81,6 +87,13 @@ describe('ATTEST response mirror era: one predicate for publisher, mirror and co
             }
         });
     }
+
+    it('reads chain era with coin BTC while bare mainnet and testnet stay unarmed', () => {
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).mainnet).to.equal(9999999999);
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).testnet).to.equal(9999999999);
+        expect(isChainEraRequest('mainnet', 985000)).to.equal(true);
+        expect(isChainEraRequest('testnet', 166000)).to.equal(true);
+    });
 
     it('leaves no reader that asks the registry for the mirror row directly', () => {
         for (const rel of ['response_mirror.js', 'consensus/effective_time.js', 'publisher/on_finalized.js']) {

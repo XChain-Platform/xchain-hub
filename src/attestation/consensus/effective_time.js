@@ -23,7 +23,7 @@
 'use strict';
 // Era selection, keyed on the REQUEST's own block (never the response's).
 // The mirror era predicate, shared with the publisher and the mirror so the three cannot drift.
-const { isMirrorEraRequest } = require('../response_mirror_era.js');
+const { isChainEraRequest, isMirrorEraRequest } = require('../response_mirror_era.js');
 // The spelling rule the appended field must obey, from the same byte-twinned
 // module as the canonical; never reimplement it here.
 const { isCanonicalIntSpelling } = require('../attest_response_canonical.js');
@@ -67,6 +67,10 @@ module.exports = {
     // is fixed the moment it is admitted and cannot move under it mid-round.
     isMirrorEra(requestBlock){
         return isMirrorEraRequest(this.hub && this.hub.network, requestBlock);
+    },
+
+    isChainEra(requestBlock){
+        return isChainEraRequest(this.hub && this.hub.network, requestBlock);
     },
 
     // The forward margin this hub stamps and bounds against. Resolved per call

@@ -368,4 +368,28 @@ describe('AttestationPublisher: effector-safety guards', function () { afterEach
         expect(bcast.called, 'a second BTC fee for an already-sent response').to.equal(false);
         expect(readQueue(pub.queuePath).length).to.equal(0);
     }); });
+
+describe('AttestationPublisher: chain-era reorg replay', function () { afterEach(hookAt68170); it('re-publishes a pending v7 when its durable marker txid is unknown', async function () {
+        const rid = 'd7'.repeat(32);
+        const oldTxid = 'ab'.repeat(32);
+        const rows = [{ request_id: rid, txid: oldTxid, sent_at: new Date(),
+                        sent_statuses: 'ok', intent_status: null }];
+        const db = makeMarkerDb(rows);
+        const pub = makePublisher(MY_PUB, { db, network: 'regtest' });
+        const bcast = sinon.stub().resolves({ txid: 'cd'.repeat(32) });
+        const getTxStatus = sinon.stub().resolves({ status: 'unknown' });
+        pub.setBroadcastHook(bcast);
+        pub.setEncoder({ getTxStatus });
+        sinon.stub(pub, 'fetchPendingRequestIds').resolves(new Set([rid]));
+        writeQueue(pub.queuePath, [{ ts: Date.now() - 10 * 60000, requestId: rid,
+            wire: 'ATTEST|7|' + rid, status: 'ok', requestBlock: 1,
+            responsible: [MY_PUB], leaderPubkey: MY_PUB }]);
+
+        await pub.processQueue();
+
+        expect(getTxStatus.calledOnceWithExactly(oldTxid)).to.equal(true);
+        expect(bcast.calledOnce).to.equal(true);
+        expect(readQueue(pub.queuePath)).to.deep.equal([]);
+        expect(rows[0].txid).to.equal('cd'.repeat(32));
+    }); });
 }

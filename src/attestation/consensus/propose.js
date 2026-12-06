@@ -24,11 +24,15 @@
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 // Body-size ceiling every proposed/signed response must clear, leader and
 // follower alike (spec §5.3, D40/D41, row 9). Applies in both canonical eras.
-const { ATTEST_RESPONSE_BODY_MAX_BYTES, bodyByteLength, assertBodyWithinCap } = require('../attest_response_body_cap.js');
+const { bodyByteLength, bodyCapForEra, assertBodyWithinCap } = require('../attest_response_body_cap.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const { ATTEST_PROPOSE } = require('./constants.js');
 module.exports = {
+    responseBodyWithinCap(body, chainEra){
+        return assertBodyWithinCap(body, chainEra);
+    },
+
     // Premature-eviction proof. Reaching here for a rid this hub already
     // ok-finalized and then evicted means the indexer still listed the request
     // as pending after the ring dropped it, i.e. ATTESTATION_FINALIZED_MAX sits
@@ -67,6 +71,7 @@ module.exports = {
         // if the fleet crosses it mid-round.
         let requestBlock  = Number(roundState.request.block_index);
         let mirrorEra     = this.isMirrorEra(requestBlock);
+        let chainEra      = this.isChainEra(requestBlock);
         // This hub's candidate stamp, picked here at proposal time. It is the
         // ROUND's effective time only if this hub is the elected leader; every hub
         // settles on the leader's in resolveRoundEffectiveTime. Picking one
@@ -74,7 +79,7 @@ module.exports = {
         // trip, and it is the value this hub's own PROPOSE signature covers.
         let myEffective   = mirrorEra ? this.chooseEffectiveTime() : null;
         return { myPubkey: myPubkey, myBody: myBody, myMeta: myMeta, myStatus: myStatus,
-            requestBlock: requestBlock, mirrorEra: mirrorEra, myEffective: myEffective };
+            requestBlock: requestBlock, mirrorEra: mirrorEra, chainEra: chainEra, myEffective: myEffective };
     },
 
     // The PBFT quorum for this round, or null when the round could never
@@ -135,7 +140,7 @@ module.exports = {
     // Install the round: this hub's own proposal, the teardown timer, and the
     // PROPOSE that tells the responsible set what it fetched.
     openRound(rid, roundState, my){
-        let { quorum, myPubkey, myBody, myMeta, myStatus, mirrorEra, myEffective, myAdmit, mySig } = my;
+        let { quorum, myPubkey, myBody, myMeta, myStatus, mirrorEra, chainEra, myEffective, myAdmit, mySig } = my;
         // LEADER gate (spec §5.3, D40/D41, row 9): refuse to propose a body over
         // ATTEST_RESPONSE_BODY_MAX_BYTES rather than let it finalize and die at the
         // publisher's post-finalization wire check (AttestationPublisher.js:319-324).
@@ -143,12 +148,12 @@ module.exports = {
         // may still be within cap, so this hub still opens the round below and can
         // sign for a peer's in-cap proposal even though it has none of its own to
         // offer.
-        let myBodyOverCap = !!myBody && !assertBodyWithinCap(myBody);
+        let myBodyOverCap = !!myBody && !assertBodyWithinCap(myBody, chainEra);
         if(myBodyOverCap){
             this.bodyOverCapRejectCount++;
             logger.warn('AttestationConsensus: refusing to propose ' + rid.substring(0,16) +
-                '... (own body is ' + bodyByteLength(myBody) + ' bytes, over ATTEST_RESPONSE_BODY_MAX_BYTES=' +
-                ATTEST_RESPONSE_BODY_MAX_BYTES + '; request is not proposable by this hub)');
+                '... (own body is ' + bodyByteLength(myBody) + ' bytes, over response body cap=' +
+                bodyCapForEra(chainEra) + '; request is not proposable by this hub)');
         }
         let pending = this.buildPendingRound(rid, roundState, my);
 
@@ -215,7 +220,7 @@ module.exports = {
     // The per-request state every handler for this rid reads. Assembled once,
     // here, so no two messages of one round can answer to different values.
     buildPendingRound(rid, roundState, my){
-        let { quorum, myPubkey, mirrorEra, myEffective, myAdmit } = my;
+        let { quorum, myPubkey, mirrorEra, chainEra, myEffective, myAdmit } = my;
         let snapshot = roundState.snapshot;
         return {
             requestId:    rid,
@@ -223,6 +228,7 @@ module.exports = {
             // Mirror-era gate and the round's currently-settled effective_time.
             // Held on `pending` so every handler for this rid reads one decision.
             mirrorEra:    mirrorEra,
+            chainEra:     chainEra,
             effectiveTime: myEffective,
             providerId:   roundState.providerId,
             redundancy:   roundState.redundancy,
@@ -356,10 +362,10 @@ module.exports = {
         // proposal that never enters `pending.proposals` can never be selected as
         // the round's winner and therefore can never be co-signed in a PREPARE, so
         // this is the point that keeps this hub from ever signing for it.
-        if(!assertBodyWithinCap(body)){
+        if(!assertBodyWithinCap(body, pending.chainEra)){
             this.bodyOverCapRejectCount++;
             logger.warn('AttestationConsensus: oversized PROPOSE body (decoded ' + bodyByteLength(body) +
-                ' bytes, over ATTEST_RESPONSE_BODY_MAX_BYTES=' + ATTEST_RESPONSE_BODY_MAX_BYTES + ') from ' +
+                ' bytes, over response body cap=' + bodyCapForEra(pending.chainEra) + ') from ' +
                 senderPubkey.substring(0,16) + '... for ' + rid.substring(0,16) + '... (rejected)');
             return;
         }

@@ -25,7 +25,7 @@
 
 const nodeUtil = require('node:util');
 // The mirror era predicate, shared with the mirror and consensus so the three cannot drift.
-const { isMirrorEraRequest } = require('../response_mirror_era.js');
+const { isChainEraRequest, isMirrorEraRequest } = require('../response_mirror_era.js');
 const { ATTEST_WIRE_MAX_BYTES } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -64,9 +64,13 @@ module.exports = {
         // (processQueue) replays from the on-disk queue file independently of this event, so a legacy-era entry queued before a future
         // flag day still drains untouched; skipping the enqueue here needs no sweep
         // change.
-        if (isMirrorEraRequest(this.hub.network, Number(event.request && event.request.block_index))){
+        let requestBlock = Number(event.request && event.request.block_index);
+        if (isMirrorEraRequest(this.hub.network, requestBlock)){
             return true;
         }
+        // A chain-era v7 is terminal by definition. Retryable audit statuses remain
+        // off chain and leave the request pending for a later ok round.
+        if (isChainEraRequest(this.hub.network, requestBlock) && String(event.status || 'ok') !== 'ok') return true;
         return false;
     },
 
@@ -132,17 +136,22 @@ module.exports = {
     // sweep would retry the same oversized payload forever. Drop it loudly here so
     // the operator can shrink the provider's response body.
     finalizedWire(event, rid){
+        let requestBlock = Number(event.request && event.request.block_index);
+        let chainEra = isChainEraRequest(this.hub && this.hub.network, requestBlock);
         let payload = this.buildAttestationResponseWire({
             requestId:   event.requestId,
             providerId:  event.providerId,
             responseBody: event.responseBody,
             status:      event.status || 'ok',
             meta:        event.meta,
-            signatures:  event.signatures
+            signatures:  event.signatures,
+            chainEra:     chainEra,
+            effectiveTime: event.effectiveTime,
+            admitBlocks:  event.admitBlocks
         });
         let payloadBytes = Buffer.byteLength(payload, 'utf8');
         if (payloadBytes > ATTEST_WIRE_MAX_BYTES) {
-            logger.error('AttestationPublisher: ATTEST v1 wire for ' + rid.substring(0, 16) +
+            logger.error('AttestationPublisher: ATTEST v' + (chainEra ? '7' : '1') + ' wire for ' + rid.substring(0, 16) +
                 '... is ' + payloadBytes + ' bytes, exceeds encoder limit of ' + ATTEST_WIRE_MAX_BYTES +
                 '; dropping broadcast. Reduce the attestation response body size for this provider.');
             return null;
