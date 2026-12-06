@@ -24,10 +24,10 @@ const gateRegistry = require('../../../../src/consensus/gate_registry.js');
 const GATE_KEY = 'oracle/batch_signer/slot_claim.BATCH_SLOT_CLAIM_ACTIVATION';
 const RELEASE_ROW = {
     mainnet: 0,
-    'BTC:testnet': 165210,
-    'LTC:testnet': 5133800,
-    'DOGE:testnet': 68146200,
-    testnet: 165210,
+    'BTC:testnet': 165450,
+    'LTC:testnet': 5155700,
+    'DOGE:testnet': 68153400,
+    testnet: 165450,
     regtest: 0
 };
 

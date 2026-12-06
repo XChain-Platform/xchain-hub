@@ -19,15 +19,15 @@ describe('federated reward row binding gate', function () {
         const row = registry.get(gate.REWARD_ROW_BINDING_ACTIVATION);
         expect(row).to.deep.equal({
             mainnet: 0,
-            'BTC:testnet': 165210,
-            'LTC:testnet': 5133800,
-            'DOGE:testnet': 68146200,
-            testnet: 165210,
+            'BTC:testnet': 165450,
+            'LTC:testnet': 5155700,
+            'DOGE:testnet': 68153400,
+            testnet: 165450,
             regtest: 0
         });
         expect(gate.isRewardRowBindingActive('mainnet', 1)).to.equal(true);
-        expect(gate.isRewardRowBindingActive('testnet', 165209)).to.equal(false);
-        expect(gate.isRewardRowBindingActive('testnet', 165210)).to.equal(true);
+        expect(gate.isRewardRowBindingActive('testnet', 165449)).to.equal(false);
+        expect(gate.isRewardRowBindingActive('testnet', 165450)).to.equal(true);
         expect(gate.isRewardRowBindingActive('regtest', 0)).to.equal(true);
     });
 });

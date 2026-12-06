@@ -139,8 +139,8 @@ describe('oracle consensus strict wire round time gate', function () {
 
     it('arms mainnet and the testnet height, and exercises the strict gate on regtest', function () {
         assert.strictEqual(strictWireRoundTimeActive({ network: 'mainnet', btcHeight: 1 }), true);
-        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165209 }), false);
-        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165210 }), true);
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165449 }), false);
+        assert.strictEqual(strictWireRoundTimeActive({ network: 'testnet', btcHeight: 165450 }), true);
         assert.strictEqual(strictWireRoundTimeActive({ network: 'regtest', btcHeight: 0 }), true);
     });
 });
