@@ -70,7 +70,7 @@ function registerBundleWireCases() {
         expect(v1[11]).to.equal('0');                                  // MATCH_BATCH_SEQ
         expect(v1[12]).to.equal('1');                                  // MATCH_COUNT
         expect(v1[14]).to.equal('1');                                  // TOTAL_CHUNKS
-        let json = zlib.gunzipSync(Buffer.from(v1[15], 'base64url')).toString('utf8');
+        let json = zlib.gunzipSync(Buffer.from(v1[16], 'base64url')).toString('utf8');
         expect(nd.pub.crc32Hex(json)).to.equal(v1[13]);               // BATCH_CRC32 binds the blob
         let archive = JSON.parse(json);
         expect(archive.matches.length).to.equal(1);
@@ -83,10 +83,10 @@ function registerBundleWireCases() {
         expect(archive.capability_snapshots.some(s => s.capability === 'oracle_publish')).to.equal(true);
 
         // The v1 signature verifies over the extended canonical.
-        let sigCount = Number(v1[16]);
+        let sigCount = Number(v1[17]);
         expect(sigCount).to.equal(1);
-        let canonical = nd.pub.archiveCanonical(nd.pub.cpFromRow(nd.db.checkpoints[0]), 0, 1, v1[13], 1);
-        expect(ValidatorIdentity.verify(canonical, v1[18], v1[17])).to.be.true;
+        let canonical = nd.pub.archiveCanonical(nd.pub.cpFromRow(nd.db.checkpoints[0]), 0, 1, v1[13], 1, v1[15]);
+        expect(ValidatorIdentity.verify(canonical, v1[19], v1[18])).to.be.true;
 
         expect(nd.db.matches[0].batch_seq).to.equal(0);
         expect(nd.db.matches[0].archived_status).to.equal('finalized');

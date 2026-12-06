@@ -76,7 +76,7 @@ async function fitsLargeArchive(){
     const chunks = splitter(b64);
     const archive = {
         wrapperSectionIndex: 0, batchSeq: 42, count: 17, crc: '1a2b3c4d',
-        chunks, signatures: signingSet
+        chunks, signatures: signingSet, body_sha256: hex(64)
     };
     const payload = pub.buildV3Payload(null, group, archive, hex(64), signatures(5));
     expect(Buffer.byteLength(payload, 'utf8')).to.be.at.most(ANCHOR_BUNDLE_MAX_BYTES);
@@ -101,7 +101,7 @@ async function reservesFinalChunkCountWidth(){
     const wire = pub.archiveWire(archive.json, splitter);
     const archiveSection = {
         wrapperSectionIndex: 0, batchSeq: 42, count: archive.count, crc: wire.crc,
-        chunks: wire.chunks, signatures: signingSet
+        chunks: wire.chunks, signatures: signingSet, body_sha256: hex(64), body_sha256: hex(64)
     };
     const payload = pub.buildV3Payload(null, group, archiveSection, hex(64), []);
     const nominalDigits = String(pub.maxArchiveChunks()).length;

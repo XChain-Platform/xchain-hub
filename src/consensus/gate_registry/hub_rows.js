@@ -165,6 +165,12 @@ addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION'
     regtest: 0,
 });
 
+addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_DIGEST_ACTIVATION', 'height', {
+    mainnet: 0,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
 addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });

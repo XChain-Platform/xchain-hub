@@ -30,8 +30,11 @@ function canonicalBatchCrc(crc){
 // Build the archive batch suffix, the one copy the v1 archive and the v3 fold canonicals share.
 function foldArchiveSuffix(archive){
     const field = name => String(archiveField(archive, name));
-    return '|' + [field('MATCH_BATCH_SEQ'), field('MATCH_COUNT'),
-        canonicalBatchCrc(archiveField(archive, 'BATCH_CRC32')), field('TOTAL_CHUNKS')].join('|');
+    const fields = [field('MATCH_BATCH_SEQ'), field('MATCH_COUNT'),
+        canonicalBatchCrc(archiveField(archive, 'BATCH_CRC32')), field('TOTAL_CHUNKS')];
+    const digest = archiveField(archive, 'BODY_SHA256');
+    if(digest != null) fields.push(String(digest));
+    return '|' + fields.join('|');
 }
 
 function extendWrapperCanonicalBase(base, sectionIndex, archive){

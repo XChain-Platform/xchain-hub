@@ -355,7 +355,9 @@ module.exports = {
             let chunks = Array.isArray(archiveSection.chunks) ? archiveSection.chunks : [];
             parts.push(String(archiveSection.wrapperSectionIndex), String(archiveSection.batchSeq),
                        String(archiveSection.count), String(archiveSection.crc).toLowerCase(),
-                       String(chunks.length), String(chunks[0] || ''));
+                       String(chunks.length));
+            if(archiveSection.body_sha256 != null) parts.push(String(archiveSection.body_sha256));
+            parts.push(String(chunks[0] || ''));
         }
         appendPublisherTail(parts, publisher, attestSigs);
         return parts.join('|');

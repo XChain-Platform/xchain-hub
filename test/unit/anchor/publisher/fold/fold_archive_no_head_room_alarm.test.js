@@ -89,7 +89,7 @@ async function clearsTheStreakWhenRoomReturns(){
 
 async function countsStreaksPerNetwork(){
     const { pub, group, measure } = await setup('mainnet');
-    const other = group.map(item => Object.assign({}, item, { network: 'testnet' }));
+    const { group: other } = await setup('testnet');
     const error = sinon.stub(getLogger(), 'error');
     try {
         await measure(group, 'mainnet');

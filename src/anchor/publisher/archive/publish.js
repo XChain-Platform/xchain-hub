@@ -140,7 +140,9 @@ module.exports = {
                      cp.ledger_hash, cp.actions_hash, cp.contract_hash,
                      String(cp.checkpoint_seq), String(cp.snapshot_block),
                      String(round.batchSeq), String(round.count), round.crc,
-                     String(round.chunks.length), round.chunks[0], String(sigs.length)];
+                     String(round.chunks.length)];
+        if(round.body_sha256 != null) parts.push(String(round.body_sha256));
+        parts.push(round.chunks[0], String(sigs.length));
         for(let s of sigs) parts.push(s.pubkey, s.sig);
         // The publisher tail is UNCONDITIONAL. Field order MUST match the indexer parser
         // (src/actions/anchor/index.js formats[1], read by validate.js readHeadFields):

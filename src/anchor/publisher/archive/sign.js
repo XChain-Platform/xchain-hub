@@ -22,6 +22,7 @@
 'use strict';
 
 const zlib = require('zlib');
+const { archiveBodyDigestAdmitted, archiveBodySha256 } = require('./content_binding/body_digest_gate.js');
 const ValidatorIdentity = require('../../../validators/identity.js');
 const StateCheckpointEngine = require('../../checkpoint_engine.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
@@ -189,8 +190,9 @@ module.exports = {
     // costs no extra state and no liveness.
     // Hands back the canonical the proposer signed, or null when its signature fails.
     verifiedArchiveCanonical(d, cp, sender){
+        if(!archiveBodyDigestAdmitted(d, cp)) return null;
         let canonical = this.archiveCanonical(cp, Number(d.batch_seq), Number(d.match_count),
-                                               String(d.batch_crc32), Number(d.total_chunks));
+                                               String(d.batch_crc32), Number(d.total_chunks), d.body_sha256);
         if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return null;
         return canonical;
     },
@@ -259,6 +261,7 @@ module.exports = {
         try { json = zlib.gunzipSync(Buffer.from(String(d.archive_b64), 'base64url'), { maxOutputLength: 16 * 1024 * 1024 }).toString('utf8'); }
         catch(e){ return null; }
         if(this.crc32Hex(json) !== String(d.batch_crc32)) return null;
+        if(d.body_sha256 != null && d.body_sha256 !== archiveBodySha256(json)) return null;
         let archive;
         try { archive = JSON.parse(json); } catch(e){ return null; }
         if(!archive || !Array.isArray(archive.matches) || archive.matches.length !== Number(d.match_count)) return null;

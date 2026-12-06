@@ -1,6 +1,11 @@
 {
   "version": 1,
   "entries": {
+    "anchor/publisher/archive/content_binding/body_digest_gate": {
+      "path": "src/anchor/publisher/archive/content_binding/body_digest_gate.js",
+      "hash": "03e46b4180be000d6f32f1d4267ed28a0d9ca8398fb3ab732b9f5fd8b1a7b5f7",
+      "twins": []
+    },
     "anchor/publisher/archive/content_binding/content_binding_gate": {
       "path": "src/anchor/publisher/archive/content_binding/content_binding_gate.js",
       "hash": "8c346e8b1cd6de45830f5118c9e98f8dc14642a442125e84510bf0693d8de7ca",
@@ -907,6 +912,13 @@
       "to": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
       "reason": "return REVIVE_DISCRIMINATOR_ACTIVATION to the shared digest under the wire-safe stem revive_discriminator_activation",
       "date": "2026-12-05"
+    },
+    {
+      "id": "anchor/publisher/archive/content_binding/body_digest_gate",
+      "from": null,
+      "to": "03e46b4180be000d6f32f1d4267ed28a0d9ca8398fb3ab732b9f5fd8b1a7b5f7",
+      "reason": "Bind signed archive wrappers to the decompressed JSON digest",
+      "date": "2026-12-06"
     }
   ]
 }

@@ -49,10 +49,10 @@ function registerRewardRideCases() {
         expect(v1Nodes.length).to.equal(1);
         expect(v1Nodes[0]).to.equal(leader);
         let v1 = leader.published.find(p => p.split('|')[1] === '1').split('|');
-        expect(Number(v1[16]), 'sig count').to.be.at.least(3);
+        expect(Number(v1[17]), 'sig count').to.be.at.least(3);
         expect(v1[12], 'MATCH_COUNT counts matches only').to.equal('0');
 
-        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(v1[15], 'base64url')).toString('utf8'));
+        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(v1[16], 'base64url')).toString('utf8'));
         expect(archive.matches.length).to.equal(0);
         // serializeReward fixed shape, earn-time source pinned by the leader.
         expect(archive.rewards).to.deep.equal([{
@@ -78,7 +78,7 @@ function registerRewardRideCases() {
         await waitUntil(() => nd.published.some(p => p.split('|')[1] === '1'), { label: 'the v1 archive to be broadcast' });
 
         let v1 = nd.published.find(p => p.split('|')[1] === '1').split('|');
-        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(v1[15], 'base64url')).toString('utf8'));
+        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(v1[16], 'base64url')).toString('utf8'));
         expect(archive.matches.length).to.equal(1);                    // the default match still archives
         expect(archive.rewards).to.deep.equal([]);                     // the reward did not
         expect(nd.db.rewardRows[0].batch_seq).to.equal(null);          // stays pending for a later batch

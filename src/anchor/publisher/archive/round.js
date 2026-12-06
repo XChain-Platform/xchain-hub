@@ -22,6 +22,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { archiveBodyDigestFields } = require('./content_binding/body_digest_gate.js');
 const { listIdsOf } = require('./list/list_rows_select.js');
 const archivePublishGate = require('../../archive_publish_gate.js');
 const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
@@ -77,9 +78,9 @@ module.exports = {
         this.archiveRankLockReason = null;
         if(this.archiveRankLocked(cp, electionPubkeys, me, electionBlock, batchSeq,
                                   failoverOnly, JSON.parse(archive.json))) return this.archiveFlushStatus('none', this.archiveRankLockReason || 'rank_locked');
-        let wire      = this.archiveWire(archive.json);
+        let wire      = Object.assign(this.archiveWire(archive.json), archiveBodyDigestFields(archive.json, cp));
 
-        let canonical = this.archiveCanonical(cp, batchSeq, archive.count, wire.crc, wire.chunks.length);
+        let canonical = this.archiveCanonical(cp, batchSeq, archive.count, wire.crc, wire.chunks.length, wire.body_sha256);
         if(!this.identity) throw new Error('no validator identity: cannot sign archives');
         let myPubkey = this.identity.getPubkeyHex().toLowerCase();
         let signingSet = await this.archiveSigningSet(cp);
@@ -317,6 +318,7 @@ module.exports = {
 
         let round = {
             cp, batchSeq, crc: wire.crc, b64: wire.b64, chunks: wire.chunks, canonical, quorum, weighted, signer, electionBlock,
+            ...(wire.body_sha256 != null ? { body_sha256: wire.body_sha256 } : {}),
             count:      archive.count,
             rowsFingerprint: rows.rowsFingerprint,
             matchIds:   rows.matches.map(m => ({ match_id: m.match_id, status: m.status })),
@@ -385,6 +387,7 @@ module.exports = {
 
     broadcastArchiveSignReq(cp, batchSeq, archive, wire, electionBlock, myPubkey, mySig){
         this.peerManager.broadcast(XANC_SIGN_REQ, {
+            ...(wire.body_sha256 != null ? { body_sha256: wire.body_sha256 } : {}),
             checkpoint: cp, batch_seq: batchSeq, match_count: archive.count,
             batch_crc32: wire.crc, total_chunks: wire.chunks.length, archive_b64: wire.b64,
             election_block: (Number.isFinite(electionBlock) ? electionBlock : 0),
