@@ -113,6 +113,10 @@ addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATION', 'time'
 // Armed on regtest and testnet; mainnet waits on coordinated activation.
 addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: 156230, regtest: 0 });
 
+// A proposal opens a new PBFT height at view zero. Elect its leader at that
+// reset view instead of inheriting a stale view from an earlier round.
+addGate('consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });
+
 // oracle/consensus/commit
 // Count-mode quorum uses the verified signer set at and above this BTC height.
 addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });

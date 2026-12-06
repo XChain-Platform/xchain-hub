@@ -28,9 +28,13 @@
 const { PBFT_PRE_PREPARE } = require('./message_types.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
 const { isSoleSelfFederation } = require('../federation.js');
+const gateRegistry = require('../gate_registry.js');
 const { hasNodeLocalParams } = require('../../hub/config_scope.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+
+const NEW_PROPOSAL_VIEW_RESET_GATE =
+    'consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION';
 
 // Refuse to broadcast hosts, ports or credentials: they describe this hub's own
 // services, and a PRE_PREPARE carries its config to every peer verbatim.
@@ -195,7 +199,11 @@ module.exports = {
         //     followers accept any seq above lastAppliedSeq, and the follower
         //     identity guard evaluates the rotation at the CLAIMED seq.
         let nextSeq = Math.max(this.seq, this.lastAppliedSeq) + 1;
-        let leader = this.getLeader(nextSeq, memberPubkeys);
+        const resetViewActive = gateRegistry.activeAt(NEW_PROPOSAL_VIEW_RESET_GATE,
+            this.hub && this.hub.network, 'BTC', requestedBlockIndex, null);
+        const leader = resetViewActive
+            ? this.leaderAt(nextSeq, 0, memberPubkeys)
+            : this.getLeader(nextSeq, memberPubkeys);
         if (leader && !this.isLeaderIdentity(leader, this.peerManager.validatorAddr, this.selfPubkey())) {
             this.seq = nextSeq;
             throw new Error('Not the leader for seq ' + nextSeq + ' (leader: ' +
