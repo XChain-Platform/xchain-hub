@@ -166,7 +166,7 @@ it('era selection is an ASSERTION on both sides, never a silent branch', functio
             // Mirror era with no stamp: the legacy bytes would be a canonical no
             // mirror-era verifier rebuilds, so it must not be produced at all.
             expect(() => e.buildCanonical(RID, PROVIDER, BODY, 'ok', META, MIRROR_BLK, null))
-                .to.throw(/mirror-era request .* has no effective_time/);
+                .to.throw(/stamped-era request .* has no effective_time/);
             // Legacy era with a stamp: the inverse, and just as fatal.
             expect(() => e.buildCanonical(RID, PROVIDER, BODY, 'ok', META, undefined, NOW + 120))
                 .to.throw(/legacy-era request .* was handed effective_time/);

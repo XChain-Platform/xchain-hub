@@ -21,7 +21,9 @@
  *   - The finalized payload is written to a durable, fsync'd write-ahead log
  *     (`attestation-queue.jsonl`) BEFORE any broadcast attempt, by every node
  *     in the request's responsible set, not just the leader.
- *   - The leader broadcasts immediately and drops its queue entry on success.
+ *   - The leader broadcasts immediately. Legacy entries leave the queue on
+ *     success; chain-era entries remain until the request is no longer pending,
+ *     so the signed wire survives a BTC reorg.
  *   - A periodic sweep (processQueue, also run once on startup, re-broadcasts
  *     any entry whose request is still pending on the indexer:
  *       * the leader's own entry is retried if the live broadcast failed or the

@@ -94,9 +94,9 @@ it('mainnet follows its registry entry at a high block', async function () {
         const bcast = sinon.stub().resolves({ txid: 'legacy-tx-2' });
         pub.setBroadcastHook(bcast);
 
-        await pub.onRequestFinalized(finalizedEvent('44'.repeat(32), 999999));
+        await pub.onRequestFinalized(finalizedEvent('44'.repeat(32), 984999));
 
-        expect(bcast.calledOnce).to.equal(!isMirrorEraRequest('mainnet', 999999));
+        expect(bcast.calledOnce).to.equal(!isMirrorEraRequest('mainnet', 984999));
         expect(readQueue(pub.queuePath)).to.have.length(0);
         cleanup(pub);
     });
@@ -123,7 +123,8 @@ it('mainnet follows its registry entry at a high block', async function () {
         await regtestPub.onRequestFinalized(finalizedEvent(rid, 0));
         expect(regtestBcast.calledOnce).to.equal(true);
         expect(regtestBcast.firstCall.args[0].split('|')[1]).to.equal('7');
-        expect(readQueue(regtestPub.queuePath)).to.have.length(0);
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(regtestPub.queuePath).map(e => [e.requestId, e.wire.split('|')[1]])).to.deep.equal([[rid, '7']]);
         cleanup(regtestPub);
 
         const mainnetPub = makePublisher(MY_PUB, { network: 'mainnet' });
@@ -146,7 +147,8 @@ it('regtest, request block at chain activation: broadcasts v7 instead of mirrori
 
         expect(bcast.calledOnce).to.equal(true);
         expect(bcast.firstCall.args[0].split('|')[1]).to.equal('7');
-        expect(readQueue(pub.queuePath)).to.have.length(0);
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(pub.queuePath).map(e => e.wire.split('|')[1])).to.deep.equal(['7']);
         cleanup(pub);
     });
 
@@ -159,7 +161,8 @@ it('regtest, request block at chain activation: broadcasts v7 instead of mirrori
 
         expect(bcast.calledOnce).to.equal(true);
         expect(bcast.firstCall.args[0].split('|')[1]).to.equal('7');
-        expect(readQueue(pub.queuePath)).to.have.length(0);
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(pub.queuePath).map(e => e.wire.split('|')[1])).to.deep.equal(['7']);
         cleanup(pub);
     });
 

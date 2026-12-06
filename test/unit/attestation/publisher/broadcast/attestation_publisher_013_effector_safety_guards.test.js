@@ -389,7 +389,35 @@ describe('AttestationPublisher: chain-era reorg replay', function () { afterEach
 
         expect(getTxStatus.calledOnceWithExactly(oldTxid)).to.equal(true);
         expect(bcast.calledOnce).to.equal(true);
-        expect(readQueue(pub.queuePath)).to.deep.equal([]);
+        expect(readQueue(pub.queuePath)).to.have.length(1);
         expect(rows[0].txid).to.equal('cd'.repeat(32));
+    }); });
+
+describe('AttestationPublisher: chain-era reorg replay', function () { afterEach(hookAt68170); it('retains a normal successful publication and replays it when that tx becomes unknown', async function () {
+        const rid = 'd8'.repeat(32);
+        const oldTxid = 'ef'.repeat(32);
+        const rows = [];
+        const db = makeMarkerDb(rows);
+        const pub = makePublisher(MY_PUB, { db, network: 'regtest' });
+        const bcast = sinon.stub();
+        bcast.onFirstCall().resolves({ txid: oldTxid });
+        bcast.onSecondCall().resolves({ txid: 'fa'.repeat(32) });
+        pub.setBroadcastHook(bcast);
+        pub.setEncoder({ getTxStatus: sinon.stub().resolves({ status: 'unknown' }) });
+        pub.leaderRetryMs = 0;
+
+        await pub.onRequestFinalized({
+            requestId: rid, providerId: 'http_get', responseBody: Buffer.from('ok'),
+            status: 'ok', meta: '', request: { block_index: 1, redundancy: 1 },
+            signatures: [{ pubkey: MY_PUB, sig: 'ee'.repeat(64) }], leaderPubkey: MY_PUB
+        });
+        expect(readQueue(pub.queuePath)).to.have.length(1);
+
+        sinon.stub(pub, 'fetchPendingRequestIds').resolves(new Set([rid]));
+        await pub.processQueue();
+
+        expect(bcast.callCount).to.equal(2);
+        expect(readQueue(pub.queuePath)).to.have.length(1);
+        expect(rows[0].txid).to.equal('fa'.repeat(32));
     }); });
 }

@@ -94,7 +94,7 @@ module.exports = {
 
         let broadcaster = this.getBroadcaster();
         let now  = Date.now();
-        let drop = new Set();     // request IDs to remove (landed/expired or re-broadcast)
+        let drop = new Set();     // request IDs whose durable entries are no longer needed
         let replayed = 0;
 
         for (let entry of entries){
@@ -189,7 +189,7 @@ module.exports = {
                         '...; retaining queued response: ' + (e && e.message ? e.message : e));
             return 'hold';
         }
-        if(!location || location.status !== 'unknown') return 'landed';
+        if(!location || location.status !== 'unknown') return 'hold';
         logger.warn('AttestationPublisher: chain-era response ' + rid.substring(0,16) +
                     '... is pending but its published v7 txid is unknown after a BTC reorg; re-publishing');
         return 'republish';
@@ -203,7 +203,9 @@ module.exports = {
         // lifetime, it is only still on the queue because a prior tick's rewrite
         // failed to truncate it. Re-broadcasting would spend a BTC fee twice, so
         // drop the stale entry without re-sending (mirrors OraclePublisher).
-        if (this.isPublishedInProcess(rid, entryStatus)){
+        let chainEra = entryStatus === 'ok' && isChainEraRequest(
+            this.hub && this.hub.network, Number(entry.requestBlock));
+        if (!chainEra && this.isPublishedInProcess(rid, entryStatus)){
             logger.warn('AttestationPublisher: ' + rid.substring(0,16) + '... (' + entryStatus + ') already broadcast this process lifetime; dropping stale queue entry without re-broadcast (a prior queue rewrite must have failed)');
             drop.add(rid);
             return null;
@@ -265,8 +267,8 @@ module.exports = {
     },
 
     // One eligible entry re-broadcast, with the fee-bearing bookkeeping settled the
-    // way the live path settles it. Returns 1 when the entry went out and was dropped
-    // from the queue, 0 when it stays for a later sweep.
+    // way the live path settles it. Returns 1 when the entry went out. Chain-era
+    // entries stay queued until the request leaves the pending set.
     async replayEntry(entry, rid, entryStatus, rank, broadcaster, spendToken, drop){
         let replayed = 0;
         try {
@@ -279,7 +281,8 @@ module.exports = {
             await this.markPublished(rid, result && result.txid, entryStatus);   // restart-surviving marker
             this.recordSpend(rid, result && result.txid, rank === 0 ? 'sweep-leader' : 'sweep-stepin');
             replayed++;
-            drop.add(rid);
+            if(!isChainEraRequest(this.hub && this.hub.network, Number(entry.requestBlock)))
+                drop.add(rid);
             logger.info('AttestationPublisher: ' + (rank === 0 ? 're-broadcast leader' : 'stepped in (rank ' + rank + ')') +
                         ' for ' + rid.substring(0,16) + '... txid=' + (result && result.txid ? result.txid : '?'));
         } catch (e) {

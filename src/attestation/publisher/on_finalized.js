@@ -270,7 +270,9 @@ module.exports = {
             this.recordSpend(rid, result && result.txid, 'live');   // durable spend audit
             this._publishedRequests.mark(this.publicationKey(rid, responseStatus));
             await this.markPublished(rid, result && result.txid, responseStatus);   // restart-surviving marker
-            this.removeFromQueue(new Set([rid]));
+            let requestBlock = Number(event.request && event.request.block_index);
+            if(!isChainEraRequest(this.hub && this.hub.network, requestBlock))
+                this.removeFromQueue(new Set([rid]));
         } catch (e) {
             await this.onLiveBroadcastFailure(rid, responseStatus, spendToken, e);
         }

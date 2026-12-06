@@ -24,13 +24,18 @@
 const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 // Body-size ceiling every proposed/signed response must clear, leader and
 // follower alike (spec §5.3, D40/D41, row 9). Applies in both canonical eras.
-const { bodyByteLength, bodyCapForEra, assertBodyWithinCap } = require('../attest_response_body_cap.js');
+const { bodyByteLength, bodyCapForEra, assertBodyWithinCap, assertChainWireWithinCap } = require('../attest_response_body_cap.js');
+const { encodeAdmitBlocks } = require('../../consensus/gates/mirror_admission_gate.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const { ATTEST_PROPOSE } = require('./constants.js');
 module.exports = {
     responseBodyWithinCap(body, chainEra){
         return assertBodyWithinCap(body, chainEra);
+    },
+
+    responseWireWithinCap(fields){
+        return assertChainWireWithinCap(fields);
     },
 
     // Premature-eviction proof. Reaching here for a rid this hub already
@@ -77,7 +82,7 @@ module.exports = {
         // settles on the leader's in resolveRoundEffectiveTime. Picking one
         // regardless is what lets any responsible hub lead without a second round
         // trip, and it is the value this hub's own PROPOSE signature covers.
-        let myEffective   = mirrorEra ? this.chooseEffectiveTime() : null;
+        let myEffective   = (mirrorEra || chainEra) ? this.chooseEffectiveTime() : null;
         return { myPubkey: myPubkey, myBody: myBody, myMeta: myMeta, myStatus: myStatus,
             requestBlock: requestBlock, mirrorEra: mirrorEra, chainEra: chainEra, myEffective: myEffective };
     },
@@ -148,7 +153,17 @@ module.exports = {
         // may still be within cap, so this hub still opens the round below and can
         // sign for a peer's in-cap proposal even though it has none of its own to
         // offer.
-        let myBodyOverCap = !!myBody && !assertBodyWithinCap(myBody, chainEra);
+        let myBodyOverCap = !!myBody && (!assertBodyWithinCap(myBody, chainEra) ||
+            (chainEra && !assertChainWireWithinCap({
+                requestId: rid,
+                providerId: roundState.providerId,
+                body: myBody,
+                status: myStatus,
+                meta: myMeta,
+                effectiveTime: myEffective,
+                admitBlocks: encodeAdmitBlocks(myAdmit),
+                signatureCount: roundState.redundancy
+            })));
         if(myBodyOverCap){
             this.bodyOverCapRejectCount++;
             logger.warn('AttestationConsensus: refusing to propose ' + rid.substring(0,16) +

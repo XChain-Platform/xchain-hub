@@ -53,7 +53,8 @@ function makeEngine(network) {
         db:             { doQuery: async () => [] },
         p2pConfig:      {},
         getPeerManager: () => ({ on: () => {}, removeListener: () => {}, broadcast: broadcast }),
-        getIdentity:    () => identity
+        getIdentity:    () => identity,
+        resolveAdmitBlocks: async () => ({ BTC: 1 })
     };
     let engine = new AttestationConsensus(hub, {
         getDef:    () => ({ max_response_bytes: 65536 }),
@@ -211,6 +212,24 @@ describe('CHAIN ERA: leader refuses a body above 5120 before signing', function 
         let pending = refused.engine.pending.get(RID);
         expect(pending.chainEra).to.equal(true);
         expect(pending.proposals.has(refused.me)).to.equal(false);
+        expect(sign.called).to.equal(false);
+        clearTimer(pending);
+    });
+
+    it('refuses a 5120-byte body with 256 two-byte meta characters before signing', async function () {
+        let e = makeEngine('regtest');
+        let sign = sinon.spy(e.identity, 'sign');
+        let responsible = [e.me, e.peerKey, e.thirdKey, '11'.repeat(32), '22'.repeat(32)]
+            .map(pubkey => ({ pubkey }));
+        await e.engine.propose(RID, {
+            request: { request_id: RID, block_index: 1, deadline_block: 101 },
+            providerId: PROVIDER, redundancy: 5, snapshot: { validators: [] },
+            responsible, leaderPubkey: e.me, role: 'leader',
+            myProposal: { body: Buffer.alloc(ATTEST_CHAIN_BODY_MAX_BYTES), meta: 'é'.repeat(256), status: 'ok' },
+            pinnedConsensusStrategy: 'byte_equality', pinnedMaxResponseBytes: 65536
+        });
+        let pending = e.engine.pending.get(RID);
+        expect(pending.proposals.has(e.me)).to.equal(false);
         expect(sign.called).to.equal(false);
         clearTimer(pending);
     });

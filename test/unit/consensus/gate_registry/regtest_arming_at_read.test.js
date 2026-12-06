@@ -47,7 +47,7 @@ const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
     'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
     'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
     'shared_rows_4.js': 'a823697aafacd3134a5a5d8f81dd91284eb403fb42db35c7f995d221943d04e9',
-    'shared_rows_5.js': '704c90aff5214bb2a9a44e564e6723a223a0790c8185336e3df8ba47fab35c6a',
+    'shared_rows_5.js': 'a2b0d385c9881f040e92c55bd9e81bd05891fbff9b8af36a3a67eb35f24da39a',
 });
 
 function sha256(bytes) {

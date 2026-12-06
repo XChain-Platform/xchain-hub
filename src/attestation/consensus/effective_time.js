@@ -104,7 +104,7 @@ module.exports = {
     // the guard cannot be moved after the signature verify without the build
     // throwing first.
     readWireEffectiveTime(pending, d, phase, senderPubkey, rid){
-        if(!pending.mirrorEra) return null;
+        if(!pending.mirrorEra && !pending.chainEra) return null;
         let raw = (d && d.effective_time !== undefined && d.effective_time !== null) ? d.effective_time : null;
         if(raw === null){
             logger.warn('AttestationConsensus: mirror-era ' + phase + ' with no effective_time from ' +
@@ -145,7 +145,7 @@ module.exports = {
     // with the whole set in hand. This includes a judge_model provider_error: every
     // hub establishes that outcome locally and must use the same leader proposal stamp.
     awaitsLeaderStamp(pending){
-        if(!pending.mirrorEra) return false;
+        if(!pending.mirrorEra && !pending.chainEra) return false;
         let leader = pending.leaderPubkey ? String(pending.leaderPubkey).toLowerCase() : null;
         if(!leader || pending.proposals.has(leader)) return false;
         let responsible = pending.responsible || [];
@@ -173,7 +173,7 @@ module.exports = {
     // retries - the same liveness profile a missing leader already has for
     // judge_model, and a stall rather than a divergence.
     resolveRoundEffectiveTime(pending){
-        if(!pending.mirrorEra) return null;
+        if(!pending.mirrorEra && !pending.chainEra) return null;
         let leader = pending.leaderPubkey ? String(pending.leaderPubkey).toLowerCase() : null;
         let leaderProposal = leader ? pending.proposals.get(leader) : null;
         if(leaderProposal && leaderProposal.effectiveTime != null)
@@ -209,7 +209,7 @@ module.exports = {
     // gain: with no judge in it, the proposal stamp has aged by one gossip hop rather
     // than by a model call.
     settleWinnerEffectiveTime(pending, status){
-        if(!pending.mirrorEra) return null;
+        if(!pending.mirrorEra && !pending.chainEra) return null;
         if(pending.pinnedConsensusStrategy === 'judge_model' && status !== 'provider_error'){
             pending.effectiveTime = this.chooseEffectiveTime();
             return pending.effectiveTime;

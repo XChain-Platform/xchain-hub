@@ -24,6 +24,7 @@
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const { ATTEST_PROPOSE, ATTEST_PREPARE, ATTEST_COMMIT } = require('./constants.js');
+const { assertChainWireWithinCap } = require('../attest_response_body_cap.js');
 
 // Cap for the inbound `meta` and `status` fields on PROPOSE/PREPARE envelopes,
 // mirroring the body_b64 cap: both are short tags (meta a provider tag, HTTP
@@ -113,6 +114,19 @@ module.exports = {
         }
         if(String(d.status || '').length > ATTEST_META_MAX_LENGTH){
             logger.warn('AttestationConsensus: oversized ' + phase + ' status from ' + senderPubkey.substring(0,16) + '... for ' + rid.substring(0,16) + '... (rejected)');
+            return false;
+        }
+        if(pending.chainEra && !assertChainWireWithinCap({
+            requestId: rid,
+            providerId: pending.providerId,
+            bodyB64: d.body_b64,
+            status: d.status,
+            meta: d.meta,
+            effectiveTime: d.effective_time,
+            admitBlocks: d.admit_blocks,
+            signatureCount: pending.redundancy
+        })){
+            logger.warn('AttestationConsensus: oversized ' + phase + ' chain wire from ' + senderPubkey.substring(0,16) + '... for ' + rid.substring(0,16) + '... (rejected before signing)');
             return false;
         }
         return true;

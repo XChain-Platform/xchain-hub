@@ -118,7 +118,7 @@ class AttestationConsensus extends EventEmitter {
         // BTC admission tip this hub cannot justify an admission height, and a guessed
         // one forks the federation while a refusal stalls this one rail and says so.
         let myAdmit = null;
-        if(ah.isAdmissionEra(this.hub && this.hub.network, requestBlock)){
+        if(chainEra || ah.isAdmissionEra(this.hub && this.hub.network, requestBlock)){
             myAdmit = await this.resolveRoundAdmitBlocks();
             if(!myAdmit){
                 this.roundAdmissionRefusedCount.admission_tip++;
@@ -128,7 +128,16 @@ class AttestationConsensus extends EventEmitter {
             }
         }
         // The leader must not sign a body the selected response wire cannot carry.
-        let mySig = this.responseBodyWithinCap(myBody, chainEra)
+        let mySig = this.responseBodyWithinCap(myBody, chainEra) && (!chainEra || this.responseWireWithinCap({
+            requestId: rid,
+            providerId: roundState.providerId,
+            body: myBody,
+            status: myStatus,
+            meta: myMeta,
+            effectiveTime: myEffective,
+            admitBlocks: ah.encodeAdmitBlocks(myAdmit),
+            signatureCount: roundState.redundancy
+        }))
             ? this.signCanonical(rid, roundState.providerId, myBody, myStatus, myMeta, requestBlock, myEffective, myAdmit)
             : null;
         this.openRound(rid, roundState, { quorum: quorum, myPubkey: myPubkey, myBody: myBody, myMeta: myMeta,
