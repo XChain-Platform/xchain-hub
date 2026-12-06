@@ -15,56 +15,57 @@ const { createMockHub } = require('../../../helpers/mockHub');
 const { VALIDATORS_4, makeFederationSnapshot } = require('../../../helpers/fixtures');
 const BLOCK = 800000;
 
-describe('Consensus view-change sequence quorum', function () {
-    let consensus, peers, clock;
+let consensus, peers, clock;
 
-    beforeEach(function () {
-        clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        const hub = createMockHub({ network: 'mainnet' });
-        peers = hub.getPeerManager();
-        consensus = new Consensus(hub);
-        consensus.setValidatorSet(VALIDATORS_4);
-        peers.validatorAddr = VALIDATORS_4[0].addr;
-        const snapshot = makeFederationSnapshot(VALIDATORS_4, BLOCK);
-        hub.capabilitySnapshot = {
-            getActiveValidatorSnapshot: sinon.stub().resolves(snapshot),
-            getActiveWeightSnapshot: sinon.stub().resolves(snapshot),
-            getQuorum: sinon.stub().returns(3)
-        };
-        hub.resolveBtcLatestBlock.resolves(BLOCK);
-    });
+function setup() {
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const hub = createMockHub({ network: 'mainnet' });
+    peers = hub.getPeerManager();
+    consensus = new Consensus(hub);
+    consensus.setValidatorSet(VALIDATORS_4);
+    peers.validatorAddr = VALIDATORS_4[0].addr;
+    const snapshot = makeFederationSnapshot(VALIDATORS_4, BLOCK);
+    hub.capabilitySnapshot = {
+        getActiveValidatorSnapshot: sinon.stub().resolves(snapshot),
+        getActiveWeightSnapshot: sinon.stub().resolves(snapshot),
+        getQuorum: sinon.stub().returns(3)
+    };
+    hub.resolveBtcLatestBlock.resolves(BLOCK);
+}
 
-    afterEach(async function () {
-        await consensus.stop();
-        sinon.restore();
-    });
+async function teardown() {
+    await consensus.stop();
+    sinon.restore();
+}
 
-    function proposal(seq, config = { x: 1 }) {
-        const signer = VALIDATORS_4[seq % 4];
-        return { sender: signer.addr, sig_pubkey: signer.pubkey,
-            data: { seq, view: 0, config, configDigest: consensus.digest(config), btcBlockHeight: BLOCK } };
-    }
+function proposal(seq, config = { x: 1 }) {
+    const signer = VALIDATORS_4[seq % 4];
+    return { sender: signer.addr, sig_pubkey: signer.pubkey,
+        data: { seq, view: 0, config, configDigest: consensus.digest(config), btcBlockHeight: BLOCK } };
+}
 
-    function vote(seq, index) {
-        const signer = VALIDATORS_4[index];
-        consensus.handleViewChange({ sender: signer.addr, sig_pubkey: signer.pubkey, data: { seq, view: 1 } });
-    }
+function vote(seq, index) {
+    const signer = VALIDATORS_4[index];
+    consensus.handleViewChange({ sender: signer.addr, sig_pubkey: signer.pubkey, data: { seq, view: 1 } });
+}
 
-    function honestVotes() {
-        vote(5, 0);
-        vote(5, 1);
-        expect(consensus.view).to.equal(0);
-        expect(consensus.pendingViewChanges.get(1).size).to.equal(2);
-    }
+function honestVotes() {
+    vote(5, 0);
+    vote(5, 1);
+    expect(consensus.view).to.equal(0);
+    expect(consensus.pendingViewChanges.get(1).size).to.equal(2);
+}
 
-    async function expectPrepared(config = { x: 1 }) {
-        peers.broadcast.resetHistory();
-        await consensus.handlePrePrepare(proposal(6, config));
-        expect(peers.broadcast.calledWith('PBFT_PREPARE', sinon.match({ seq: 6 })),
-            'honest (6,0) broadcasts PREPARE').to.equal(true);
-        expect(consensus.pendingProposals.get(6).view).to.equal(0);
-        expect(consensus.pendingProposals.get(6).digest).to.equal(consensus.digest(config));
-    }
+async function expectPrepared(config = { x: 1 }) {
+    peers.broadcast.resetHistory();
+    await consensus.handlePrePrepare(proposal(6, config));
+    expect(peers.broadcast.calledWith('PBFT_PREPARE', sinon.match({ seq: 6 })),
+        'honest (6,0) broadcasts PREPARE').to.equal(true);
+    expect(consensus.pendingProposals.get(6).view).to.equal(0);
+    expect(consensus.pendingProposals.get(6).digest).to.equal(consensus.digest(config));
+}
+
+function registerMixedSequenceCases() {
 
     for (const different of [false, true]) {
         it('prepares fresh (6,0) after mixed-sequence quorum and expiry with ' +
@@ -102,7 +103,9 @@ describe('Consensus view-change sequence quorum', function () {
         expect(consensus.pendingProposals.has(6)).to.equal(false);
         await expectPrepared();
     });
+}
 
+function registerExactViewCases() {
     it('prepares repeated (6,0) after the deciding vote names seq 6', async function () {
         await consensus.handlePrePrepare(proposal(5));
         await consensus.handlePrePrepare(proposal(6));
@@ -123,7 +126,9 @@ describe('Consensus view-change sequence quorum', function () {
         expect(consensus.pendingViewChanges.has(1)).to.equal(false);
         expect(consensus.pendingViewChangePubkeys.has(1)).to.equal(false);
     });
+}
 
+function registerPoolResetCases() {
     it('does not reuse sequence votes after stop clears the pools', async function () {
         await consensus.handlePrePrepare(proposal(6));
         vote(6, 0);
@@ -160,4 +165,14 @@ describe('Consensus view-change sequence quorum', function () {
         expect(consensus.view).to.equal(1);
         await expectPrepared();
     });
-});
+}
+
+function registerViewChangeSequenceCases() {
+    beforeEach(setup);
+    afterEach(teardown);
+    registerMixedSequenceCases();
+    registerExactViewCases();
+    registerPoolResetCases();
+}
+
+describe('Consensus view-change sequence quorum', registerViewChangeSequenceCases);

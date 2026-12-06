@@ -26,10 +26,17 @@
 'use strict';
 
 const { PBFT_VIEW_CHANGE, PBFT_NEW_VIEW } = require('./message_types.js');
-const { isCertifiedViewRatified } = require('./future_view_activation.js');
+const gateRegistry = require('../gate_registry.js');
 const { noteDrop } = require('../diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+const CERTIFIED_VIEW_GATE =
+    'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
+
+function isCertifiedViewRatified(network) {
+    return gateRegistry.activeAt(CERTIFIED_VIEW_GATE, network, null,
+        gateRegistry.UNARMED - 1, null);
+}
 
 // Resolve the round-locked quorum CONTEXT (count vs stake), matching
 // checkPrepareQuorum/checkCommitQuorum so view-change acceptance can't

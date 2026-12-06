@@ -18,54 +18,66 @@ const { waitUntil } = require('../../../helpers/waitUntil');
 const BLOCK = 800000;
 const SEQ = 5;
 
-describe('Consensus certified future-view proposals', function () {
-    let hub, consensus, peers;
+let hub, consensus, peers;
 
-    beforeEach(function () {
-        hub = createMockHub({ network: 'mainnet' });
-        peers = hub.getPeerManager();
-        consensus = new Consensus(hub);
-        consensus.setValidatorSet(VALIDATORS_4);
-        peers.validatorAddr = VALIDATORS_4[0].addr;
-        const snapshot = makeFederationSnapshot(VALIDATORS_4, BLOCK);
-        hub.capabilitySnapshot = {
-            getActiveValidatorSnapshot: sinon.stub().resolves(snapshot),
-            getActiveWeightSnapshot: sinon.stub().resolves(snapshot),
-            getQuorum: sinon.stub().returns(3)
-        };
-        hub.resolveBtcLatestBlock.resolves(BLOCK);
+function setup() {
+    hub = createMockHub({ network: 'mainnet' });
+    peers = hub.getPeerManager();
+    consensus = new Consensus(hub);
+    consensus.setValidatorSet(VALIDATORS_4);
+    peers.validatorAddr = VALIDATORS_4[0].addr;
+    const snapshot = makeFederationSnapshot(VALIDATORS_4, BLOCK);
+    hub.capabilitySnapshot = {
+        getActiveValidatorSnapshot: sinon.stub().resolves(snapshot),
+        getActiveWeightSnapshot: sinon.stub().resolves(snapshot),
+        getQuorum: sinon.stub().returns(3)
+    };
+    hub.resolveBtcLatestBlock.resolves(BLOCK);
+}
+
+async function teardown() {
+    await consensus.stop();
+    sinon.restore();
+}
+
+function proposal(view = 1, seq = SEQ, signer, config = { x: 1 }) {
+    signer = signer || VALIDATORS_4[(seq + view) % 4];
+    return {
+        sender: signer.addr,
+        sig_pubkey: signer.pubkey,
+        data: { seq, view, config, configDigest: consensus.digest(config), btcBlockHeight: BLOCK }
+    };
+}
+
+function announce(view = 1, seq = SEQ, signer) {
+    signer = signer || VALIDATORS_4[(seq + view) % 4];
+    return consensus.handleNewView({
+        sender: signer.addr, sig_pubkey: signer.pubkey, data: { seq, view }
     });
+}
 
-    afterEach(async function () {
-        await consensus.stop();
-        sinon.restore();
+function held() {
+    return consensus.futurePrePrepares ? [...consensus.futurePrePrepares.values()] : [];
+}
+
+async function expectReplay(view = 1, seq = SEQ) {
+    await waitUntil(() => peers.broadcast.calledWith('PBFT_PREPARE'), { label: 'certified proposal replay' });
+    expect(consensus.pendingProposals.get(seq).view).to.equal(view);
+    expect(held().some(entry => entry.seq === seq)).to.equal(false);
+}
+
+function armTestnetAtBlock() {
+    const registry = require('../../../../src/consensus/gate_registry');
+    const activeAt = registry.activeAt;
+    const gate = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
+    sinon.stub(registry, 'activeAt').callsFake((key, network, coin, height, time) => {
+        if (key === gate && network === 'testnet')
+            return Number.isSafeInteger(height) && height >= BLOCK;
+        return activeAt(key, network, coin, height, time);
     });
+}
 
-    function proposal(view = 1, seq = SEQ, signer, config = { x: 1 }) {
-        signer = signer || VALIDATORS_4[(seq + view) % 4];
-        return {
-            sender: signer.addr,
-            sig_pubkey: signer.pubkey,
-            data: { seq, view, config, configDigest: consensus.digest(config), btcBlockHeight: BLOCK }
-        };
-    }
-
-    function announce(view = 1, seq = SEQ, signer) {
-        signer = signer || VALIDATORS_4[(seq + view) % 4];
-        return consensus.handleNewView({
-            sender: signer.addr, sig_pubkey: signer.pubkey, data: { seq, view }
-        });
-    }
-
-    function held() {
-        return consensus.futurePrePrepares ? [...consensus.futurePrePrepares.values()] : [];
-    }
-
-    async function expectReplay(view = 1, seq = SEQ) {
-        await waitUntil(() => peers.broadcast.calledWith('PBFT_PREPARE'), { label: 'certified proposal replay' });
-        expect(consensus.pendingProposals.get(seq).view).to.equal(view);
-        expect(held().some(entry => entry.seq === seq)).to.equal(false);
-    }
+function registerHoldingCases() {
 
     it('holds a future-view proposal without opening a round or voting', async function () {
         await consensus.handlePrePrepare(proposal());
@@ -105,7 +117,9 @@ describe('Consensus certified future-view proposals', function () {
         consensus.handleViewChange({ sender: signer.addr, sig_pubkey: signer.pubkey, data: { seq: SEQ, view: 1 } });
         await expectReplay();
     });
+}
 
+function registerCapacityCases() {
     it('rejects a non-leader flood before holding and preserves the honest proposal', async function () {
         await consensus.handlePrePrepare(proposal());
         const attacker = VALIDATORS_4[0];
@@ -152,7 +166,9 @@ describe('Consensus certified future-view proposals', function () {
         expect(peers.broadcast.calledWith('PBFT_PREPARE')).to.equal(false);
         expect(held()).to.have.length(0);
     });
+}
 
+function registerViewBoundaryCases() {
     it('expires held proposals without replaying them', async function () {
         await consensus.handlePrePrepare(proposal());
         const expired = Date.now() + consensus.timeout + 1;
@@ -192,7 +208,9 @@ describe('Consensus certified future-view proposals', function () {
         expect(consensus.pendingProposals.get(SEQ + 1).view).to.equal(0);
         expect(peers.broadcast.calledWith('PBFT_PREPARE', sinon.match({ seq: SEQ + 1 }))).to.equal(true);
     });
+}
 
+function registerQuorumFloorCases() {
     it('preserves held proposals below another sequence certified view', async function () {
         await consensus.handlePrePrepare(proposal(1, SEQ + 1));
         await announce(2, SEQ);
@@ -214,8 +232,6 @@ describe('Consensus certified future-view proposals', function () {
         expect(consensus.pendingProposals.has(SEQ)).to.equal(false);
         expect(peers.broadcast.calledWith('PBFT_PREPARE')).to.equal(false);
     });
-
-
     it('preserves lower held views after a NEW_VIEW for the same sequence', async function () {
         await consensus.handlePrePrepare(proposal(1));
         await announce(2);
@@ -246,7 +262,9 @@ describe('Consensus certified future-view proposals', function () {
         await consensus.handlePrePrepare(proposal(0, SEQ + 1));
         expect(consensus.pendingProposals.get(SEQ + 1).view).to.equal(0);
     });
+}
 
+function registerUnarmedCases() {
     it('ignores a same-view NEW_VIEW on unarmed testnet', async function () {
         hub.network = 'testnet';
         consensus.view = 1;
@@ -286,7 +304,9 @@ describe('Consensus certified future-view proposals', function () {
         expect(consensus.pendingProposals.get(SEQ).view).to.equal(1);
         expect(held()).to.have.length(0);
     });
+}
 
+function registerFiniteActivationCases() {
     it('bounds certificates per leader while an honest replay is awaiting its snapshot', async function () {
         await consensus.handlePrePrepare(proposal());
         const replay = announce();
@@ -295,15 +315,10 @@ describe('Consensus certified future-view proposals', function () {
         await replay;
         await expectReplay();
     });
-
-
     for (const announceFirst of [false, true]) {
         it('uses a finite registry activation with NEW_VIEW ' + (announceFirst ? 'before' : 'after') + ' the proposal', async function () {
             hub.network = 'testnet';
-            const registry = require('../../../../src/consensus/gate_registry');
-            const get = sinon.stub(registry, 'get').callThrough();
-            get.withArgs('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION')
-                .returns({ mainnet: 0, testnet: BLOCK, regtest: 0 });
+            armTestnetAtBlock();
             const below = proposal(1, SEQ - 1);
             below.data.btcBlockHeight = BLOCK - 1;
             await consensus.handlePrePrepare(below);
@@ -319,13 +334,12 @@ describe('Consensus certified future-view proposals', function () {
             await expectReplay();
         });
     }
+}
 
+function registerRegistryRowCases() {
     it('records a locally tallied quorum when the registry has a finite activation height', async function () {
         hub.network = 'testnet';
-        const registry = require('../../../../src/consensus/gate_registry');
-        sinon.stub(registry, 'get').callThrough()
-            .withArgs('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION')
-            .returns({ mainnet: 0, testnet: BLOCK, regtest: 0 });
+        armTestnetAtBlock();
         await consensus.handlePrePrepare(proposal());
         consensus.initiateViewChange(SEQ, 3, false, [], null);
         for (const signer of VALIDATORS_4.slice(1)) {
@@ -336,16 +350,31 @@ describe('Consensus certified future-view proposals', function () {
     });
 
     it('arms mainnet and regtest at zero and leaves testnet at the unarmed sentinel', async function () {
-        const { PBFT_CERTIFIED_VIEW_ACTIVATION, isCertifiedViewActive } =
-            require('../../../../src/consensus/pbft/future_view_activation');
+        const registry = require('../../../../src/consensus/gate_registry');
+        const key = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
+        const PBFT_CERTIFIED_VIEW_ACTIVATION = registry.get(key);
         expect(PBFT_CERTIFIED_VIEW_ACTIVATION).to.deep.equal({ mainnet: 0, testnet: 9999999999, regtest: 0 });
-        expect(isCertifiedViewActive(0, 'mainnet')).to.equal(true);
-        expect(isCertifiedViewActive(9999999999, 'testnet')).to.equal(false);
-        expect(isCertifiedViewActive(null, 'mainnet')).to.equal(false);
-        expect(isCertifiedViewActive(BLOCK, 'unknown')).to.equal(false);
+        expect(registry.activeAt(key, 'mainnet', null, 0, null)).to.equal(true);
+        expect(registry.activeAt(key, 'testnet', null, registry.UNARMED - 1, null)).to.equal(false);
+        expect(registry.activeAt(key, 'mainnet', null, null, null)).to.equal(false);
+        expect(registry.activeAt(key, 'unknown', null, BLOCK, null)).to.equal(false);
         hub.network = 'regtest';
         await consensus.handlePrePrepare(proposal());
         expect(consensus.pendingProposals.size).to.equal(0);
         expect(held()).to.have.length(1);
     });
-});
+}
+
+function registerFutureViewProposalCases() {
+    beforeEach(setup);
+    afterEach(teardown);
+    registerHoldingCases();
+    registerCapacityCases();
+    registerViewBoundaryCases();
+    registerQuorumFloorCases();
+    registerUnarmedCases();
+    registerFiniteActivationCases();
+    registerRegistryRowCases();
+}
+
+describe('Consensus certified future-view proposals', registerFutureViewProposalCases);

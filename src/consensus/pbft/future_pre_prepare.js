@@ -8,14 +8,26 @@
 // This file is part of XChain Platform. Licensed under the GNU Affero
 // General Public License v3.0 or later; see LICENSE.md.
 
-const { isCertifiedViewActive } = require('./future_view_activation.js');
+const gateRegistry = require('../gate_registry.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+const CERTIFIED_VIEW_GATE =
+    'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
 const MAX_VIEW_SKEW = 100;
 const MAX_HELD_PER_SIGNER = 64;
 // Bucket ownership makes sequence records expire with tally deletion, pruning
 // and stop() clearing the vote pools, without retaining a second set of views.
 const viewChangeSequences = new WeakMap();
+
+function isCertifiedViewRatified(network) {
+    return gateRegistry.activeAt(CERTIFIED_VIEW_GATE, network, null,
+        gateRegistry.UNARMED - 1, null);
+}
+
+function isCertifiedViewActive(blockHeight, network) {
+    return Number.isSafeInteger(blockHeight) && isCertifiedViewRatified(network) &&
+        gateRegistry.activeAt(CERTIFIED_VIEW_GATE, network, null, blockHeight, null);
+}
 
 function votersForSequence(voters, seq) {
     const sequences = viewChangeSequences.get(voters);
