@@ -93,9 +93,7 @@ function follower(network, request){
     };
 }
 
-describe('archive body digest', function(){
-    afterEach(() => sinon.restore());
-
+function registerCanonicalTests(){
     it('registers mainnet and regtest at zero and leaves testnet unarmed', function(){
         expect(registry.get(KEY)).to.deep.equal({ mainnet: 0, testnet: 9999999999, regtest: 0 });
         expect(registry.activeAt(KEY, 'mainnet', 'BTC', 0, null)).to.equal(true);
@@ -117,7 +115,9 @@ describe('archive body digest', function(){
             expect(canonical(cp('mainnet'), 7, 0, '12345678', 1, digest)).to.equal(legacy + '|' + digest);
         }
     });
+}
 
+function registerLeaderDigestTests(){
     for(const network of ['mainnet', 'testnet']){
         const active = network === 'mainnet';
         it('carries the leader digest in the v1 round and request on ' + network, async function(){
@@ -144,7 +144,9 @@ describe('archive body digest', function(){
             expect(request.sig).to.equal(round.canonical);
         });
     }
+}
 
+function registerFollowerDigestTests(){
     for(const version of ['v1', 'v3']){
         it(version + ' refuses a mismatched digest including an equal-CRC forged reward', async function(){
             const forged = forgeEqualCrcJson(json, archive => { archive.rewards[0].amount = '999'; });
@@ -164,7 +166,9 @@ describe('archive body digest', function(){
             expect(Boolean(await follower('testnet', body(json))[version]())).to.equal(true);
         });
     }
+}
 
+function registerPayloadTests(){
     it('inserts the v1 head digest before the body only when present', function(){
         const pub = publisher('mainnet');
         const round = { batchSeq: 7, count: 0, crc: '12345678', chunks: ['H4sIbody'] };
@@ -182,7 +186,9 @@ describe('archive body digest', function(){
         expect(pub.buildV3Payload(cp('mainnet'), [cp('mainnet')], { ...round, body_sha256: digest }, 'aa', []))
             .to.equal(legacy.replace('|H4sIbody|', '|' + digest + '|H4sIbody|'));
     });
+}
 
+function registerHeadBudgetTest(){
     it('reserves digest bytes using the wrapper snapshot instead of the bundle snapshot', async function(){
         const original = registry.activeAt;
         sinon.stub(registry, 'activeAt').callsFake((key, net, coin, height, time) =>
@@ -194,4 +200,13 @@ describe('archive body digest', function(){
         const bound = await foldArchiveSplitter(pub, group, 'mainnet', 7, 0, [], 'aa');
         expect(bound.baseBytes - legacy.baseBytes).to.equal(65);
     });
+}
+
+describe('archive body digest', function(){
+    afterEach(() => sinon.restore());
+    registerCanonicalTests();
+    registerLeaderDigestTests();
+    registerFollowerDigestTests();
+    registerPayloadTests();
+    registerHeadBudgetTest();
 });
