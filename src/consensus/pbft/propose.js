@@ -30,6 +30,7 @@ const { isNonMemberSnapshot } = require('./federation_round.js');
 const { isSoleSelfFederation } = require('../federation.js');
 const gateRegistry = require('../gate_registry.js');
 const { hasNodeLocalParams } = require('../../hub/config_scope.js');
+const { validateConfigBlobs } = require('../../hub/config_blob_schema.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -198,9 +199,10 @@ module.exports = {
         // deterministic snapshot only a non-federated hub falls back to getQuorum().
         assertNoNodeLocalParams(config);
         let { snapshot, weighted, requestedBlockIndex } = await this.lockSnapshot();
+        validateConfigBlobs(config, this.hub.network, requestedBlockIndex);
         let round = proposeRoundQuorum(this, snapshot, weighted);
         if (round.applyDirect) {
-            await this.applyConfig(config);
+            await this.applyConfig(config, requestedBlockIndex);
             return true;
         }
         let quorum = round.quorum;

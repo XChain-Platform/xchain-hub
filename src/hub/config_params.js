@@ -24,6 +24,7 @@ const { getLogger } = require('../observability');
 const { PARAMETER_LIST, OPERATIONAL_PARAMS, JSON_BLOB_PARAMS, splitConfigDocument, isEmptyTree }
     = require('./config_scope.js');
 const logger = getLogger();
+const { validateConfigBlobs, serializeBlob, schemaActive } = require('./config_blob_schema.js');
 
 // self_sync rides the same string-parameter path as the rest of this list: it
 // marks a checkpoint-schema descriptor (coin/network module "checkpoint",
@@ -118,12 +119,15 @@ function collectParamRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule) 
 
 // The JSON blob params (GAS_SCHEDULE, STAKING), serialized to a JSON string
 // before storage.
-function collectJsonBlobRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule) {
+function collectJsonBlobRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule, strict) {
     // The JSON blob params (GAS_SCHEDULE, STAKING), serialized to a JSON
     // string before storage.
     for(let nextParam of JSON_BLOB_PARAMS){
         let nextValue = moduleLevel[nextParam];
-        if(nextValue === null || nextValue === undefined) continue;
+        if (strict && nextParam in moduleLevel) {
+            if (!Object.hasOwn(moduleLevel, nextParam)) throw new Error('Inherited config blob parameter');
+            nextValue = serializeBlob(nextParam, nextValue);
+        } else if(nextValue === null || nextValue === undefined) continue;
 
         if (typeof nextValue === 'object') {
             nextValue = JSON.stringify(nextValue);
@@ -175,6 +179,7 @@ class ConfigParams {
     async addParametersFromJson(json){
         let forbidden = firstForbiddenKey(json);
         if (forbidden) throw new Error('Config key "' + forbidden + '" is not allowed');
+        validateConfigBlobs(json, this.network, 0, true);
         if(!this.consensus){
             await this.applyConfig(json);
             return true;
@@ -188,9 +193,10 @@ class ConfigParams {
         return true;
     }
 
-    async applyConfig(json){
+    async applyConfig(json, blockHeight = 0){
         if (!json || typeof json !== 'object' || Array.isArray(json))
             throw new Error('Config must be a non-null object');
+        validateConfigBlobs(json, this.network, blockHeight);
 
         let rows = [];
         for(let nextCoin of Object.keys(json)){
@@ -219,7 +225,8 @@ class ConfigParams {
                     if (!isConfigObject(moduleLevel)) continue;
 
                     collectParamRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule);
-                    collectJsonBlobRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule);
+                    collectJsonBlobRows(rows, moduleLevel, nextCoin, nextNetwork, nextModule,
+                        schemaActive(this.network, blockHeight));
                 }
             }
         }

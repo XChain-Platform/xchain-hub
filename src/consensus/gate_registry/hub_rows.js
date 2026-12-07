@@ -38,6 +38,11 @@
 
 const { addGate, UNARMED, UNPINNED } = require('./shared_rows.js');
 
+// Arm the config blob schema check at 0 on mainnet for the 1.0.x re-cut.
+addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
+    mainnet: 0, testnet: UNARMED, regtest: 0,
+});
+
 // validators/governance/rules
 // R2-M2: snapshot-lock the electorate onto each proposal. Below the activation
 // height a hub still ATTACHES and PERSISTS a validator_snapshot (harmless,

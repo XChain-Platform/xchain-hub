@@ -30,6 +30,7 @@ const { isNonMemberSnapshot } = require('./federation_round.js');
 const futurePrePrepare = require('./future_pre_prepare.js');
 const { noteDrop } = require('../diagnostics');
 const { hasNodeLocalParams } = require('../../hub/config_scope.js');
+const { validateConfigBlobs } = require('../../hub/config_blob_schema.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -288,6 +289,8 @@ module.exports = {
         let { seq, view, configDigest, config, btcBlockHeight } = envelope.data;
 
         if (!prePrepareAdmissible(this, envelope, seq, view, config, configDigest)) return;
+        try { validateConfigBlobs(config, this.hub.network, btcBlockHeight); }
+        catch (_) { return; }
 
         if (!this.pendingProposals.has(seq)) {
             if (!stampedHeightUsable(this, seq, envelope, btcBlockHeight)) return;
