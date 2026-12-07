@@ -25,40 +25,40 @@ const FILTERED = RAW.slice(1);
 const RID = '11'.repeat(32);
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
-describe('Responsible weight snapshot contract', function () {
-    let post, snapshot, hub, echo;
+let post, snapshot, hub, echo;
 
-    beforeEach(function () {
-        echo = true;
-        const gates = {
-            isRollcallGatesActive: (height, network) => network === 'regtest' && height >= 100
-        };
-        post = sinon.stub().callsFake(async (url, body) => {
-            const validators = body.params.rules_filtered === true ? FILTERED : RAW;
-            return { data: { result: {
-                capability: body.params.capability,
-                block_index: body.params.block_index,
-                rules_filtered: echo,
-                count: validators.length,
-                source_count: validators.length,
-                validators
-            } } };
-        });
-        const CapabilitySnapshot = proxyquire('../../../src/validators/capability_snapshot.js', {
-            axios: { post },
-            '../consensus/gates/rollcall_gates_gate.js': gates,
-            '../observability': { getLogger: () => logger, '@global': true }
-        });
-        hub = {
-            network: 'regtest',
-            resolveBtcIndexerUrl: async () => '/rpc',
-            btcIndexerHeaders: () => ({}),
-            providerRegistry: { getMinStake: () => '0' }
-        };
-        snapshot = new CapabilitySnapshot(hub);
-        hub.capabilitySnapshot = snapshot;
+function setUpResponsibleWeightSnapshot() {
+    echo = true;
+    const gates = {
+        isRollcallGatesActive: (height, network) => network === 'regtest' && height >= 100
+    };
+    post = sinon.stub().callsFake(async (url, body) => {
+        const validators = body.params.rules_filtered === true ? FILTERED : RAW;
+        return { data: { result: {
+            capability: body.params.capability,
+            block_index: body.params.block_index,
+            rules_filtered: echo,
+            count: validators.length,
+            source_count: validators.length,
+            validators
+        } } };
     });
+    const CapabilitySnapshot = proxyquire('../../../src/validators/capability_snapshot.js', {
+        axios: { post },
+        '../consensus/gates/rollcall_gates_gate.js': gates,
+        '../observability': { getLogger: () => logger, '@global': true }
+    });
+    hub = {
+        network: 'regtest',
+        resolveBtcIndexerUrl: async () => '/rpc',
+        btcIndexerHeaders: () => ({}),
+        providerRegistry: { getMinStake: () => '0' }
+    };
+    snapshot = new CapabilitySnapshot(hub);
+    hub.capabilitySnapshot = snapshot;
+}
 
+function registerFilteredSelectionTests() {
     it('uses the filtered set for round selection at activation', async function () {
         const result = await round.resolveRoundSnapshot.call({ hub }, RID, 100, true);
         expect(result.validators).to.deep.equal(FILTERED);
@@ -87,7 +87,9 @@ describe('Responsible weight snapshot contract', function () {
         expect(await round.resolveRoundSnapshot.call({ hub }, RID, 100, true)).to.equal(null);
         expect(await publisher.computeResponsible.call({ hub, ...publisher }, RID, 100, 2, '1', 0)).to.equal(null);
     });
+}
 
+function registerLegacyReadTests() {
     it('keeps the old request and accepts a missing echo below activation', async function () {
         echo = undefined;
         const result = await round.resolveRoundSnapshot.call({ hub }, RID, 99, true);
@@ -110,7 +112,9 @@ describe('Responsible weight snapshot contract', function () {
         expect(post.callCount).to.equal(1);
         expect(post.firstCall.args[1].params).to.not.have.property('rules_filtered');
     });
+}
 
+function registerCacheIsolationTests() {
     for (const filteredFirst of [false, true]) {
         it('isolates raw and filtered cache entries with filtered first ' + filteredFirst, async function () {
             const first = await snapshot.getWeightSnapshot('attestation', 100, false, filteredFirst);
@@ -140,11 +144,21 @@ describe('Responsible weight snapshot contract', function () {
         await snapshot.getWeightSnapshot('attestation', 100, false, true);
         expect(post.callCount).to.equal(5);
     });
+}
 
+function registerDeployedBoundaryTest() {
     it('uses the deployed rolled-gates activation boundaries', function () {
         expect(rollcallGates.isRollcallGatesActive(0, 'mainnet')).to.equal(true);
         const activation = rollcallGates.ROLLCALL_GATES_ACTIVATION.testnet;
         expect(rollcallGates.isRollcallGatesActive(activation - 1, 'testnet')).to.equal(false);
         expect(rollcallGates.isRollcallGatesActive(activation, 'testnet')).to.equal(true);
     });
+}
+
+describe('Responsible weight snapshot contract', function responsibleWeightSnapshotContract() {
+    beforeEach(setUpResponsibleWeightSnapshot);
+    registerFilteredSelectionTests();
+    registerLegacyReadTests();
+    registerCacheIsolationTests();
+    registerDeployedBoundaryTest();
 });

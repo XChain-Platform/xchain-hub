@@ -37,6 +37,7 @@
  ********************************************************************/
 
 const axios = require('axios');
+const { rpcErrorDetail, postWith429Retry } = require('./capability_snapshot/request_helpers.js');
 // Consensus-input fetches fail closed but used to fail SILENTLY for
 // every reason except auth and echo mismatch. The monitor counts every outcome,
 // owns the log throttle, and raises the alert that /health reports.
@@ -60,22 +61,11 @@ const MALFORMED_DETAIL  = 'The response carried no `validators` array. Refusing 
 const WEIGHTLESS_DETAIL = 'A row in the source-keyed weight snapshot carried no usable `weight`. Refusing the whole ' +
     'snapshot: a missing weight read as 0 keeps the source in the dedupe map with no stake, shrinking the ' +
     'denominator S and LOWERING the two-thirds bar it is measured against.';
-// The indexer answered but the JSON-RPC body is unusable. Keep the reported
-// error text short: it lands in a log line, and the useful part is which of the
-// two cases happened (no result at all vs. an explicit error).
-function rpcErrorDetail(result) {
-    if (!result) return 'The indexer returned no JSON-RPC result (empty or non-JSON body).';
-    let msg = result.error && (result.error.message || result.error);
-    return 'The indexer returned a JSON-RPC error: ' + String(msg).slice(0, 200) + '.';
-}
-async function postWith429Retry(url, body, config) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-        try { return await axios.post(url, body, config); }
-        catch (err) {
-            if (!err || !err.response || err.response.status !== 429 || attempt === 2) throw err;
-            await new Promise(resolve => setTimeout(resolve, 50 * Math.pow(2, attempt)));
-        }
-    }
+function weightSnapshotParams(capability, blockIndex, minStake, rulesFiltered) {
+    let params = { capability: capability, block_index: blockIndex };
+    if (minStake !== null) params.min_stake = minStake;
+    if (rulesFiltered) params.rules_filtered = true;
+    return params;
 }
 class CapabilitySnapshot {
     constructor(hub) {
@@ -115,12 +105,12 @@ class CapabilitySnapshot {
     }
 
     async postSnapshotRequest(url, body, config, advisory) {
-        if (!advisory) return postWith429Retry(url, body, config);
+        if (!advisory) return postWith429Retry(axios, url, body, config);
         const previous = this.advisorySnapshotTail;
         let release;
         this.advisorySnapshotTail = new Promise(resolve => { release = resolve; });
         await previous;
-        try { return await postWith429Retry(url, body, config); }
+        try { return await postWith429Retry(axios, url, body, config); }
         finally { release(); }
     }
 
@@ -210,9 +200,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getstakeweightsbycapability', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
 
-            let params = { capability: capability, block_index: blockIndex };
-            if (minStake !== null) params.min_stake = minStake;
-            if (rulesFiltered) params.rules_filtered = true;
+            let params = weightSnapshotParams(capability, blockIndex, minStake, rulesFiltered);
 
             try {
                 let res = await this.postSnapshotRequest(url, {
@@ -266,7 +254,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getactivevalidators', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
             try {
-                let res = await postWith429Retry(url, {
+                let res = await postWith429Retry(axios, url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getactivevalidators',
@@ -312,7 +300,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getactivestakeweights', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
             try {
-                let res = await postWith429Retry(url, {
+                let res = await postWith429Retry(axios, url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getactivestakeweights',
