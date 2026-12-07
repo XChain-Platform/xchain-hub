@@ -354,7 +354,7 @@ module.exports = {
         let cs = this.hub && this.hub.capabilitySnapshot;
         let round = this.hub && this.hub.attestationRound;
         if(!cs || !round || typeof round.computeResponsibleSet !== 'function') return null;
-        let snapshot = weighted ? await cs.getWeightSnapshot('attestation', declaredBlock)
+        let snapshot = weighted ? await cs.getWeightSnapshot('attestation', declaredBlock, false, true)
                                 : await cs.getSnapshot('attestation', declaredBlock);
         if(!snapshot || !Array.isArray(snapshot.validators) || snapshot.validators.length === 0) return null;
         let reg = this.hub.providerRegistry;

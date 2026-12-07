@@ -86,7 +86,7 @@ module.exports = {
             if (!this.hub.capabilitySnapshot) return null;
             let weighted = swq.isStakeWeightedQuorumActive(blockIndex, this.hub.network);
             let snapshot = weighted
-                ? await this.hub.capabilitySnapshot.getWeightSnapshot('attestation', blockIndex)
+                ? await this.hub.capabilitySnapshot.getWeightSnapshot('attestation', blockIndex, false, true)
                 : await this.hub.capabilitySnapshot.getSnapshot('attestation', blockIndex);
             if (!snapshot || !Array.isArray(snapshot.validators) || snapshot.validators.length === 0) return null;
             let validators = snapshot.validators;

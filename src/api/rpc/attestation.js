@@ -169,7 +169,7 @@ function responsibleSetRpc(ctx) {
                 // never bury it again here.
                 let cs = hub.capabilitySnapshot;
                 let snapshot = cs
-                    ? (weighted ? await cs.getWeightSnapshot('attestation', declaredBlock)
+                    ? (weighted ? await cs.getWeightSnapshot('attestation', declaredBlock, false, true)
                                 : await cs.getSnapshot('attestation', declaredBlock))
                     : null;
                 if(!snapshot || !Array.isArray(snapshot.validators) || snapshot.validators.length === 0)

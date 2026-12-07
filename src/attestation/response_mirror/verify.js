@@ -65,7 +65,7 @@ module.exports = {
         let weighted = swq.isStakeWeightedQuorumActive(declaredBlock, this.hub && this.hub.network);
         let cs = this.hub && this.hub.capabilitySnapshot;
         let snapshot = cs
-            ? (weighted ? await cs.getWeightSnapshot('attestation', declaredBlock)
+            ? (weighted ? await cs.getWeightSnapshot('attestation', declaredBlock, false, true)
                         : await cs.getSnapshot('attestation', declaredBlock))
             : null;
         // Fail CLOSED on an unresolved snapshot, as every other hub path does: an

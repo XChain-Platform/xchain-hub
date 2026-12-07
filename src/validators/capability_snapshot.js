@@ -49,6 +49,7 @@ const minStakeMethods    = require('./capability_snapshot/min_stake.js');
 const quorumMethods      = require('./capability_snapshot/quorum.js');
 const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
+const rollcallGates = require('../consensus/gates/rollcall_gates_gate.js');
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
 // same way in a log no matter which one tripped.
@@ -79,9 +80,9 @@ async function postWith429Retry(url, body, config) {
 class CapabilitySnapshot {
     constructor(hub) {
         this.hub = hub;
-        // Keys: net:cap:buried:minStake (count), w:net:cap:buried:minStake (weight), *:net:buried and wa:net:buried
+        // Keys: net:cap:buried:minStake (count), w:/wr:net:cap:buried:minStake (raw/filtered weight), *:net:buried and wa:net:buried
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
-        // flushCapability deletes by the first two prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
+        // flushCapability deletes by the first three prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
         this.advisorySnapshotTail = Promise.resolve();
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
@@ -185,7 +186,10 @@ class CapabilitySnapshot {
     // each row carries { pubkey, source, weight } (the staking address + its
     // aggregate stake), so the quorum tally can dedupe by source. Cache key is
     // disjoint from the count snapshot ('w:' prefix). Returns null on indexer error.
-    async getWeightSnapshot(capability, blockIndex, advisory) {
+    // Responsibility reads opt into rolled-gate filtering at the request height.
+    // Raw quorum tallies and pre-activation reads retain their existing contract.
+    async getWeightSnapshot(capability, blockIndex, advisory, responsible) {
+        const rulesFiltered = responsible === true && rollcallGates.isRollcallGatesActive(blockIndex, this.netKey());
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -196,7 +200,8 @@ class CapabilitySnapshot {
         // min_stake rides in the cache key for the same reason as getSnapshot:
         // it determines the qualifying set, so a governance threshold change must
         // force a fresh fetch rather than serve a snapshot keyed to the old one.
-        let key = 'w:' + this.netKey() + ':' + capability + ':' + blockIndex + ':' + (minStake === null ? '' : minStake);
+        let key = (rulesFiltered ? 'wr:' : 'w:') + this.netKey() + ':' + capability + ':' + blockIndex + ':' +
+            (minStake === null ? '' : minStake);
         let cached = this.cache.get(key);
         let now = Date.now();
         if (cached && cached.expiresAt > now) return cached;
@@ -207,6 +212,7 @@ class CapabilitySnapshot {
 
             let params = { capability: capability, block_index: blockIndex };
             if (minStake !== null) params.min_stake = minStake;
+            if (rulesFiltered) params.rules_filtered = true;
 
             try {
                 let res = await this.postSnapshotRequest(url, {
@@ -222,6 +228,9 @@ class CapabilitySnapshot {
                     Array.isArray(result.validators) ? WEIGHTLESS_DETAIL : MALFORMED_DETAIL);
                 if (!this.blockEchoOk('getstakeweightsbycapability', result, blockIndex)) return null;
                 if (!this.capabilityEchoOk('getstakeweightsbycapability', result, capability)) return null;
+                if (rulesFiltered && result.rules_filtered !== true)
+                    return this.fail('getstakeweightsbycapability', REASONS.ECHO_MISMATCH,
+                        'The indexer did not echo rules_filtered=true for an active responsible-set read.');
                 this.monitor.recordSuccess('getstakeweightsbycapability');
                 let snapshot = {
                     capability:  result.capability,
@@ -334,8 +343,7 @@ class CapabilitySnapshot {
         });
     }
 
-    // Drop every cached snapshot for a capability: both the count-keyed
-    // (net:capability:...) and the weight-keyed (w:net:capability:...) entries.
+    // Drop every cached snapshot for a capability: count, raw weight and filtered weight.
     // Called when a governance MIN_STAKE change lands so the next consensus read
     // re-queries the indexer under the new threshold. With min_stake folded into
     // the cache key the stale entries are already unreachable; this reclaims them
@@ -346,7 +354,8 @@ class CapabilitySnapshot {
     flushCapability(capability) {
         if (!capability) return 0;
         let net = this.netKey();
-        let prefixes = [net + ':' + capability + ':', 'w:' + net + ':' + capability + ':'];
+        let prefixes = [net + ':' + capability + ':', 'w:' + net + ':' + capability + ':',
+            'wr:' + net + ':' + capability + ':'];
         let removed = 0;
         for (let k of this.cache.keys()) {
             for (let p of prefixes) {

@@ -94,7 +94,7 @@ module.exports = {
     async resolveRoundSnapshot(rid, snapshotBlk, weighted){
         let snapshot = this.hub.capabilitySnapshot
             ? (weighted
-                ? await this.hub.capabilitySnapshot.getWeightSnapshot('attestation', snapshotBlk)
+                ? await this.hub.capabilitySnapshot.getWeightSnapshot('attestation', snapshotBlk, false, true)
                 : await this.hub.capabilitySnapshot.getSnapshot('attestation', snapshotBlk))
             : null;
         if(!snapshot || !Array.isArray(snapshot.validators) || snapshot.validators.length === 0){
