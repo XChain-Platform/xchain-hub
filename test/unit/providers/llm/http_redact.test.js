@@ -106,10 +106,12 @@ describe('LLM vendor error text redaction in the Messages API transport', functi
         const key = 'AbCdEf0123456789ZyXwVuTsRq';
         const envKeys = ['HUB_CLAUDE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'HUB_CLAUDE_CODE_OAUTH_TOKEN',
             'CLAUDE_CODE_OAUTH_TOKEN', 'HUB_CLAUDE_DEFAULT_CONFIG_DIR', 'ANTHROPIC_API_KEY',
+            'HUB_CODEX_HOME', 'CODEX_HOME', 'HUB_CODEX_DEFAULT_HOME', 'HUB_LLM_AUTH_PREFERENCE',
             'LLM_DEFAULT_MODEL', 'HUB_OPENAI_API_KEY', 'OPENAI_API_KEY'];
         const saved = {};
         for (const k of envKeys) { saved[k] = process.env[k]; delete process.env[k]; }
         process.env.HUB_CLAUDE_DEFAULT_CONFIG_DIR = '/nonexistent/hub-redact-test';
+        process.env.HUB_CODEX_DEFAULT_HOME = '/nonexistent/hub-codex-redact-test';
         process.env.ANTHROPIC_API_KEY = key;
         const llmPath = require.resolve('../../../../src/providers/llm.js');
         delete require.cache[llmPath];

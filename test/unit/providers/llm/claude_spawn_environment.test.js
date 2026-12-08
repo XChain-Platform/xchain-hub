@@ -128,13 +128,13 @@ describe('claude-spawn runClaudePrint()', function () {
         });
     });
 
-    it('leaves every non-credential var inherited', async function () {
-        await withAmbientCreds({ XCHAIN_SPAWN_PROBE: 'kept' }, async () => {
+    it('allowlists runtime vars without inheriting an ambient hub secret', async function () {
+        await withAmbientCreds({ HUB_DB_SECRET: 'planted-secret' }, async () => {
             let jsonOut = JSON.stringify({ result: 'ok' });
             let { runClaudePrint, spawnStub } = loadClaudeSpawn({ exitCode: 0, stdout: jsonOut });
             await runClaudePrint({ prompt: 'hi', model: 'claude-sonnet-4-6' });
             let env = spawnStub.firstCall.args[2].env;
-            expect(env.XCHAIN_SPAWN_PROBE).to.equal('kept');
+            expect(env).to.not.have.property('HUB_DB_SECRET');
             expect(env.PATH, 'PATH still resolves the binary').to.equal(process.env.PATH);
         });
     });

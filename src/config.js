@@ -120,6 +120,7 @@ const config = {
     get CHECKPOINT_ROUND_TIMEOUT_MS() { return process.env.CHECKPOINT_ROUND_TIMEOUT_MS; },
     get CHECKPOINT_STALL_LOG_MS() { return process.env.CHECKPOINT_STALL_LOG_MS; },
     get CLAUDE_BIN() { return process.env.CLAUDE_BIN; },
+    get CODEX_BIN() { return process.env.CODEX_BIN; },
     get COINGECKO_API_KEY() { return process.env.COINGECKO_API_KEY; },
     get COINMARKETCAP_API_KEY() { return process.env.COINMARKETCAP_API_KEY; },
     get CORS_ORIGIN() { return process.env.CORS_ORIGIN; },

@@ -43,6 +43,8 @@ function _withEnv(extra, fn){
     const keys  = ['HUB_CLAUDE_CONFIG_DIR','CLAUDE_CONFIG_DIR',
                    'HUB_CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CODE_OAUTH_TOKEN',
                    'HUB_CLAUDE_DEFAULT_CONFIG_DIR',
+                   'HUB_CODEX_HOME','CODEX_HOME','HUB_CODEX_DEFAULT_HOME',
+                   'HUB_LLM_AUTH_PREFERENCE',
                    'ANTHROPIC_API_KEY','LLM_DEFAULT_MODEL',
                    'HUB_OPENAI_API_KEY','OPENAI_API_KEY'];
     for (const k of keys){ saved[k] = process.env[k]; }
@@ -60,6 +62,7 @@ function _withEnv(extra, fn){
         // leak into "no claude credentials" scenarios). Scenarios can still
         // override it via `extra`.
         process.env.HUB_CLAUDE_DEFAULT_CONFIG_DIR = '/nonexistent/hub-claude-test';
+        process.env.HUB_CODEX_DEFAULT_HOME = '/nonexistent/hub-codex-test';
         for (const [k,v] of Object.entries(extra || {})) { process.env[k] = v; }
         result = fn();
     } catch (e) {
@@ -1838,7 +1841,7 @@ describe('hub-credentials, resolveOpenAiAuth / resolveLlmVendorAuth', function (
 
     it('reports no_credential_configured when neither OpenAI var is set', function () {
         const creds = freshCreds();
-        const r = creds.resolveOpenAiAuth({ env: {} });
+        const r = creds.resolveOpenAiAuth({ env: {}, defaultCodexHome: HERMETIC_DEFAULT_DIR });
         expect(r.ok).to.equal(false);
         expect(r.reason).to.equal('no_credential_configured');
     });

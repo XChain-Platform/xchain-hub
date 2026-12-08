@@ -178,7 +178,7 @@ async function dispatchOpenAi(deps, { prompt, model, maxTokens, temperature, tim
 
 // The claude_spawn branch. `deps` carries the provider instance's CLI runner,
 // LlmSettings and token tally.
-async function dispatchClaudeSpawn(deps, { prompt, model, timeoutMs, _usage }, sys, systemIsSoleInstruction) {
+async function dispatchClaudeSpawn(deps, { prompt, model, timeoutMs, _usage }, auth, sys, systemIsSoleInstruction) {
     const { runClaudePrint, settings, _tokenUsage } = deps;
     // The CLI doesn't expose temperature or a hard max-tokens cap;
     // redundancy>=3's judge_model step is what converges spreads.
@@ -190,6 +190,7 @@ async function dispatchClaudeSpawn(deps, { prompt, model, timeoutMs, _usage }, s
     const spawnOpts = {
         prompt,
         model,
+        auth,
         timeoutMs:    timeoutMs || 60000
     };
     // The CLI's default carries systemPrompt to --append-system-prompt, which adds
@@ -232,4 +233,68 @@ async function dispatchClaudeSpawn(deps, { prompt, model, timeoutMs, _usage }, s
     return result;
 }
 
-module.exports = { anthropicRequestBody, anthropicText, dispatchOpenAi, dispatchClaudeSpawn, servedModelCheck };
+// The Codex CLI branch uses the same timeout, rolling spend reservation and
+// per-call budget resolution as the Claude CLI branch. Codex has no equivalent
+// of --max-budget-usd, so the outer SpendGuard remains the enforcement point.
+async function dispatchCodexSpawn(deps, { prompt, model, timeoutMs, _usage }, auth, sys) {
+    const { runCodexExec, settings, _tokenUsage } = deps;
+    const spawnOpts = { prompt, model, auth, timeoutMs: timeoutMs || 60000 };
+    if (sys) spawnOpts.systemPrompt = sys;
+    const budget = settings.resolveMaxBudgetUsd();
+    if (budget !== undefined) spawnOpts.maxBudgetUsd = budget;
+    const { result, json } = await runCodexExec(spawnOpts);
+    if (json && json.usage) {
+        if (_usage) _usage.tokens = json.usage;
+        _tokenUsage.inputTokens += json.usage.input_tokens || 0;
+        _tokenUsage.outputTokens += json.usage.output_tokens || 0;
+    }
+    _tokenUsage.calls += 1;
+    const served = servedModelCheck(model, json);
+    if (!served.ok) {
+        const err = new Error('llm: codex_spawn answer served by ' +
+            (served.served.length ? served.served.join(',') : 'unknown') + ' (' +
+            served.reason + '), requested ' + model);
+        err.kind = 'model_mismatch'; err.transient = false;
+        err.requestedModel = model; err.servedModels = served.served;
+        throw err;
+    }
+    return result;
+}
+
+async function dispatchCliAuthFallback(deps, vendor, auth, callCli, callApi) {
+    try { return await callCli(); }
+    catch (err) {
+        if (!err || err.kind !== 'vendor_config' || !auth.apiFallback) throw err;
+        if (!deps.cliFallbackLogged.has(vendor)) {
+            deps.cliFallbackLogged.add(vendor);
+            deps.logger.warn('llm: ' + vendor +
+                ' CLI authentication failed; falling back to configured API key');
+        }
+        return await callApi(auth.apiFallback);
+    }
+}
+
+async function dispatchAnthropicApi(deps, call, auth, sys) {
+    const { prompt, model, maxTokens, temperature, timeoutMs, _usage } = call;
+    const body = anthropicRequestBody(model, maxTokens, temperature, prompt, sys);
+    const result = await deps.callAnthropic('/v1/messages', body, auth.apiKey, { timeoutMs });
+    if (_usage && result && result.usage) _usage.tokens = result.usage;
+    if (result && result.stop_reason === 'refusal') {
+        const err = new Error('llm: Claude model refusal (stop_reason=refusal)');
+        err.kind = 'refusal'; err.refusal = '';
+        throw err;
+    }
+    const text = anthropicText(result);
+    if (result && (result.stop_reason === 'max_tokens' ||
+                   result.stop_reason === 'model_context_window_exceeded')) {
+        const err = new Error('llm: Claude response truncated (stop_reason=' +
+            String(result.stop_reason) + '); max_tokens or context window too low');
+        err.kind = 'truncation'; err.transient = false;
+        throw err;
+    }
+    return text;
+}
+
+module.exports = { anthropicRequestBody, anthropicText, dispatchOpenAi,
+    dispatchClaudeSpawn, dispatchCodexSpawn, dispatchCliAuthFallback,
+    dispatchAnthropicApi, servedModelCheck };
