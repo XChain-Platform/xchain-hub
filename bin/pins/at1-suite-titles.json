@@ -9084,6 +9084,10 @@
       "b17bc2ff893745bedb65310e4c690c4103c4377621fc19019c39fb8b7c15d7b3",
       "c808d4622aa04be4c924fa5bb2906928bac14d5fac0578de88c3c80762482b37"
     ],
+    "964ce0457d5f063d": [
+      "78af1e0057d1942d7b728c638603d54b38ee0e76706488995127dc41348fa8e9",
+      "292223a76149d56fba8b6d07cf3882f3fd8f4ad5986ef5c6ce8c65aae3b05c0f"
+    ],
     "966426c2438799ad": [
       "4dfb383a8aec2edf41c579fbece68a67b50eaf2f5490d1f222e97a6ccd46f80d",
       "07ff5a8ad6e9f606c9abe47c778ec3d7b98b8da6bf95733488d80b47da13d35b"
@@ -16452,12 +16456,13 @@
       "skipped": "not a mocha command (runs bash)"
     },
     "ci:guards": {
-      "fileCount": 6,
-      "titleCount": 110,
+      "fileCount": 7,
+      "titleCount": 112,
       "files": {
         "bin/test/check_frozen_set.test.js": "3bd7d783e07522e8",
         "bin/test/ci_fast_select.test.js": "dadd8267f80d0b30",
         "bin/test/consensus_identity.test.js": "34a27e9ec3472e2f",
+        "bin/test/consensus_pin_conformance.test.js": "964ce0457d5f063d",
         "bin/test/reachability.test.js": "f94d590c6f5103a8",
         "bin/test/sibling_reference_map.test.js": "b329650aa29bbbf7",
         "bin/test/suite_title_map.test.js": "f34938ae4891e0d7"
