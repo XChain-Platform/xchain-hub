@@ -84,7 +84,7 @@ function registerFollowerCoSignCases() {
         let v1s = bus.nodes.flatMap(nd => nd.published.filter(p => p.split('|')[1] === '1'));
         expect(v1s.length, 'archive published despite two late joiners').to.equal(1);
         let v1 = v1s[0].split('|');
-        expect(Number(v1[17]), 'sig count').to.be.at.least(3);                          // real quorum
+        expect(Number(v1[16]), 'sig count').to.be.at.least(3);                          // real quorum
     });
 }
 
@@ -158,7 +158,7 @@ function registerArchiveLadderCases() {
         expect(v1Nodes[0]).to.equal(order[1]);
         // Followers co-signed the rank-1 publisher - a real quorum, not a self-sign.
         let v1 = order[1].published.find(p => p.split('|')[1] === '1').split('|');
-        expect(Number(v1[17])).to.be.at.least(3);
+        expect(Number(v1[16])).to.be.at.least(3);
         // Back-fill reached every node - the stalled rank-0 won't re-archive on return.
         for (let nd of bus.nodes) expect(nd.db.matches[0].batch_seq, 'node ' + nd.i).to.equal(0);
     });
@@ -256,10 +256,10 @@ function registerSnapshotSetCase() {
         expect(v1s.length, 'exactly one v1 archive').to.equal(1);
         let v1 = v1s[0].split('|');
         expect(v1[10], 'wire SNAPSHOT_BLOCK').to.equal('100');
-        let sigCount = Number(v1[17]);
+        const sigCount = Number(v1[16]);
         let snapPubkeys = new Set(snapSet.map(v => v.pubkey));
         let signers = [];
-        for (let i = 0; i < sigCount; i++) signers.push(v1[18 + 2 * i]);
+        for (let i = 0; i < sigCount; i++) signers.push(v1[17 + 2 * i]);
         for (let s of signers)
             expect(snapPubkeys.has(s), 'signer ' + s.substring(0, 12) + '… is in the snapshot_block set').to.equal(true);
         // The election-only validator D never contributes a signature that would

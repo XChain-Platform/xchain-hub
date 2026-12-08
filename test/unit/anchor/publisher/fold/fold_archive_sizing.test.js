@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
 const { ANCHOR_BUNDLE_MAX_BYTES } = require('../../../../../src/anchor/publisher/constants.js');
 const { foldArchiveSplitter } = require('../../../../../src/anchor/publisher/fold/archive_head_budget.js');
+// A BTC snapshot just past the mainnet body-digest activation keeps digest bytes in the budget.
+const SNAPSHOT_BLOCK = 981540;
 
 function hex(length, value = 'a'){
     return value.repeat(length);
@@ -23,7 +25,7 @@ function section(chain, signerCount){
     return {
         chain, network: 'mainnet', block_index: 9625000,
         block_hash: hex(64), ledger_hash: hex(64), actions_hash: hex(64), contract_hash: hex(64),
-        checkpoint_seq: 962500, snapshot_block: 962500,
+        checkpoint_seq: 962500, snapshot_block: SNAPSHOT_BLOCK,
         state_root: hex(64), state_root_version: 1,
         block_merkle_root: hex(64), block_merkle_version: 1,
         validator_signatures: JSON.stringify(signatures(signerCount))

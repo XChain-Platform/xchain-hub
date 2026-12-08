@@ -7,6 +7,9 @@
   "test/unit/anchor/publisher/archive/archive_coverage_selector_scope.test.js": "test/unit/anchor/publisher/archive/coverage/archive_coverage_selector_scope.test.js",
   "note": "Title renames that ride a commit ahead of the deferred at1-suite-titles.json re-pin. Each entry is old title to new title, keyed by the file's current path.",
   "titles": {
+    "test/unit/anchor/publisher/archive/binding/body_digest.test.js": {
+      "archive body digest registers mainnet and regtest at zero and leaves testnet unarmed": "archive body digest registers mainnet at BTC 981500, regtest at zero and leaves testnet unarmed"
+    },
     "test/unit/anchor/reward_tracker.test.js": {
       "RewardTracker recordAnchorReward() swallows an INSERT failure (idempotent retries)": "RewardTracker recordAnchorReward() rejects on an INSERT failure instead of logging the credit as recorded"
     },

@@ -43,7 +43,8 @@ addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
     mainnet: 0, testnet: UNARMED, regtest: 0,
 });
 
-addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });
+// Mainnet arms at BTC 981500 for 1.0.2, in step with the indexer mirror's revive row.
+addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', { mainnet: 981500, testnet: UNARMED, regtest: 0 });
 
 // validators/governance/rules
 // R2-M2: snapshot-lock the electorate onto each proposal. Below the activation
@@ -153,8 +154,10 @@ addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION'
     regtest: 0,
 });
 
+// Mainnet arms at BTC 981500 for 1.0.2, the boundary at which indexers admit
+// BODY_SHA256; a digest published earlier would be refused by every indexer.
 addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_DIGEST_ACTIVATION', 'height', {
-    mainnet: 0,
+    mainnet: 981500,
     testnet: UNARMED,
     regtest: 0,
 });
