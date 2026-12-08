@@ -96,6 +96,8 @@ class ConsensusInputMonitor {
         this.streakStartedAt     = null;
         this.lastFailure         = null;   // { at, reason, method, detail }
         this.lastSuccessAt       = null;
+        // Track the methods that failed in the current streak (a tip-only streak ends on a served tip).
+        this.streakMethods       = new Set();
         // Per-reason throttle stamps. Keyed by reason (not by method) so a
         // dead indexer failing four different methods raises ONE line, while
         // an auth failure and a malformed response never mask each other.
@@ -118,12 +120,30 @@ class ConsensusInputMonitor {
         }
         this.consecutiveFailures = 0;
         this.streakStartedAt     = null;
+        this.streakMethods       = new Set();
         this._alertAnnounced     = false;
         this.rateLimitStreak     = 0;
         this.backoffUntil        = 0;
         // Throttle stamps are per-outage: clearing them means the NEXT outage
         // logs immediately instead of being swallowed by the previous window.
         this._warnAt = {};
+    }
+
+    // End a streak made only of `method` failures once that input is served again.
+    // Leaves ok, backoff and the cumulative counters alone (no indexer read happened).
+    clearStreakOf(method) {
+        if (this.consecutiveFailures === 0) return false;
+        if (this.streakMethods.size !== 1 || !this.streakMethods.has(method || null)) return false;
+        if (this._alertAnnounced) {
+            this._log('ALERT CLEARED: ' + (method || 'fetch') + ' is served again after ' +
+                this.consecutiveFailures + ' consecutive failures of that input alone.');
+        }
+        this.consecutiveFailures = 0;
+        this.streakStartedAt     = null;
+        this.streakMethods       = new Set();
+        this._alertAnnounced     = false;
+        this._warnAt = {};
+        return true;
     }
 
     // A consensus input could not be read. `detail` is the operator-facing
@@ -140,6 +160,7 @@ class ConsensusInputMonitor {
         this.byReason[reason] = (this.byReason[reason] || 0) + 1;
         this.consecutiveFailures++;
         if (this.streakStartedAt === null) this.streakStartedAt = now;
+        this.streakMethods.add(method || null);
         this.lastFailure = { at: now, reason: reason, method: method || null, detail: detail || null };
         if (reason === REASONS.RATE_LIMITED) this.armBackoff(now);
 

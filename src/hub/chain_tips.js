@@ -31,9 +31,9 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { getLogger } = require('../observability'); const { boundedErrorCode } = require('../observability/bounded_error_code.js');
 const { lagRefusal, resolveBtcCheckpointHeights } = require('./btc_checkpoint_heights.js');
 const logger = getLogger(); const { REASONS, classifyFetchError } = require('../validators/consensus_input_monitor.js');
-// Feed direct-path failures to the gate monitor; no success twin, since a pushed-tip read never
-// contacts the indexer and would zero the streak and 429 backoff the snapshot fetches build.
+// Feed tip reads to the gate monitor without recording indexer success or clearing 429 backoff.
 const tipFailed = (hub, reason, why) => { const m = hub.capabilitySnapshot && hub.capabilitySnapshot.monitor; if(m && m.recordFailure) try { m.recordFailure('getlatestblock', reason, why); } catch (_) { /* observability only */ } };
+const tipServed = (hub) => { const m = hub.capabilitySnapshot && hub.capabilitySnapshot.monitor; if(m && m.clearStreakOf) try { m.clearStreakOf('getlatestblock'); } catch (_) { /* observability only */ } };
 // One store per asynchronous proposal flow. The WeakMap keeps separate hub instances
 // isolated even when tests or embedded callers deliberately use more than one in a scope.
 const admissionTipMemo = new AsyncLocalStorage();
@@ -67,7 +67,7 @@ class ChainTips {
             // Freshness bound on the pushed tip. If the co-located indexer halts,
             // getChainTip serves the same frozen row forever, so rounds would anchor to a
             // stale height. Fall through when the tip is stale or unverifiable.
-            if(pushedTip && pushedTip.blockHeight && this.btcPushedTipFresh(pushedTip)) return pushedTip.blockHeight;
+            if(pushedTip && pushedTip.blockHeight && this.btcPushedTipFresh(pushedTip)) { tipServed(this); return pushedTip.blockHeight; }
         } catch (_) { /* hub db down? fall through */ }
         let url = await this.resolveBtcIndexerUrl();
         if(!url){
@@ -94,7 +94,7 @@ class ChainTips {
             let lagWhy = lagRefusal(result.lag);
             if(lagWhy){ logger.warn('XChainHub: BTC indexer ' + lagWhy); return null; }
             if(!this.btcDirectTipAcceptable(directHeight, pushedTip)) return null;
-            return directHeight;
+            tipServed(this); return directHeight;
         } catch (err) {
             logger.error(nodeUtil.format('XChainHub: failed to resolve BTC latest block from indexer:', err));
             tipFailed(this, classifyFetchError(err), 'getlatestblock: ' + boundedErrorCode(err)); return null;
