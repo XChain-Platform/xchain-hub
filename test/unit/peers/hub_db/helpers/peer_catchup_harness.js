@@ -52,7 +52,7 @@ function makeCatchup(overrides) {
         db: opts.db || priceDb(),
         peerManager: opts.peerManager || peerManager(true),
         network: opts.network,
-        tables: opts.tables || ['price_snapshots'],
+        tables: Object.prototype.hasOwnProperty.call(opts, 'tables') ? opts.tables : ['price_snapshots'],
         getVerifier: opts.getVerifier || (() => async () => true),
         fetchPage: opts.fetchPage,
         hasRow: opts.hasRow,

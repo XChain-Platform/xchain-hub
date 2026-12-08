@@ -10,9 +10,9 @@
 // contact legal@dankest.llc.
 
 const { expect } = require('chai');
-const HubDbPeerCatchup = require('../../../../src/peers/hub_db/peer_catchup.js');
+const HubDbPeerCatchup = require('../../../../../src/peers/hub_db/peer_catchup.js');
 const { connectedSignerPeers } = HubDbPeerCatchup;
-const { PEER, PEER_B, peerManager, makeCatchup } = require('./helpers/peer_catchup_harness.js');
+const { PEER, PEER_B, peerManager, makeCatchup } = require('./peer_catchup_harness.js');
 
 describe('peer catch-up harness', () => {
     it('lists two connected signer peers in order when asked for two', () => {
