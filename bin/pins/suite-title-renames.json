@@ -238,6 +238,13 @@
     },
     "test/unit/api/hub_db_snapshot_concurrency.test.js": {
       "hub DB snapshot concurrency bound releases the slot when the handler errors and when the client aborts": "hub DB snapshot concurrency bound releases after handler errors but holds an aborted request until its query settles"
+    },
+    "test/unit/coins/coins_consensus_pin.test.js": {
+      "coins registry consensus config pin mainnet is null (pin armed only in the Phase 6 coordinated release)": "coins registry consensus config pin mainnet pins cover every shipped coin",
+      "coins registry consensus config pin verifyConsensusPin passes for armed networks and skips mainnet": "coins registry consensus config pin verifyConsensusPin passes for every shipped network"
+    },
+    "bin/test/consensus_identity.test.js": {
+      "bin/consensus-identity.js records mainnet as a deliberate skip rather than as a missing pin": "bin/consensus-identity.js records mainnet as an armed pin with no skipped networks"
     }
   }
 }
