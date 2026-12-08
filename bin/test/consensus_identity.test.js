@@ -99,11 +99,11 @@ describe('bin/consensus-identity.js', function () {
         }
     });
 
-    it('records mainnet as a deliberate skip rather than as a missing pin', () => {
-        assert.ok(value.coin_pin_skipped_networks.includes('mainnet'),
-            'CONSENSUS_CONFIG_PIN.mainnet is null until a coordinated release arms it');
+    it('records mainnet as an armed pin with no skipped networks', () => {
+        assert.ok(value.coin_pin_armed_networks.includes('mainnet'));
         assert.ok(value.coin_pin_armed_networks.includes('regtest'));
         assert.ok(value.coin_pin_armed_networks.includes('testnet'));
+        assert.deepStrictEqual(value.coin_pin_skipped_networks, []);
     });
 
     it('reports the schema version every reader checks for strict equality', () => {
@@ -152,8 +152,9 @@ describe('bin/consensus-identity.js', function () {
 
         it('catches moved coin-pin network lists and absent gates', () => {
             const after = JSON.parse(JSON.stringify(value));
-            after.coin_pin_armed_networks.push('mainnet');
-            after.coin_pin_skipped_networks = [];
+            after.coin_pin_armed_networks = after.coin_pin_armed_networks
+                .filter((network) => network !== 'mainnet');
+            after.coin_pin_skipped_networks = ['mainnet'];
             after.absent_gates = ['moved.gate'];
 
             const differences = identity.compare(value, after);

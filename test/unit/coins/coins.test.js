@@ -20,9 +20,9 @@ const coins      = require('../../../src/coins');
 // alongside it (and bump the per-service CONSENSUS_CONFIG_PIN in lockstep).
 // REGENERATED 2026-07-28: `wireFormat` is now folded
 // into consensusSubset(), so every one of these nine hashes moved by construction.
-// The testnet/regtest values are the ones bundled as CONSENSUS_CONFIG_PIN in all
-// nine vendoring services; mainnet stays `null` in the pin (pre-arm) and is
-// pinned only here.
+// Pin testnet and regtest to the values bundled in every vendoring service.
+// Arm mainnet in the 1.0.x re-cut by operator ruling 2026-12-06.
+// Keep these goldens aligned with every bundled CONSENSUS_CONFIG_PIN value.
 // BTC REGENERATED 2026-07-31: minStandardTxNonWitnessSize 65 -> 82 on all
 // three networks. It sits in the `net` block, which consensusSubset() hashes whole,
 // so a relay-policy correction moves all three BTC hashes; LTC and DOGE are

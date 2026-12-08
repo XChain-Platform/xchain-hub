@@ -59,12 +59,11 @@
  * well-formed digest. `<absent>` survives as the sentinel that module's
  * diffGates uses for a key a peer's map lacks, not as a value this build emits.
  *
- * WHY THE COIN PIN IS PER PAIR. The registry hash is consensusHash(tick,
- * network) in coins/index.js, and coins/consensus_pin.js has
- * CONSENSUS_CONFIG_PIN.mainnet null, so mainnet verification is a deliberate
- * skip and only the non-mainnet pairs are actually pinned today. One number per
- * network would average over three chains and hide a single moved chain; the
- * pair map cannot.
+ * WHY THE COIN PIN IS PER PAIR. Calculate the registry hash with
+ * consensusHash(tick, network) in coins/index.js. Arm mainnet in the 1.0.x
+ * re-cut by operator ruling 2026-12-06. Pin every shipped network and coin.
+ * Keep one number per pair so a moved chain cannot hide inside a network-wide
+ * average.
  *
  * WHY NO LEDGER READ. The indexer's copy of this tool also reads the tip
  * state_hash from its blocks table. The hub has no chain of its own to read: it
@@ -192,9 +191,9 @@ function coinConsensusPins() {
     const pinned = [];
     const unpinned = [];
     for (const network of coins.NETWORKS) {
-        // A null pin is a deliberate skip, not a missing value: mainnet arms in a
-        // coordinated release, and recording the distinction keeps a later reader
-        // from treating the skip as a drift.
+        // Treat a null pin as a deliberate skip, not a missing value.
+        // Arm mainnet in the 1.0.x re-cut by operator ruling 2026-12-06.
+        // Record the distinction so a later reader does not treat a skip as drift.
         (CONSENSUS_CONFIG_PIN[network] ? pinned : unpinned).push(network);
     }
     return { pairs, pinnedNetworks: pinned, unpinnedNetworks: unpinned };
