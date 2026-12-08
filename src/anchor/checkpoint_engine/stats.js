@@ -78,7 +78,20 @@ module.exports = {
             frozen_tip_ticks:        this._notMySlotTicks,
             frozen_tip_block:        this._notMySlotBlock,
             frozen_tip_stall_ticks:  this._frozenTipTicks
-        }, this.leaderFailureStats());
+        }, this.archivePublishPersistStats(), this.leaderFailureStats());
+    },
+
+    archivePublishPersistStats(){
+        const failures = this._archivePublishPersistFailures || {};
+        const total = (failures.truncated || 0) + (failures.empty || 0) +
+            (failures.error || 0);
+        return {
+            archive_publish_persist_failures: Object.assign({}, failures),
+            archive_publish_persist_failure_total: total,
+            last_archive_publish_persist_failure_block:
+                this._lastArchivePublishPersistBlock == null
+                    ? null : this._lastArchivePublishPersistBlock
+        };
     },
 
     // The leader-side failure meters getStats reports beside the cadence ones.

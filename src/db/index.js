@@ -126,6 +126,14 @@ function isDriverNativeArg(value){
     return Buffer.isBuffer(value) || ArrayBuffer.isView(value);
 }
 
+function lastPoolErrorClause(error){
+    const details = error !== null && (typeof error === 'object' || typeof error === 'function') ? error : {};
+    const code = details.code || details.errno || 'UNKNOWN';
+    const rawMessage = details.sqlMessage || details.message || (typeof error === 'string' ? error : '');
+    const message = String(rawMessage).replace(/[\r\n]/g, ' ').slice(0, 200);
+    return 'last error: ' + String(code) + (message ? ' ' + message : '');
+}
+
 // Render a Date as the UTC datetime literal MariaDB should store.
 //
 // Two separate defects meet on this line. First, the safety net above must
@@ -226,13 +234,13 @@ class Database {
                 if(!saturated && this.circuitFailures >= this.circuitThreshold){
                     if(this.circuitState !== 'open') this.circuitOpenUntil = Date.now() + this.circuitCooldown; // stragglers must not re-arm
                     this.circuitState = 'open';
-                    throw new Error('Circuit breaker opened after ' + this.circuitFailures + ' consecutive failures');
+                    throw new Error('Circuit breaker opened after ' + this.circuitFailures + ' consecutive failures; ' + lastPoolErrorClause(e));
                 }
                 if(attempts >= maxAttempts)
-                    throw new Error('Could not connect to MariaDB after ' + maxAttempts + ' attempts');
+                    throw new Error('Could not connect to MariaDB after ' + maxAttempts + ' attempts; ' + lastPoolErrorClause(e));
                 const delay = Math.min(baseDelay * Math.pow(2, attempts - 1), maxDelay);
                 const jitter = Math.floor(Math.random() * delay * 0.3);
-                logger.info((saturated ? 'MariaDB pool saturated' : "Can't connect to MariaDB") + '. Retrying in ' + (delay + jitter) + 'ms... (' + attempts + '/' + maxAttempts + ')');
+                logger.info((saturated ? 'MariaDB pool saturated' : "Can't connect to MariaDB") + '. Retrying in ' + (delay + jitter) + 'ms... (' + attempts + '/' + maxAttempts + '); ' + lastPoolErrorClause(e));
                 connection = null;
                 await this.sleep(delay + jitter);
             }
