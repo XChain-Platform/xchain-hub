@@ -42,6 +42,8 @@
  *                     Supports temperature=0 explicitly.
  *
  *   openai:
+ *     `codex_spawn`: shells out to the `codex` CLI with a local login.
+ *                    The prompt streams on stdin and output is JSONL.
  *     `openai_api`:  direct HTTPS to api.openai.com (chat completions)
  *                     using OPENAI_API_KEY / HUB_OPENAI_API_KEY. Serves the
  *                     fallback slots of the approved_models chain so an
@@ -56,6 +58,7 @@
 const https = require('https');
 const { resolveLlmVendorAuth } = require('../lib/hub_credentials');
 const { runClaudePrint } = require('./llm/claude_spawn');
+const { runCodexExec } = require('./llm/codex_spawn');
 const SpendGuard = require('../lib/spend_guard.js');
 const hubConfig = require('../config');
 const { getLogger } = require('../observability');
@@ -67,7 +70,8 @@ const MetaGates = require('./llm/meta_gates');
 const JudgeAgreement = require('./llm/agree');
 const { parseEnvelope, resolveFetchModel, responseBody } = require('./llm/envelope');
 const { httpStatusError, isTransientStatus, isVendorConfigFailure, redactVendorText, settleOnce, armRequestFailures, tallyTokens } = require('./llm/http');
-const { anthropicRequestBody, anthropicText, dispatchOpenAi, dispatchClaudeSpawn } = require('./llm/transports');
+const { dispatchOpenAi, dispatchClaudeSpawn, dispatchCodexSpawn,
+    dispatchCliAuthFallback, dispatchAnthropicApi } = require('./llm/transports');
 
 const _tokenUsage = { inputTokens: 0, outputTokens: 0, calls: 0 };
 
@@ -81,7 +85,9 @@ const settings  = new LlmSettings({ hubConfig, logger });
 const spend     = new SpendAudit({ hubConfig, logger, SpendGuard, resolveLlmVendorAuth, vendorOfModel, runLlmDispatch });
 const metaGates = new MetaGates({ logger, settings });
 const judge     = new JudgeAgreement({ logger, settings, spend, metaGates });
-const transportDeps = { runClaudePrint, settings, _tokenUsage };
+const cliFallbackLogged = new Set();
+const transportDeps = { runClaudePrint, runCodexExec, settings, _tokenUsage,
+    callAnthropic, logger, cliFallbackLogged };
 
 exports.armSpendGuard = (cfg, persist) => spend.armSpendGuard(cfg, persist);
 exports.spendStats = (now) => spend.spendStats(now);
@@ -288,46 +294,21 @@ async function runLlmDispatch({ prompt, system, systemIsSoleInstruction, model, 
         sys = sys ? (sys + '\n\n' + instr) : instr;
     }
 
-    if (auth.transport === 'openai_api')   return dispatchOpenAi(transportDeps, { prompt, model, maxTokens, temperature, timeoutMs, _usage }, auth, sys, jsonMode);
-    if (auth.transport === 'claude_spawn') return dispatchClaudeSpawn(transportDeps, { prompt, model, timeoutMs, _usage }, sys, systemIsSoleInstruction);
+    const call = { prompt, model, maxTokens, temperature, timeoutMs, _usage };
+    if (auth.transport === 'openai_api') return dispatchOpenAi(transportDeps, call, auth, sys, jsonMode);
+    if (auth.transport === 'codex_spawn') {
+        return dispatchCliAuthFallback(transportDeps, 'openai', auth,
+            () => dispatchCodexSpawn(transportDeps, call, auth, sys),
+            (fallback) => dispatchOpenAi(transportDeps, call, fallback, sys, jsonMode));
+    }
+    if (auth.transport === 'claude_spawn') {
+        return dispatchCliAuthFallback(transportDeps, 'anthropic', auth,
+            () => dispatchClaudeSpawn(transportDeps, call, auth, sys, systemIsSoleInstruction),
+            (fallback) => dispatchAnthropicApi(transportDeps, call, fallback, sys));
+    }
 
     if (auth.transport === 'anthropic_api') {
-        const reqBody = anthropicRequestBody(model, maxTokens, temperature, prompt, sys);
-        const result = await callAnthropic('/v1/messages', reqBody, auth.apiKey, { timeoutMs });
-        // Billed from here on, whichever branch below throws.
-        if (_usage && result && result.usage) _usage.tokens = result.usage;
-        // A Claude-family refusal stop (stop_reason: "refusal") is a MODEL-level
-        // outcome, not a transport failure. Surface it with the same distinct
-        // kind='refusal' error the OpenAI path raises so the outcome is recorded
-        // symmetrically across vendors (otherwise it falls through to the generic
-        // 'returned empty text' error, since a refusal carries no text content).
-        if (result && result.stop_reason === 'refusal') {
-            let err = new Error('llm: Anthropic model refusal (stop_reason=refusal)');
-            err.kind = 'refusal';
-            err.refusal = '';
-            throw err;
-        }
-        let text = anthropicText(result);
-        // Anthropic's truncation stops are the counterpart to OpenAI's
-        // finish_reason='length': 'max_tokens' is the per-response output cap, and
-        // 'model_context_window_exceeded' is the distinct context-window limit the
-        // Claude 4.5+ contract added. Both mean the response is incomplete; classify
-        // them the same way (kind='truncation', transient=false) so per-vendor
-        // outcome classification stays symmetric.
-        //
-        // The max_tokens guard once also required text.length===0 and
-        // model_context_window_exceeded was not handled at all, so both fell through
-        // as complete answers. See openAiText in llm/transports.js for why emitted length is
-        // not evidence against truncation on a path that signs its result on-chain.
-        if (result && (result.stop_reason === 'max_tokens' ||
-                       result.stop_reason === 'model_context_window_exceeded')) {
-            let err = new Error('llm: Anthropic response truncated (stop_reason=' +
-                String(result.stop_reason) + '); max_tokens or context window too low');
-            err.kind = 'truncation';
-            err.transient = false;
-            throw err;
-        }
-        return text;
+        return dispatchAnthropicApi(transportDeps, call, auth, sys);
     }
 
     throw new Error('llm: unsupported transport ' + auth.transport);
