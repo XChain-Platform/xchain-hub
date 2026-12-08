@@ -104,7 +104,7 @@
   ],
   "coin_pin_skipped_networks": [],
   "hub_schema_version": 11,
-  "carrier_logic_digest": "e94da88bab42a33e8b963e447e7395f1432f2d99c720441a058f616d1f6121e4",
+  "carrier_logic_digest": "017bb09f77a03d776856140e934e565d39ea4f62e894bb6498bcad4f2eb60e11",
   "env": {
     "XC_AIRDROP_ZERO_LEGS_OMITTED_REGTEST_ACTIVATION": null,
     "XC_AMOUNTS_PRICE_REGTEST_ACTIVATION": null,
