@@ -64,10 +64,8 @@
  *   at the height is drawn from calls rolled under the new arithmetic rather than
  *   from a window straddling it.
  *
- *   mainnet null, the UNRATIFIED sentinel: the pre-skip ladder runs byte for
- *   byte. Mainnet hub writes are held, so there is no wave to coordinate and
- *   nothing to arm against; the height is ratified in the same operator ruling
- *   that lifts the hold.
+ *   Arm mainnet at BTC height 981500 for the 1.0.2 roll. Share one boundary with
+ *   ORACLE_CLAMP_REFERENCE_ACTIVATION so the fleet changes both rules together.
  *
  *   regtest 0, so the e2e venue exercises the skip from genesis.
  *
@@ -90,7 +88,7 @@
 // Per-network activation height. Compared against the ATTEST v0 request's own BTC
 // block_index. See the header for how each value was sized.
 const ATTEST_LEADER_SILENCE_SKIP_ACTIVATION = {
-    mainnet: null,        // INERT: operator-owned height, unratified while mainnet hub writes are held
+    mainnet: 981500,      // ARM at the reviewed 1.0.2 BTC boundary shared with the oracle clamp reference
     testnet: 152400,      // SIZED 2026-09-10: tip 151794 at 15:08Z at about 20 min/block, so about 8.4 days out, past the next hub roll wave and 192 blocks above the 152208 ROLLCALL close
     regtest: 0,           // ARMED at genesis so the e2e venue exercises the skip
 };

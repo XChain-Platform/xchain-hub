@@ -25,7 +25,7 @@
     },
     "attest_leader_silence_skip_activation": {
       "path": "src/attest_leader_silence_skip_activation.js",
-      "hash": "a213bd32d41e2c2440128ab3655687115b3133ebc73eba3eecbc648053861d2f",
+      "hash": "a1803241bcebe3e8887c736dfdab9b43a16c6167bb4aca081d3490831cd0a6a6",
       "twins": []
     },
     "attest_responsible_widening_activation": {
@@ -82,7 +82,7 @@
     },
     "oracle_clamp_reference_activation": {
       "path": "src/oracle_clamp_reference_activation.js",
-      "hash": "7aa2f4093011c3801c25b231442a2a05702377154eb002e56f1204f47e1d993c",
+      "hash": "aa0ae8816d365fc3828ac3fa49d94b26c45ddaf724474a654c7cd79886d81ab7",
       "twins": []
     },
     "price_pair_activation": {
@@ -919,6 +919,20 @@
       "to": "03e46b4180be000d6f32f1d4267ed28a0d9ca8398fb3ab732b9f5fd8b1a7b5f7",
       "reason": "Bind signed archive wrappers to the decompressed JSON digest",
       "date": "2026-12-06"
+    },
+    {
+      "id": "attest_leader_silence_skip_activation",
+      "from": "a213bd32d41e2c2440128ab3655687115b3133ebc73eba3eecbc648053861d2f",
+      "to": "a1803241bcebe3e8887c736dfdab9b43a16c6167bb4aca081d3490831cd0a6a6",
+      "reason": "arm the 1.0.2 mainnet activation at BTC height 981500",
+      "date": "2026-12-08"
+    },
+    {
+      "id": "oracle_clamp_reference_activation",
+      "from": "7aa2f4093011c3801c25b231442a2a05702377154eb002e56f1204f47e1d993c",
+      "to": "aa0ae8816d365fc3828ac3fa49d94b26c45ddaf724474a654c7cd79886d81ab7",
+      "reason": "arm the 1.0.2 mainnet activation at BTC height 981500",
+      "date": "2026-12-08"
     }
   ]
 }

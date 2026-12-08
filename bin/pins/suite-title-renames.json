@@ -27,6 +27,13 @@
     "test/unit/oracle/publisher/oracle_publisher_lifecycle.test.js": {
       "_enqueue()": "enqueue()"
     },
+    "test/unit/activations/oracle_clamp_reference_activation.test.js": {
+      "oracle_clamp_reference_activation: the per-network table reads off on unratified mainnet at every height": "oracle_clamp_reference_activation: the per-network table flips on mainnet at the reviewed 1.0.2 height"
+    },
+    "test/unit/oracle/consensus/clamp/oracle_consensus_clamp_reference.test.js": {
+      "OracleConsensus: the clamp reference is aligned to the round being judged keeps the stale timer-only reference on unratified mainnet at any height": "OracleConsensus: the clamp reference is aligned to the round being judged keeps the stale timer-only reference on mainnet one block below the height",
+      "OracleConsensus: the propose-side clamp reference honours the same height does not touch the reference on unratified mainnet": "OracleConsensus: the propose-side clamp reference honours the same height does not touch the reference on mainnet one block below the height"
+    },
     "test/unit/api/feed_rpc_allowlist.test.js": {
       "hub public-port rpc allowlist (P2P feed) admits every indexer push method on the public port": "hub public-port rpc allowlist (P2P feed) admits every indexer feed method on the public port"
     },

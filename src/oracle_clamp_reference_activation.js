@@ -63,10 +63,8 @@
  *   ATTEST_LEADER_SILENCE_SKIP_ACTIVATION, so the v0.17.0 hub roll has ONE
  *   activation boundary to rehearse, watch and roll back rather than two.
  *
- *   mainnet null, the UNRATIFIED sentinel: the timer-only reference runs byte for
- *   byte. Mainnet hub writes are held, so there is no wave to coordinate and
- *   nothing to arm against; the height is ratified in the same operator ruling
- *   that lifts the hold.
+ *   Arm mainnet at BTC height 981500 for the 1.0.2 roll. Share one boundary with
+ *   ATTEST_LEADER_SILENCE_SKIP_ACTIVATION so the fleet changes both rules together.
  *
  *   regtest 0, armed at genesis so the e2e venue exercises the aligned path.
  *
@@ -90,7 +88,7 @@
 // Per-network activation height. Compared against the round's own BTC block
 // height. See the header for how each value was sized.
 const ORACLE_CLAMP_REFERENCE_ACTIVATION = {
-    mainnet: null,        // INERT: operator-owned height, unratified while mainnet hub writes are held
+    mainnet: 981500,      // ARM at the reviewed 1.0.2 BTC boundary shared with the leader-silence skip
     testnet: 152400,      // SIZED 2026-09-10: tip 151817 at 17:35Z at about 20 min/block, so about 8 days out, a week past the v0.17.0 hub roll and the same boundary as ATTEST_LEADER_SILENCE_SKIP_ACTIVATION
     regtest: 0,           // ARMED at genesis so the e2e venue exercises the aligned path
 };
