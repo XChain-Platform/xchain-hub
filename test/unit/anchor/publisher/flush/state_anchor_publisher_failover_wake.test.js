@@ -189,7 +189,7 @@ function registerCommentCompressionTests() {
             const source = fs.readFileSync(optionsPath, 'utf8');
             expect(implementationCommentBlocks(source)).to.include.members(BINDING_CONSTRAINTS);
             expect(codeTokenFingerprint(source)).to.equal(
-                '9f28759c6318b4c98c730ef4ec853a096a333d17177c035a121d91e938486cd8'
+                '428207f0efc2d17a025c151351a7459d846eb029c6ff71c800b455f2b27588f4'
             );
         });
     });

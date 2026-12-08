@@ -106,6 +106,19 @@ function readInt(env, cfg, key, dflt){
     return Number.isFinite(v) ? v : dflt;
 }
 
+function initPersistenceState(env, cfg, prefix){
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../data');
+    this.statePath = env[prefix + '_SPEND_STATE_PATH'] || cfg[prefix + '_SPEND_STATE_PATH'] ||
+                     path.join(dataDir, 'spend-state', String(this.label).replace(/[^A-Za-z0-9_.-]/g, '_') + '.json');
+    this._statePath   = null;
+    this._warnedWrite = false;
+    // Set the moment a write to the store fails, cleared the moment one succeeds.
+    // While set, every pre-send gate refuses: a spend this guard cannot record
+    // durably is a spend the next restart will hand the allowance back for.
+    this._persistBroken    = false;
+    this._lastPersistError = null;
+}
+
 class SpendGuard {
 
     // prefix: env/config key prefix, e.g. 'ORACLE_PUBLISH', 'ATTEST', 'ANCHOR'.
@@ -153,21 +166,13 @@ class SpendGuard {
         // call site and test relies on - while a real hub turns it on at boot.
         //
         // WHERE it writes is decided here, as a plain overridable string, in the same
-        // env-or-cfg-with-a-./data-default shape as AttestationRelay.walPath and
+        // env-or-cfg-with-a-data-directory default shape as AttestationRelay.walPath and
         // AttestationPublisher.queuePath. Choosing the path inside persistTo() instead
         // left no handle to override, so every unit test that reached a real start()
         // wrote a durable window into the checkout and inherited it on the next run;
         // at ~$870 an hour of ordinary test runs that is a suite that goes red on a
         // schedule.
-        this.statePath = env[prefix + '_SPEND_STATE_PATH'] || cfg[prefix + '_SPEND_STATE_PATH'] ||
-                         path.join('./data', 'spend-state', String(this.label).replace(/[^A-Za-z0-9_.-]/g, '_') + '.json');
-        this._statePath   = null;
-        this._warnedWrite = false;
-        // Set the moment a write to the store fails, cleared the moment one succeeds.
-        // While set, every pre-send gate refuses: a spend this guard cannot record
-        // durably is a spend the next restart will hand the allowance back for.
-        this._persistBroken    = false;
-        this._lastPersistError = null;
+        initPersistenceState.call(this, env, cfg, prefix);
 
         registry.set(this.label, this);
     }

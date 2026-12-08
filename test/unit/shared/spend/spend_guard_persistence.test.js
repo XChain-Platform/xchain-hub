@@ -54,8 +54,12 @@ function registerSpendPersistenceSuite() {
         beforeEach(function () {
             dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-persist-'));
             statePath = path.join(dir, 'nested', 'state.json');
+            cfg.HUB_DATA_DIR = dir;
         });
-        afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+        afterEach(function () {
+            delete cfg.HUB_DATA_DIR;
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
 
         registerSpendPersistenceLoadTests();
         registerSpendPersistenceFailureTests();
@@ -141,7 +145,7 @@ function registerSpendPersistencePathTests() {
             // Resolved once, at arm time: a relative default plus a later chdir would
             // split one effector's window across two files, which reads as the very
             // restarting allowance this persistence exists to remove.
-            expect(g._statePath).to.equal(path.resolve('./data/spend-state/SGTEST-LABEL.json'));
+            expect(g._statePath).to.equal(path.join(dir, 'spend-state/SGTEST-LABEL.json'));
         });
 
         // The default has to be overridable the way walPath/queuePath are, and by the
@@ -150,7 +154,7 @@ function registerSpendPersistencePathTests() {
         // checkout and the next run inherited it.
         it('the state path is an overridable property, env over cfg over default', function () {
             const plain = new SpendGuard(PFX, cfg, 'SGTEST-LABEL');
-            expect(plain.statePath).to.equal(path.join('./data', 'spend-state', 'SGTEST-LABEL.json'));
+            expect(plain.statePath).to.equal(path.join(dir, 'spend-state', 'SGTEST-LABEL.json'));
 
             const fromCfg = new SpendGuard(PFX, Object.assign({ [PFX + '_SPEND_STATE_PATH']: statePath }, cfg));
             expect(fromCfg.statePath).to.equal(statePath);

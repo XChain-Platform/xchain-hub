@@ -15,6 +15,13 @@ const crypto       = require('crypto');
 const { expect }   = require('chai');
 const proxyquire   = require('proxyquire');
 const EventEmitter = require('events');
+const fs           = require('fs');
+const os           = require('os');
+const path         = require('path');
+const {
+    fullnodeCfg,
+    verifyVerdictSpendPaths,
+} = require('./challenge_round/helpers/full_node_challenge_round_helpers.js');
 const V1 = 'a'.repeat(64);   // genesis verifier / full node
 const V2 = 'b'.repeat(64);   // second verifier
 const P1 = 'c'.repeat(64);   // claimant full node
@@ -43,14 +50,6 @@ function makeIdentity(pubkey) {
 // need different consensus values drive the registry's documented regtest override
 // surface (setGenesisVerifiers below), which is the only supported way to move them
 // and is exactly what a regtest operator has.
-function fullnodeCfg(overrides) {
-    return Object.assign({
-        POLL_MS: 30000,
-        COLLECT_MS: 20000,
-        BTC_RPC: 'http://coin',
-    }, overrides || {});
-}
-
 // Drive FULLNODE.GENESIS_VERIFIERS through the registry's regtest env override
 // (resolveFullnode reads it at getCoinConfig() time, so it must be set BEFORE the
 // engine is constructed). Restored by the afterEach below.
@@ -71,6 +70,7 @@ function makeHub(overrides) {
         },
         network: 'regtest',
         p2pConfig: {
+            HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'fullnode-data-')),
             FULLNODE: fullnodeCfg(overrides.fullnode),
             cross_chain: { chains: { BTC: { rpc: 'http://coin' } } },
             BTC_INDEXER_URL: 'http://ix',
@@ -93,11 +93,6 @@ function wireRpc({ ledgerHash = SEED, tip = 300, verifiers = [], block } = {}) {
         if (m === 'getblock')             return { data: { result: block } };
         return { data: { result: null } };
     });
-}
-
-function deriveChallengeId(network, epoch, ledger, target) {
-    return crypto.createHash('sha256')
-        .update(String(network) + ':' + epoch + ':' + String(ledger) + ':' + target).digest('hex');
 }
 
 function installSuiteHooks1() {
@@ -147,6 +142,9 @@ it('reads FULLNODE config + genesis verifiers', function () {
             expect(eng.acceptWindow).to.equal(24);
             expect(eng.genesis.has(V1)).to.equal(true);
             expect(eng.coinRpcUrl).to.equal('http://coin');
+        });
+it('keeps verdict spend writes out of a foreign cwd', function () {
+            verifyVerdictSpendPaths(expect, V1);
         });
 // An absent p2pConfig.FULLNODE block cannot affect the consensus params:
 // they come from the registry, which always has them. This is the #3215 property.

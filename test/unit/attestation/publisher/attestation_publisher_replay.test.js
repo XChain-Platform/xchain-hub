@@ -31,7 +31,7 @@ const LEADER_PUB = 'bb'.repeat(32);
 function makeHub(myPub) {
     return {
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,  // start() won't subscribe; we drive methods directly
         capabilitySnapshot: {
             // Default: this node + a leader both qualify
@@ -226,12 +226,11 @@ it('replays a crash-surviving leader entry whose request is still pending', asyn
 
 describe('AttestationPublisher: crash replay and follower failover', function () {
     beforeEach(function () {
-        replayQueueFile = path.join(os.tmpdir(), 'attq-' + process.pid + '-' + Math.floor(Math.random() * 1e9) + '.jsonl');
+        replayQueueFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'attq-')), 'queue.jsonl');
     });
 
     afterEach(function () {
         sinon.restore();
-        try { fs.unlinkSync(replayQueueFile); } catch (_) {}
     });
 
     registerPublisherReplayTests();
@@ -309,12 +308,11 @@ it('a FOLLOWER neither enqueues nor broadcasts a non-ok response', async functio
 
 describe('AttestationPublisher: non-ok (Phase 4) publication discipline', function () {
     beforeEach(function () {
-        nonOkQueueFile = path.join(os.tmpdir(), 'attq-nonok-' + process.pid + '-' + Math.floor(Math.random() * 1e9) + '.jsonl');
+        nonOkQueueFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'attq-nonok-')), 'queue.jsonl');
     });
 
     afterEach(function () {
         sinon.restore();
-        try { fs.unlinkSync(nonOkQueueFile); } catch (_) {}
     });
 
     registerNonOkPublicationTests();

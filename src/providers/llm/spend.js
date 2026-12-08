@@ -123,7 +123,8 @@ class SpendAudit {
     // the only survivor. So the record falls through two more sinks (tmpdir, then
     // stderr under a stable prefix) and the fault is counted into spendStats().
     spendLogPath() {
-        return this.hubConfig.LLM_SPEND_LOG_PATH || './data/llm-spend.jsonl';
+        const dataDir = this.hubConfig.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
+        return this.hubConfig.LLM_SPEND_LOG_PATH || path.join(dataDir, 'llm-spend.jsonl');
     }
 
     // Fallback sink for a primary path that cannot be written. Dispatch stays
@@ -151,7 +152,7 @@ class SpendAudit {
                          'falling back to ' + this.fallbackSpendLogPath() + ':', this._auditFaults.lastError));
         }
         // Second sink: a different filesystem in most deployments, so the common
-        // faults (missing dir, read-only mount, wrong owner on ./data) do not take
+        // faults (missing dir, read-only mount, wrong data-directory owner) do not take
         // both. The record carries the primary path it could not reach, so a later
         // reconciliation can tell a fallback line from a native one.
         try {

@@ -43,7 +43,7 @@ function makeHub(myPub, overrides) {
     overrides = overrides || {};
     return Object.assign({
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,
         capabilitySnapshot: {
             getSnapshot: async () => ({ validators: [{ pubkey: myPub }, { pubkey: LEADER_PUB }] })
@@ -222,7 +222,7 @@ describe('AttestationPublisher: effector-safety guards', function () { afterEach
 // ── item 2681 durable spend-audit record ──
 describe('AttestationPublisher: effector-safety guards', function () { afterEach(hookAt68170); it('writes an append-only spend-audit record on a successful broadcast (item 2681)', async function () {
         const pub = makePublisher(MY_PUB);
-        pub.spendLogPath = path.join(os.tmpdir(), 'attest-spend-' + process.pid + '-' + Math.floor(Math.random() * 1e9) + '.jsonl');
+        pub.spendLogPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'attest-spend-')), 'spend.jsonl');
         const rid = 'ab'.repeat(32);
         pub.setBroadcastHook(sinon.stub().resolves({ txid: 'txid-123' }));
         sinon.stub(pub, 'fetchPendingRequestIds').resolves(new Set([rid]));
@@ -233,7 +233,6 @@ describe('AttestationPublisher: effector-safety guards', function () { afterEach
         expect(recs.length).to.equal(1);
         expect(recs[0].txid).to.equal('txid-123');
         expect(recs[0].requestId).to.equal(rid);
-        try { fs.unlinkSync(pub.spendLogPath); } catch (_) {}
     }); });
 
 // ── item 2676 per-window BTC spend ceiling ──

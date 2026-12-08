@@ -24,6 +24,7 @@
 
 'use strict';
 
+const path                   = require('path');
 const EncoderClient          = require('../../peers/encoder_client.js');
 const SpendGuard             = require('../../lib/spend_guard.js');
 const CrossChainDexConsensus = require('../../cross_chain/dex_consensus.js');
@@ -123,7 +124,9 @@ function initRelayAtMostOnce(self, cfg){
     // on-chain ('REQUEST_ID already present'), so replaying one only burns a real
     // BTC fee; the WAL is what stops a restart from doing that. See loadWal for
     // why a crash between intent and outcome is treated as sent.
-    self.walPath   = hubConfig.ATTEST_RELAY_QUEUE_PATH || cfg.ATTEST_RELAY_QUEUE_PATH || './data/attest-relay-queue.jsonl';
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
+    self.walPath = hubConfig.ATTEST_RELAY_QUEUE_PATH || cfg.ATTEST_RELAY_QUEUE_PATH ||
+                   path.join(dataDir, 'attest-relay-queue.jsonl');
     self._published = new AtMostOnce();
     self._walUnread = false;   // set while the WAL failed a read other than ENOENT
 

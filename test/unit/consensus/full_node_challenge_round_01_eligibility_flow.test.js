@@ -11,10 +11,16 @@
 // contact legal@dankest.llc.
 
 const sinon        = require('sinon');
-const crypto       = require('crypto');
 const { expect }   = require('chai');
 const proxyquire   = require('proxyquire');
 const EventEmitter = require('events');
+const fs           = require('fs');
+const os           = require('os');
+const path         = require('path');
+const {
+    deriveChallengeId,
+    fullnodeCfg,
+} = require('./challenge_round/helpers/full_node_challenge_round_helpers.js');
 const V1 = 'a'.repeat(64);
 const V2 = 'b'.repeat(64);
 const P1 = 'c'.repeat(64);
@@ -38,14 +44,6 @@ function makeIdentity(pubkey) {
     return { getPubkeyHex: () => pubkey, sign: (s) => 'sig:' + pubkey };
 }
 
-function fullnodeCfg(overrides) {
-    return Object.assign({
-        POLL_MS: 30000,
-        COLLECT_MS: 20000,
-        BTC_RPC: 'http://coin',
-    }, overrides || {});
-}
-
 function setGenesisVerifiers(list) {
     if (list === undefined || list === null) delete process.env.FULLNODE_GENESIS_VERIFIERS;
     else process.env.FULLNODE_GENESIS_VERIFIERS = [].concat(list).join(',');
@@ -63,6 +61,7 @@ function makeHub(overrides) {
         },
         network: 'regtest',
         p2pConfig: {
+            HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'fullnode-data-')),
             FULLNODE: fullnodeCfg(overrides.fullnode),
             cross_chain: { chains: { BTC: { rpc: 'http://coin' } } },
             BTC_INDEXER_URL: 'http://ix',
@@ -84,11 +83,6 @@ function wireRpc({ ledgerHash = SEED, tip = 300, verifiers = [], block } = {}) {
         if (m === 'getblock')             return { data: { result: block } };
         return { data: { result: null } };
     });
-}
-
-function deriveChallengeId(network, epoch, ledger, target) {
-    return crypto.createHash('sha256')
-        .update(String(network) + ':' + epoch + ':' + String(ledger) + ':' + target).digest('hex');
 }
 
 function installSuiteHooks1() {

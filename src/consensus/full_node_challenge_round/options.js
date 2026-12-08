@@ -23,6 +23,7 @@
 
 'use strict';
 
+const path               = require('path');
 const EncoderClient      = require('../../peers/encoder_client.js');
 const SpendGuard         = require('../../lib/spend_guard.js');
 // Pinned coin registry: the single source for the consensus-relevant FULLNODE
@@ -180,8 +181,9 @@ function initVerdictRail(self, cfg){
     // anchor_txid IS NULL row); this path had only a post-success console.log, so
     // a crash mid-flight left nothing but stdout retention to say a fee had been
     // committed. Same JSONL-plus-fsync shape and path idiom as AttestationPublisher.
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
     self.spendLogPath = hubConfig.FULLNODE_SPEND_LOG_PATH || cfg.FULLNODE_SPEND_LOG_PATH ||
-                        './data/fullnode-verdict.spend.jsonl';
+                        path.join(dataDir, 'fullnode-verdict.spend.jsonl');
 }
 
 // The empty round state a fresh engine starts from.

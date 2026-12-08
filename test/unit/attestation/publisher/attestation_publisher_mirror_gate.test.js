@@ -47,7 +47,7 @@ function makeHub(myPub, overrides) {
     return Object.assign({
         network: 'regtest',   // overridden per-test; ATTEST_RESPONSE_MIRROR_ACTIVATION.regtest === 0
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,
         capabilitySnapshot: {
             getSnapshot: async () => ({ validators: [{ pubkey: myPub }] })

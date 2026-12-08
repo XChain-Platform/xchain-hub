@@ -149,6 +149,7 @@ const config = {
     get HUB_CAPABILITY_PROOF_RPM() { return process.env.HUB_CAPABILITY_PROOF_RPM; },
     get HUB_CONFIG_SECRETS_API_KEY() { return process.env.HUB_CONFIG_SECRETS_API_KEY; },
     get HUB_CONSENSUS_INPUT_ALERT_AFTER() { return process.env.HUB_CONSENSUS_INPUT_ALERT_AFTER; },
+    get HUB_DATA_DIR() { return process.env.HUB_DATA_DIR; },
     get HUB_DB_HOST() { return process.env.HUB_DB_HOST; },
     get HUB_DB_KEEPALIVE_INTERVAL() { return process.env.HUB_DB_KEEPALIVE_INTERVAL; },
     get HUB_DB_NAME() { return process.env.HUB_DB_NAME; },
