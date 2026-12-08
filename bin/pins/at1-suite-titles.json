@@ -13790,6 +13790,17 @@
       "b89c9425d5f4575e259f72fc6cc3ff15a02a216321bda315b030cfa20fbd858b",
       "5b44eab064cf84fb1e9b2cca6b0233f6e249f3e0a685f852658bde9014aab8ae"
     ],
+    "e9b991cdc6359f1c": [
+      "8d73a0031f7d8c612e1497b8bcd207ef7e5e921c26640ef1539df8b653ecfecc",
+      "f49d216dfcbd20b66c218c48579d4e51f326a049d5077be5248b737b7930389a",
+      "8fe945f9a2d2f6843cab64917c06745a16f74e3ecfccda3993b0f031b7cfb7d5",
+      "f66e2aa4914e9165b7bc37f96914587bf198d32049916e7fb11c831a1ad867f8",
+      "a50da472a1bf12783a6f940f0eaf2e7f895aee023b7e46e1777ba5f5dd2aeca9",
+      "fef083309bcf3c2f41f3672851682c23b51f4584f372c08fd4c31c75fd3dbcd4",
+      "dcbe2a6e2aac5d40ff737f599f684f9505ac64ac5a9880e998fcac52c950b390",
+      "290eea47f15f7bf118b2ec33977964d4d7f997f94da03ee2a49d741677757bc6",
+      "99201c9dbb35470650cac0e1f798b53882a48b55f65ce348d7996a12486efe04"
+    ],
     "e9d42d2c51b3d010": [
       "eff5075842df5f97ac76cb657b17b9e21615165241aa3bc9bf6319337b6aab68",
       "6c0031d83ff54c0346121010005bd13b8c7fe62710920bbb96a7e2b77586c71e",
@@ -15123,8 +15134,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1265,
-      "titleCount": 11115,
+      "fileCount": 1266,
+      "titleCount": 11124,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15371,6 +15382,7 @@
         "test/unit/anchor/snapshot_checkpoint/leader.test.js": "090d43c2cd1b3c84",
         "test/unit/anchor/snapshot_checkpoint/payload.test.js": "3c371fbaa0366ff7",
         "test/unit/anchor/snapshot_checkpoint/reorg/engine.test.js": "34926c24f710ac5c",
+        "test/unit/anchor/snapshot_checkpoint/reorg/first_indexed_identity.test.js": "e9b991cdc6359f1c",
         "test/unit/anchor/snapshot_checkpoint/round_state.test.js": "d2b3a281b37a690c",
         "test/unit/anchor/snapshot_checkpoint/sign_request.test.js": "77f7d4ba16c5649d",
         "test/unit/anchor/snapshot_checkpoint/sign_tally.test.js": "6f7635c5ef52acdf",
@@ -16447,8 +16459,8 @@
       }
     },
     "test": {
-      "fileCount": 1265,
-      "titleCount": 11115,
+      "fileCount": 1266,
+      "titleCount": 11124,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16695,6 +16707,7 @@
         "test/unit/anchor/snapshot_checkpoint/leader.test.js": "090d43c2cd1b3c84",
         "test/unit/anchor/snapshot_checkpoint/payload.test.js": "3c371fbaa0366ff7",
         "test/unit/anchor/snapshot_checkpoint/reorg/engine.test.js": "34926c24f710ac5c",
+        "test/unit/anchor/snapshot_checkpoint/reorg/first_indexed_identity.test.js": "e9b991cdc6359f1c",
         "test/unit/anchor/snapshot_checkpoint/round_state.test.js": "d2b3a281b37a690c",
         "test/unit/anchor/snapshot_checkpoint/sign_request.test.js": "77f7d4ba16c5649d",
         "test/unit/anchor/snapshot_checkpoint/sign_tally.test.js": "6f7635c5ef52acdf",
@@ -17718,8 +17731,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1356,
-      "titleCount": 12031,
+      "fileCount": 1357,
+      "titleCount": 12040,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18057,6 +18070,7 @@
         "test/unit/anchor/snapshot_checkpoint/leader.test.js": "090d43c2cd1b3c84",
         "test/unit/anchor/snapshot_checkpoint/payload.test.js": "3c371fbaa0366ff7",
         "test/unit/anchor/snapshot_checkpoint/reorg/engine.test.js": "34926c24f710ac5c",
+        "test/unit/anchor/snapshot_checkpoint/reorg/first_indexed_identity.test.js": "e9b991cdc6359f1c",
         "test/unit/anchor/snapshot_checkpoint/round_state.test.js": "d2b3a281b37a690c",
         "test/unit/anchor/snapshot_checkpoint/sign_request.test.js": "77f7d4ba16c5649d",
         "test/unit/anchor/snapshot_checkpoint/sign_tally.test.js": "6f7635c5ef52acdf",
