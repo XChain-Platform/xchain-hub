@@ -287,11 +287,10 @@ describe('AttestationRound', function () { beforeEach(hookAt3853); afterEach(hoo
                 expect(lssMod.isLeaderSilenceSkipActive(ARMED, 'testnet')).to.be.true;
                 expect(lssMod.isLeaderSilenceSkipActive(ARMED + 1, 'testnet')).to.be.true;
 
-                // mainnet carries the unratified sentinel, which must read as OFF at
-                // every height rather than coercing `blk >= null` into `blk >= 0`.
-                expect(lssMod.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.mainnet).to.equal(null);
-                expect(lssMod.isLeaderSilenceSkipActive(0, 'mainnet')).to.be.false;
-                expect(lssMod.isLeaderSilenceSkipActive(9999999, 'mainnet')).to.be.false;
+                // Mainnet flips at the reviewed 1.0.2 BTC boundary.
+                expect(lssMod.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.mainnet).to.equal(981500);
+                expect(lssMod.isLeaderSilenceSkipActive(981499, 'mainnet')).to.be.false;
+                expect(lssMod.isLeaderSilenceSkipActive(981500, 'mainnet')).to.be.true;
 
                 expect(lssMod.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.regtest).to.equal(0);
                 expect(lssMod.isLeaderSilenceSkipActive(0, 'regtest')).to.be.true;

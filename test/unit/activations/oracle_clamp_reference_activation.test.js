@@ -24,12 +24,10 @@ describe('oracle_clamp_reference_activation: the per-network table', function ()
 
     afterEach(function () { sinon.restore(); });
 
-    it('reads off on unratified mainnet at every height', function () {
-        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet).to.equal(null);
-        // Without the explicit null test `blk >= null` coerces to `blk >= 0` and arms
-        // the re-read on every block, the inverse of what the sentinel means.
-        expect(ocr.isClampReferenceAlignActive(0, 'mainnet')).to.be.false;
-        expect(ocr.isClampReferenceAlignActive(9999999, 'mainnet')).to.be.false;
+    it('flips on mainnet at the reviewed 1.0.2 height', function () {
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet).to.equal(981500);
+        expect(ocr.isClampReferenceAlignActive(981499, 'mainnet')).to.be.false;
+        expect(ocr.isClampReferenceAlignActive(981500, 'mainnet')).to.be.true;
     });
 
     it('reads on at genesis on regtest', function () {
@@ -52,6 +50,13 @@ describe('oracle_clamp_reference_activation: the per-network table', function ()
         const lss = require('../../../src/attest_leader_silence_skip_activation.js');
         expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.testnet)
             .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.testnet);
+    });
+
+    it('shares the 1.0.2 mainnet boundary with the leader-silence skip', function () {
+        const lss = require('../../../src/attest_leader_silence_skip_activation.js');
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet).to.equal(981500);
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet)
+            .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.mainnet);
     });
 
     it('reports an unknown network once and reads off for it', function () {
