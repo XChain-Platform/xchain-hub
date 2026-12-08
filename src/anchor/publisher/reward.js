@@ -255,7 +255,7 @@ module.exports = {
         let cpSeq      = Number(d.checkpoint_seq);
         if(!chain || !publisher || !sender) return null;
         if(!/^[0-9a-f]{64}$/.test(txid)) return null;
-        if(!Number.isFinite(roundRef) || !Number.isFinite(blockIndex) || !Number.isFinite(cpSeq)) return null;
+        if(!Number.isFinite(roundRef) || !(Number.isSafeInteger(blockIndex) && blockIndex >= 0) || !Number.isFinite(cpSeq)) return null;
         if(![0, 1, 3].includes(version)) return null;                             // only the attestation-bearing ANCHOR versions carry a reward
         if(rewardType !== 'anchor_archive' && rewardType !== 'anchor_bundle') return null;
         // BIND the two: v1 is the archive leg, v0/v3 the checkpoint-bundle leg, which is the
