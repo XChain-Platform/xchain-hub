@@ -227,9 +227,11 @@ class CapabilityGossip {
                 let snap = await this.capabilitySnapshot.getSnapshot(data.capability, claim.tip);
                 if(!snap) unverified = 'snapshot_unavailable';
                 else if(!this.capabilitySnapshot.isInSnapshot(snap, data.pubkey)){
+                    const filterNote = data.capability === 'attestation'
+                        ? ' The indexer\'s rolled-gate filter may have excluded it.' : '';
                     logger.warn('Capability activation from ' + envelope.sender + ' for "' + data.capability +
-                        '" rejected: pubkey ' + data.pubkey + ' is not in the local-tip stake snapshot at block ' +
-                        claim.tip + '.');
+                        '" rejected: pubkey ' + data.pubkey + ' is absent from the indexer\'s "' + data.capability +
+                        '" capability set at buried height ' + snap.blockIndex + '.' + filterNote);
                     qualified = false;
                 }
             }
