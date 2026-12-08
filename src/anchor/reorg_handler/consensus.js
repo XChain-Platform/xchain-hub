@@ -168,6 +168,7 @@ module.exports = {
             // the 60s window), keeping every hub in lockstep across the round.
             quorum:   snapshotActive ? snapshotContext.quorum : this.getQuorum(),
             snapshotActive,
+            observer: snapshotActive && snapshotContext.observer === true,
             btcBlockHeight,
             memberPubkeys: snapshotActive ? snapshotContext.members : null,
             prepares: new Set(),
@@ -178,18 +179,22 @@ module.exports = {
             timer:    null
         };
 
-        pending.prepares.add(this.peerManager.validatorAddr);
-        if (snapshotActive) pending.preparePubkeys.add(snapshotContext.selfPubkey);
+        if (!pending.observer) {
+            pending.prepares.add(this.peerManager.validatorAddr);
+            if (snapshotActive) pending.preparePubkeys.add(snapshotContext.selfPubkey);
+        }
         this.pendingReorgs.set(reorgId, pending);
 
         armLeaderTimeout(this, reorgId, pending);
 
-        let prepare = {
-            reorgId, chain, reorgHeight, timestamp,
-            affectedChains, digest, oldHash, newHash
-        };
-        if (snapshotActive) prepare.btcBlockHeight = btcBlockHeight;
-        this.peerManager.broadcast(XCHAIN_REORG_PREPARE, prepare);
+        if (!pending.observer) {
+            let prepare = {
+                reorgId, chain, reorgHeight, timestamp,
+                affectedChains, digest, oldHash, newHash
+            };
+            if (snapshotActive) prepare.btcBlockHeight = btcBlockHeight;
+            this.peerManager.broadcast(XCHAIN_REORG_PREPARE, prepare);
+        }
 
         this.checkPrepareQuorum(reorgId);
     },
@@ -262,6 +267,7 @@ module.exports = {
             // Lock quorum at round start (see initiateReorgConsensus).
             quorum:   snapshotActive ? snapshotContext.quorum : this.getQuorum(),
             snapshotActive,
+            observer: snapshotActive && snapshotContext.observer === true,
             btcBlockHeight: snapshotActive ? snapshotContext.btcBlockHeight : null,
             memberPubkeys: snapshotActive ? snapshotContext.members : null,
             prepares: new Set(),
@@ -320,6 +326,7 @@ module.exports = {
         // Never move to COMMIT for a reorg our own node did not confirm. Every
         // creation path sets this after verification; this guard is the invariant.
         if (pending.selfVerified !== true) return;
+        if (pending.observer) return;
 
         let quorum = (typeof pending.quorum === 'number') ? pending.quorum : this.getQuorum();
         if (this.reorgVoteCount(pending, 'prepare') >= quorum && !pending._commitSent) {
@@ -350,6 +357,7 @@ module.exports = {
         if (pending.selfVerified !== true) return;
 
         let quorum = (typeof pending.quorum === 'number') ? pending.quorum : this.getQuorum();
+        if (pending.observer && (quorum < 1 || pending.commitPubkeys.size < 1)) return;
         if (this.reorgVoteCount(pending, 'commit') >= quorum) {
             pending.finalized = true;
             if (pending.timer) clearTimeout(pending.timer);
@@ -357,7 +365,8 @@ module.exports = {
             let proofSet = pending.snapshotActive ? pending.commitPubkeys : pending.commits;
             let proof = JSON.stringify([...proofSet]);
             let validatorCount = pending.snapshotActive
-                ? pending.preparePubkeys.size : pending.prepares.size;
+                ? (pending.observer ? pending.commitPubkeys.size : pending.preparePubkeys.size)
+                : pending.prepares.size;
 
             this.executeRollback(
                 pending.chain, pending.reorgHeight, pending.timestamp,

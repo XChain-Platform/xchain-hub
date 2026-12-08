@@ -157,8 +157,8 @@ module.exports = {
             return this.refuseReorgSnapshot('active-validator snapshot is missing, malformed, or empty');
 
         let selfPubkey = this.selfReorgPubkey();
-        if (!selfPubkey || !members.has(selfPubkey))
-            return this.refuseReorgSnapshot('this hub pubkey is not in the stamped federation snapshot');
+        let observer = !selfPubkey || !members.has(selfPubkey);
+        let quorum = snapshotLock.snapshotQuorum(members);
 
         return {
             active: true,
@@ -166,8 +166,9 @@ module.exports = {
             btcBlockHeight: stamped,
             snapshot,
             members,
-            quorum: snapshotLock.snapshotQuorum(members),
-            selfPubkey
+            quorum: observer ? Math.max(1, quorum) : quorum,
+            selfPubkey,
+            observer
         };
     },
 
@@ -185,6 +186,7 @@ module.exports = {
     },
 
     startReportedReorgRound(fields, snapshotContext) {
+        if (snapshotContext.observer) return;
         let { reorgId, chain, reorgHeight, timestamp, oldHash, newHash,
             observedBlockTimeMs } = fields;
         let alert = { chain, reorgHeight, timestamp, reorgId, oldHash, newHash };
