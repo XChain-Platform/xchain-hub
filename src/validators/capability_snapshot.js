@@ -50,6 +50,7 @@ const minStakeMethods    = require('./capability_snapshot/min_stake.js');
 const quorumMethods      = require('./capability_snapshot/quorum.js');
 const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
+const cacheMethods       = require('./capability_snapshot/cache.js');
 const rollcallGates = require('../consensus/gates/rollcall_gates_gate.js');
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
@@ -74,6 +75,7 @@ class CapabilitySnapshot {
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
         // flushCapability deletes by the first three prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
+        this.weightSnapshotObservations = new Map();
         this.advisorySnapshotTail = Promise.resolve();
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
         this.cacheTtlMs = 60 * 1000;
@@ -229,6 +231,7 @@ class CapabilitySnapshot {
                     validators:  validators,                   // [{pubkey, source, weight}]
                     expiresAt:   now + this.cacheTtlMs
                 };
+                this.recordWeightSnapshotSafely(capability, blockIndex, minStake, snapshot, now);
                 this.cache.set(key, snapshot);
                 this.prune(now);
                 return snapshot;
@@ -390,6 +393,6 @@ function installParts(target, parts) {
 }
 
 installParts(CapabilitySnapshot.prototype,
-    [fetchGuardMethods, minStakeMethods, quorumMethods, bootSettingMethods, singleFlightMethods]);
+    [fetchGuardMethods, minStakeMethods, quorumMethods, bootSettingMethods, singleFlightMethods, cacheMethods]);
 
 module.exports = CapabilitySnapshot;
