@@ -120,7 +120,7 @@ function cliFailureIsVendorConfig(stdout, stderr) {
         if (isVendorConfigFailure(status, null)) return true;
     }
     if (isVendorConfigFailure(null, { error: { type: err.type || envelope.type || envelope.subtype } })) return true;
-    return /authentication[_ ]error|permission[_ ]error|not[_ ]found[_ ]error|billing[_ ]error|credit balance/i.test(text);
+    return /authentication[_ ]error|permission[_ ]error|not[_ ]found[_ ]error|billing[_ ]error|credit balance|not logged in|login required|unauthorized|invalid api key/i.test(text);
 }
 
 // An availability failure: the judge chain may retry it on a different model.
@@ -129,7 +129,7 @@ const transient = (message) => ({ transient: true, message });
 const hard = (message, kind) => ({ transient: false, message, kind });
 
 // A clean exit with no result text.
-function emptyResultOutcome(json, stdout) {
+function emptyResultOutcome(json, stdout, label) {
     // Empty result text on a clean exit is how a refusal-with-no-text
     // manifests on this path. Either way it is non-transient and must
     // not re-judge; only the recorded KIND differs.
@@ -149,20 +149,20 @@ function emptyResultOutcome(json, stdout) {
     // refusal first, so it fails over to the next judge instead of burning the
     // round. Everything it does not recognize keeps today's hard rejection.
     if (!isRefusal && cliFailureIsTransient(stdout, '')) {
-        return transient('claude-spawn: CLI returned no result text' +
+        return transient(label + ': CLI returned no result text' +
             (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''));
     }
     if (!isRefusal && cliFailureIsVendorConfig(stdout, '')) {
-        return hard('claude-spawn: CLI returned no result text' +
+        return hard(label + ': CLI returned no result text' +
             (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''), 'vendor_config');
     }
-    return hard('claude-spawn: CLI returned no result text' +
+    return hard(label + ': CLI returned no result text' +
         (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''),
         isRefusal ? 'refusal' : undefined);
 }
 
 // Result text that arrived beside the CLI's own is_error flag.
-function errorFlagOutcome(json, stdout) {
+function errorFlagOutcome(json, stdout, label) {
     let subtype = String((json && json.subtype) || '');
     let isRefusal = /refus|declin|blocked/i.test(subtype);
     // Same availability route as the empty-result branch (item 7756). The
@@ -171,14 +171,14 @@ function errorFlagOutcome(json, stdout) {
     // answered, which is the verdict-shopping the refusal precedence exists to
     // prevent. Only the envelope's own status and diagnostic fields decide.
     if (!isRefusal && cliFailureIsTransient(stdout, '')) {
-        return transient('claude-spawn: CLI reported a non-success outcome (is_error) with result text' +
+        return transient(label + ': CLI reported a non-success outcome (is_error) with result text' +
             (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''));
     }
     if (!isRefusal && cliFailureIsVendorConfig(stdout, '')) {
-        return hard('claude-spawn: CLI reported a non-success outcome (is_error) with result text' +
+        return hard(label + ': CLI reported a non-success outcome (is_error) with result text' +
             (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''), 'vendor_config');
     }
-    return hard('claude-spawn: CLI reported a non-success outcome (is_error) with result text' +
+    return hard(label + ': CLI reported a non-success outcome (is_error) with result text' +
         (subtype ? ' (subtype=' + subtype.slice(0, 60) + ')' : ''),
         isRefusal ? 'refusal' : undefined);
 }
@@ -186,7 +186,7 @@ function errorFlagOutcome(json, stdout) {
 // Settle a finished CLI run. Returns { transient: true, message } for an availability
 // failure, { transient: false, message, kind } for a reached-model outcome, or
 // { result, json } for a sound answer.
-function closeOutcome(code, stdout, stderr) {
+function closeOutcome(code, stdout, stderr, label = 'claude-spawn') {
     if (code !== 0) {
         // Non-zero exit is how a CLI-side API 4xx or model-level hard
         // failure surfaces: the process was reached, so this is not a
@@ -200,7 +200,7 @@ function closeOutcome(code, stdout, stderr) {
         // happens to be the CLI must not lose the round to the same outage.
         // Everything unrecognized, including request-invalid 4xx and an exhausted --max-budget-usd,
         // a refusal -- keeps the hard classification.
-        const msg = 'claude-spawn: exit ' + code + (stderr ? ': ' + redactVendorText(stderr.trim()).slice(0, 400) : '');
+        const msg = label + ': exit ' + code + (stderr ? ': ' + redactVendorText(stderr.trim()).slice(0, 400) : '');
         if (cliFailureIsTransient(stdout, stderr)) return transient(msg);
         if (cliFailureIsVendorConfig(stdout, stderr)) return hard(msg, 'vendor_config');
         return hard(msg);
@@ -208,10 +208,10 @@ function closeOutcome(code, stdout, stderr) {
     let json;
     try { json = JSON.parse(stdout); }
     catch (e) {
-        return hard('claude-spawn: unparseable JSON from CLI: ' + redactVendorText(stdout).slice(0, 200));
+        return hard(label + ': unparseable JSON from CLI: ' + redactVendorText(stdout).slice(0, 200));
     }
     const result = (json && typeof json.result === 'string') ? json.result : '';
-    if (!result) return emptyResultOutcome(json, stdout);
+    if (!result) return emptyResultOutcome(json, stdout, label);
     // Fail closed when the CLI reports its own failure alongside result text.
     // The empty-result branch above fires only when the text is empty, so without
     // this branch a reached-CLI failure that emits partial text resolves as a
@@ -230,7 +230,7 @@ function closeOutcome(code, stdout, stderr) {
     // judge verdicts out of it, and the two direct HTTP transports reject exactly
     // these outcomes even when text is emitted (the anthropic_api refusal and
     // truncation branches in providers/llm.js), so the CLI must not be the one lane that accepts them.
-    if (json && json.is_error === true) return errorFlagOutcome(json, stdout);
+    if (json && json.is_error === true) return errorFlagOutcome(json, stdout, label);
     // Presence-conditional, TOP-LEVEL only, reject-known-bad. Reading nested
     // per-turn messages would falsely reject a complete answer whose intermediate
     // turn hit max_tokens; an absent field, an empty string, and every other value
@@ -238,11 +238,11 @@ function closeOutcome(code, stdout, stderr) {
     // to resolve, which is the same allow-by-default posture the HTTP branches take.
     const stop = (json && typeof json.stop_reason === 'string') ? json.stop_reason : '';
     if (stop === 'refusal') {
-        return hard('claude-spawn: CLI reported a model refusal (stop_reason=refusal) with result text',
+        return hard(label + ': CLI reported a model refusal (stop_reason=refusal) with result text',
             'refusal');
     }
     if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') {
-        return hard('claude-spawn: CLI response truncated (stop_reason=' + stop + ')', 'truncation');
+        return hard(label + ': CLI response truncated (stop_reason=' + stop + ')', 'truncation');
     }
     return { result, json };
 }

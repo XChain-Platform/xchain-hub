@@ -147,6 +147,7 @@ module.exports = {
         this._malformedFinalized  = 0;
         this._subQuorumFinalized  = 0;
         this._staleFinalized      = 0;
+        this.initArchivePublishPersistMeters();
         this._finalizedTipUnresolved = 0;
         // Quorum-signed FINALIZED broadcasts refused because a DIFFERENT payload is
         // already seated at that (chain, network, checkpoint_seq). Nothing honest
@@ -193,6 +194,11 @@ module.exports = {
         this._selfAcceptRetries   = new Map();
         this._selfAcceptFailures  = 0;
         this._selfAcceptsAbandoned = 0;
+    },
+
+    initArchivePublishPersistMeters(){
+        this._archivePublishPersistFailures = { truncated: 0, empty: 0, error: 0 };
+        this._lastArchivePublishPersistBlock = null;
     },
 
     initCadenceMeters(cfg){

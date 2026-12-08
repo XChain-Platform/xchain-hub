@@ -12,9 +12,11 @@
  *
  **********************************************************************
  *
- * hub-credentials.js: Resolves Claude auth for the LLM attestation provider.
+ * hub-credentials.js: Resolves vendor auth for the LLM attestation provider.
  *
- * Two transports are supported:
+ * Claude models support the Claude CLI and direct API. OpenAI supports Codex
+ * CLI and direct API. HUB_LLM_AUTH_PREFERENCE can put every configured API or
+ * CLI candidate first; when unset, the legacy Claude order below is unchanged.
  *
  *   1. `claude_spawn`: shell out to the `claude` CLI binary with auth
  *      inherited from a CLAUDE_CONFIG_DIR populated by `claude login`,
@@ -63,6 +65,7 @@ const os = require('os');
 const hubConfig = require('../config');
 
 const DEFAULT_HUB_CLAUDE_CONFIG_DIR = path.join(os.homedir(), '.claude-xchain');
+const DEFAULT_CODEX_HOME = path.join(os.homedir(), '.codex');
 
 function trim(v) { return (v == null) ? '' : String(v).trim(); }
 
@@ -109,6 +112,62 @@ function ensureIsolatedDir(dirPath) {
     catch { /* non-fatal: CLI creates it if absent or fails cleanly */ }
 }
 
+function authPreference(envSource) {
+    const value = trim(envSource.HUB_LLM_AUTH_PREFERENCE);
+    if (value === '' || value === 'api' || value === 'cli') return value;
+    throw new Error('HUB_LLM_AUTH_PREFERENCE must be "api" or "cli"; received "' +
+        trim(envSource.HUB_LLM_AUTH_PREFERENCE) + '"');
+}
+
+function apiAuth(transport, hubKey, key) {
+    if (hubKey) return { ok: true, transport, source: 'hub_api_key', apiKey: hubKey };
+    if (key) return { ok: true, transport, source: 'api_key', apiKey: key };
+    return null;
+}
+
+function withApiFallback(auth, fallback) {
+    if (!auth || !fallback || !/_spawn$/.test(auth.transport)) return auth;
+    return { ...auth, apiFallback: fallback };
+}
+
+function hubClaudeCli(envSource, defaultDir) {
+    const dir = trim(envSource.HUB_CLAUDE_CONFIG_DIR);
+    if (dir && checkConfigDir(dir))
+        return { ok: true, transport: 'claude_spawn', source: 'hub_config_dir', env: { CLAUDE_CONFIG_DIR: dir } };
+    const token = trim(envSource.HUB_CLAUDE_CODE_OAUTH_TOKEN);
+    if (!token) return null;
+    const isolatedDir = dir || defaultDir;
+    ensureIsolatedDir(isolatedDir);
+    return { ok: true, transport: 'claude_spawn', source: 'hub_token',
+        env: { CLAUDE_CODE_OAUTH_TOKEN: token, CLAUDE_CONFIG_DIR: isolatedDir } };
+}
+
+function ambientClaudeCli(envSource, defaultDir) {
+    const dir = trim(envSource.CLAUDE_CONFIG_DIR);
+    if (dir && checkConfigDir(dir))
+        return { ok: true, transport: 'claude_spawn', source: 'cli_config_dir', env: { CLAUDE_CONFIG_DIR: dir } };
+    const token = trim(envSource.CLAUDE_CODE_OAUTH_TOKEN);
+    if (!token) return null;
+    const isolatedDir = trim(envSource.HUB_CLAUDE_CONFIG_DIR) || dir || defaultDir;
+    ensureIsolatedDir(isolatedDir);
+    return { ok: true, transport: 'claude_spawn', source: 'cli_token',
+        env: { CLAUDE_CODE_OAUTH_TOKEN: token, CLAUDE_CONFIG_DIR: isolatedDir } };
+}
+
+function defaultClaudeCli(defaultDir) {
+    if (!checkConfigDir(defaultDir)) return null;
+    return { ok: true, transport: 'claude_spawn', source: 'default_config_dir',
+        env: { CLAUDE_CONFIG_DIR: defaultDir } };
+}
+
+function firstAuth(factories) {
+    for (const make of factories) {
+        const auth = make();
+        if (auth) return auth;
+    }
+    return null;
+}
+
 // Resolve credentials for the LLM provider. Returns one of:
 //   { ok: true,  transport: 'claude_spawn',  source, env: {...} }
 //   { ok: true,  transport: 'anthropic_api', source: 'api_key', apiKey }
@@ -121,50 +180,22 @@ function resolveHubLlmAuth(ctx) {
     const envSource = hubConfig.env(ctx && ctx.env);
     const defaultDir = trim(envSource.HUB_CLAUDE_DEFAULT_CONFIG_DIR)
         || trim(ctx && ctx.defaultConfigDir) || DEFAULT_HUB_CLAUDE_CONFIG_DIR;
-
-    const hubDir   = trim(envSource.HUB_CLAUDE_CONFIG_DIR);
-    const cliDir   = trim(envSource.CLAUDE_CONFIG_DIR);
-    const hubToken = trim(envSource.HUB_CLAUDE_CODE_OAUTH_TOKEN);
-    const cliToken = trim(envSource.CLAUDE_CODE_OAUTH_TOKEN);
     const hubApiKey = trim(envSource.HUB_ANTHROPIC_API_KEY);
     const apiKey   = trim(envSource.ANTHROPIC_API_KEY);
-
-    // Hub-scoped credentials first, in dir, token, API key order, so no ambient
-    // credential can shadow one the operator set for the hub (same HUB_-first
-    // rule as resolveOpenAiAuth's HUB_OPENAI_API_KEY).
-    if (hubDir && checkConfigDir(hubDir)) {
-        return { ok: true, transport: 'claude_spawn', source: 'hub_config_dir', env: { CLAUDE_CONFIG_DIR: hubDir } };
+    const preference = authPreference(envSource);
+    const api = apiAuth('anthropic_api', hubApiKey, apiKey);
+    const hubCli = () => hubClaudeCli(envSource, defaultDir);
+    const ambientCli = () => ambientClaudeCli(envSource, defaultDir);
+    const defaultCli = () => defaultClaudeCli(defaultDir);
+    let auth;
+    if (preference === 'api') auth = firstAuth([() => api, hubCli, ambientCli, defaultCli]);
+    else if (preference === 'cli') auth = firstAuth([hubCli, ambientCli, defaultCli, () => api]);
+    else {
+        const hubApi = apiAuth('anthropic_api', hubApiKey, '');
+        const ambientApi = apiAuth('anthropic_api', '', apiKey);
+        auth = firstAuth([hubCli, () => hubApi, ambientCli, () => ambientApi, defaultCli]);
     }
-
-    // Token paths pair with an isolated dir so the spawned CLI keeps its state
-    // under the hub's own directory rather than the host operator's. The hub
-    // token never pairs with the ambient CLAUDE_CONFIG_DIR, which may be the
-    // operator's personal login now that this branch can outrank it.
-    if (hubToken) {
-        const hubIsolatedDir = hubDir || defaultDir;
-        ensureIsolatedDir(hubIsolatedDir);
-        return { ok: true, transport: 'claude_spawn', source: 'hub_token', env: { CLAUDE_CODE_OAUTH_TOKEN: hubToken, CLAUDE_CONFIG_DIR: hubIsolatedDir } };
-    }
-    if (hubApiKey) {
-        return { ok: true, transport: 'anthropic_api', source: 'hub_api_key', apiKey: hubApiKey };
-    }
-
-    // Ambient credentials, the same dir, token, API key order.
-    if (cliDir && checkConfigDir(cliDir)) {
-        return { ok: true, transport: 'claude_spawn', source: 'cli_config_dir', env: { CLAUDE_CONFIG_DIR: cliDir } };
-    }
-    if (cliToken) {
-        const isolatedDir = hubDir || cliDir || defaultDir;
-        ensureIsolatedDir(isolatedDir);
-        return { ok: true, transport: 'claude_spawn', source: 'cli_token', env: { CLAUDE_CODE_OAUTH_TOKEN: cliToken, CLAUDE_CONFIG_DIR: isolatedDir } };
-    }
-    if (apiKey) {
-        return { ok: true, transport: 'anthropic_api', source: 'api_key', apiKey };
-    }
-
-    if (checkConfigDir(defaultDir)) {
-        return { ok: true, transport: 'claude_spawn', source: 'default_config_dir', env: { CLAUDE_CONFIG_DIR: defaultDir } };
-    }
+    if (auth) return withApiFallback(auth, api);
 
     return {
         ok: false,
@@ -178,23 +209,43 @@ function resolveHubLlmAuth(ctx) {
     };
 }
 
-// Resolve OpenAI credentials for the LLM provider's fallback-vendor models.
-// Returns { ok: true, transport: 'openai_api', source, apiKey } or
-// { ok: false, reason, detail }. HUB_OPENAI_API_KEY (hub-scoped) wins over
-// OPENAI_API_KEY (ambient), mirroring the HUB_-prefix convention above.
+function checkCodexHome(home) {
+    try {
+        if (!fs.statSync(home).isDirectory()) return false;
+        const stat = fs.statSync(path.join(home, 'auth.json'));
+        return stat.isFile() && stat.size > 0 && stat.size <= MAX_CREDENTIALS_BYTES;
+    } catch { return false; }
+}
+
+function codexAuth(home, source) {
+    if (!home || !checkCodexHome(home)) return null;
+    return { ok: true, transport: 'codex_spawn', source, env: { CODEX_HOME: home } };
+}
+
+// Resolve OpenAI credentials for direct API or a local Codex login.
 function resolveOpenAiAuth(ctx) {
     const envSource = hubConfig.env(ctx && ctx.env);
     const hubKey = trim(envSource.HUB_OPENAI_API_KEY);
     const key    = trim(envSource.OPENAI_API_KEY);
-    if (hubKey) return { ok: true, transport: 'openai_api', source: 'hub_api_key', apiKey: hubKey };
-    if (key)    return { ok: true, transport: 'openai_api', source: 'api_key',     apiKey: key };
+    const defaultHome = trim(envSource.HUB_CODEX_DEFAULT_HOME)
+        || trim(ctx && ctx.defaultCodexHome) || DEFAULT_CODEX_HOME;
+    const preference = authPreference(envSource);
+    const api = apiAuth('openai_api', hubKey, key);
+    const hubCli = () => codexAuth(trim(envSource.HUB_CODEX_HOME), 'hub_codex_home');
+    const ambientCli = () => codexAuth(trim(envSource.CODEX_HOME), 'codex_home');
+    const defaultCli = () => codexAuth(defaultHome, 'default_codex_home');
+    let auth;
+    if (preference === 'api') auth = firstAuth([() => api, hubCli, ambientCli, defaultCli]);
+    else if (preference === 'cli') auth = firstAuth([hubCli, ambientCli, defaultCli, () => api]);
+    else auth = firstAuth([() => api, hubCli, ambientCli, defaultCli]);
+    if (auth) return withApiFallback(auth, api);
     return {
         ok: false,
         transport: null,
         source: null,
         reason: 'no_credential_configured',
-        detail: 'Set HUB_OPENAI_API_KEY (preferred, hub-scoped) or OPENAI_API_KEY to serve ' +
-                'OpenAI-vendor models on the llm attestation fallback chain.'
+        detail: 'Run `codex login` and set HUB_CODEX_HOME / CODEX_HOME, or set ' +
+                'HUB_OPENAI_API_KEY / OPENAI_API_KEY to serve OpenAI-vendor models.'
     };
 }
 
@@ -214,5 +265,6 @@ module.exports = {
     resolveHubLlmAuth,
     resolveOpenAiAuth,
     resolveLlmVendorAuth,
-    DEFAULT_HUB_CLAUDE_CONFIG_DIR
+    DEFAULT_HUB_CLAUDE_CONFIG_DIR,
+    DEFAULT_CODEX_HOME
 };

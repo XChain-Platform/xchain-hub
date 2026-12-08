@@ -34,6 +34,7 @@ const path       = require('path');
 
 const DOCKERFILE  = path.join(__dirname, '..', '..', '..', '..', 'Dockerfile');
 const CLI_PACKAGE = '@anthropic-ai/claude-code';
+const CODEX_PACKAGE = '@openai/codex';
 
 // The name claude-spawn.js falls back to when CLAUDE_BIN is unset. Read from the
 // module rather than restated, so a rename there fails this guard instead of
@@ -72,6 +73,17 @@ describe('Dockerfile: the llm provider CLI is in the image', () => {
             'the provider transport with no signal').to.not.equal(null);
         expect(m[1], 'the pin must be an exact version, not a range or a tag')
             .to.match(/^\d+\.\d+\.\d+$/);
+    });
+
+    it('installs and exactly pins the Codex CLI package', () => {
+        const escaped = CODEX_PACKAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const line = dockerfile.split('\n').find((entry) =>
+            entry.startsWith('RUN') && entry.includes(CODEX_PACKAGE));
+        expect(line, 'no RUN line installs ' + CODEX_PACKAGE).to.be.a('string');
+        expect(line).to.match(/npm install -g|npm i -g/);
+        const match = dockerfile.match(new RegExp(escaped + '@([^\\s\\\\]+)'));
+        expect(match).to.not.equal(null);
+        expect(match[1]).to.match(/^\d+\.\d+\.\d+$/);
     });
 
     // The default binary name is what makes the global install sufficient. If
