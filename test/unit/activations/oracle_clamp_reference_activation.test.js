@@ -20,6 +20,23 @@ const crd        = require('../../../src/consensus_rules_digest.js');
 
 const MODULE_BASENAME = 'oracle_clamp_reference_activation';
 
+function addSharedBoundaryTests() {
+    it('shares the v0.17.0 hub roll boundary with the leader-silence skip', function () {
+        // One activation boundary for the whole roll, so the wave has one thing to
+        // rehearse, watch and roll back rather than two.
+        const lss = require('../../../src/attest_leader_silence_skip_activation.js');
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.testnet)
+            .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.testnet);
+    });
+
+    it('shares the 1.0.2 mainnet boundary with the leader-silence skip', function () {
+        const lss = require('../../../src/attest_leader_silence_skip_activation.js');
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet).to.equal(981500);
+        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet)
+            .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.mainnet);
+    });
+}
+
 describe('oracle_clamp_reference_activation: the per-network table', function () {
 
     afterEach(function () { sinon.restore(); });
@@ -44,20 +61,7 @@ describe('oracle_clamp_reference_activation: the per-network table', function ()
         expect(ocr.isClampReferenceAlignActive(152401, 'testnet')).to.be.true;
     });
 
-    it('shares the v0.17.0 hub roll boundary with the leader-silence skip', function () {
-        // One activation boundary for the whole roll, so the wave has one thing to
-        // rehearse, watch and roll back rather than two.
-        const lss = require('../../../src/attest_leader_silence_skip_activation.js');
-        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.testnet)
-            .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.testnet);
-    });
-
-    it('shares the 1.0.2 mainnet boundary with the leader-silence skip', function () {
-        const lss = require('../../../src/attest_leader_silence_skip_activation.js');
-        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet).to.equal(981500);
-        expect(ocr.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet)
-            .to.equal(lss.ATTEST_LEADER_SILENCE_SKIP_ACTIVATION.mainnet);
-    });
+    addSharedBoundaryTests();
 
     it('reports an unknown network once and reads off for it', function () {
         const warn = sinon.stub(console, 'warn');
