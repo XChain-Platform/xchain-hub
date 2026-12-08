@@ -31,12 +31,9 @@
  * carrying { result: "<text>", ... }; the function returns that JSON
  * parsed plus the captured stderr for diagnostics.
  *
- * Credentials are resolved via hub-credentials.js; the returned `env` is
- * merged into the child process env so the CLI inherits the OAuth refresh
- * token (or env-var token) without touching the caller's shell env. The
- * competing credential vars the CLI reads on its own are scrubbed from that
- * copy first, so the ONE source the resolver selected is the only live one
- * (see CLI_CREDENTIAL_ENV_KEYS below).
+ * Credentials are resolved via hub-credentials.js. A small runtime allowlist
+ * plus the selected config directory or token forms the complete child env,
+ * so unrelated hub secrets cannot reach the CLI.
  *
  ********************************************************************/
 
@@ -47,39 +44,21 @@ const os = require('os');
 const { resolveHubLlmAuth } = require('../../lib/hub_credentials');
 const hubConfig = require('../../config');
 const { closeOutcome } = require('./cli_outcome');
+const { buildSpawnEnv } = require('./spawn_env');
 
 const CLAUDE_BIN = hubConfig.CLAUDE_BIN || 'claude';
 
-// Credential env vars the CLI reads on its own. hub-credentials.js declares a
-// resolution order and picks exactly ONE source, so any of these still inherited
-// from the operator's shell is a credential the hub considered and REJECTED --
-// and the CLI, not the resolver, then decides which one bills. That divergence is
-// the resolver's contract broken silently: hub-credentials' own note ("a spawn's
-// CLAUDE_CODE_OAUTH_TOKEN is honoured whatever the dir holds") says an ambient
-// token outranks the selected config dir, so `source: hub_config_dir` could be
-// reported while a stray shell export paid for the call.
-//
-// Scrubbed with `delete`, never assignment to '': an empty string is a value, and
-// nothing here may depend on the CLI reading one as unset. The list must track the
-// CLI's credential surface; ROUTING vars (ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK,
-// CLAUDE_CODE_USE_VERTEX) are deliberately left alone, since an operator pointing the
-// binary at a gateway is a deployment choice this transport does not own.
-const CLI_CREDENTIAL_ENV_KEYS = [
-    'ANTHROPIC_API_KEY',
-    'ANTHROPIC_AUTH_TOKEN',
+// Only the source chosen by hub-credentials reaches the CLI. Keeping this list
+// explicit also prevents unrelated hub secrets from entering the child process.
+const CLAUDE_AUTH_ENV_KEYS = [
     'CLAUDE_CODE_OAUTH_TOKEN',
     'CLAUDE_CONFIG_DIR'
 ];
 
-// Build the child env so the resolved source is the only live credential: copy the
-// ambient env, drop every competing key, then apply auth.env LAST. Every claude_spawn
-// branch of resolveHubLlmAuth sets CLAUDE_CONFIG_DIR, so scrubbing it changes nothing
-// today; it is in the list so a future branch that omits it cannot inherit the
-// operator's dir by accident.
+// Build the child environment from the runtime allowlist and resolved auth only.
+// Exclude ambient credentials so transport selection and billing remain resolver-controlled.
 function childEnv(authEnv) {
-    const env = { ...hubConfig.env() };
-    for (const key of CLI_CREDENTIAL_ENV_KEYS) delete env[key];
-    return { ...env, ...(authEnv || {}) };
+    return buildSpawnEnv(hubConfig.env(), authEnv, CLAUDE_AUTH_ENV_KEYS);
 }
 
 // Run claude --print, pipe prompt via stdin, capture parsed JSON result.
@@ -122,7 +101,7 @@ async function runClaudePrint(opts) {
     if (systemPrompt && systemPromptOverride)
         throw new Error('claude-spawn: systemPrompt and systemPromptOverride are mutually exclusive');
 
-    const auth = resolveHubLlmAuth(authCtx);
+    const auth = (opts && opts.auth) || resolveHubLlmAuth(authCtx);
     if (!auth.ok) throw new Error('claude-spawn: ' + (auth.detail || auth.reason || 'no credentials'));
     if (auth.transport !== 'claude_spawn') {
         throw new Error('claude-spawn: transport is ' + auth.transport + '; direct-API path should not call spawn');

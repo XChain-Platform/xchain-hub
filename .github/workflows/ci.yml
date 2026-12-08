@@ -219,15 +219,7 @@ jobs:
 
       - name: Coin consensus-pin conformance (canonical bundle)
         working-directory: xchain-hub
-        run: |
-          node -e '
-            const coins = require("./src/coins");
-            for (const net of ["testnet", "regtest"]) {
-              const res = coins.verifyConsensusPin(net);
-              if (res && res.skipped) throw new Error("consensus pin unexpectedly unarmed for " + net);
-            }
-            console.log("consensus pin conformance OK (testnet, regtest)");
-          '
+        run: node bin/check-consensus-pin-conformance.js
 
   # Coverage ratchet: re-run the unit suite under c8 and fail if line or
   # branch coverage drops below this repo's floor in bin/coverage-thresholds.json

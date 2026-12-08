@@ -231,8 +231,8 @@ function registerPreFlagDayCase() {
         await waitUntil(() => nd.published.some(p => p.split('|')[1] === '1'), { label: 'the pre-flag-day archive head' });
 
         let parts    = nd.published.find(p => p.split('|')[1] === '1').split('|');
-        let sigCount = Number(parts[17]);
-        let pubBase  = 18 + 2 * sigCount;
+        const sigCount = Number(parts[16]);
+        const pubBase  = 17 + 2 * sigCount;
         expect(parts[1], 'still a v1, not a second tail-less wire').to.equal('1');
         expect(parts[pubBase], 'PUBLISHER').to.equal(nd.pubkey);
         expect(parts[pubBase + 1], 'ATTEST_SIG_COUNT').to.equal('0');

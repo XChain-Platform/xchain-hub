@@ -121,10 +121,57 @@ function registerStreakMaskingTests() {
     });
 }
 
+// A streak of BTC tip failures alone (an indexer reboot) ends once a tip is served again;
+// otherwise a hub that never fetches snapshots stays degraded until it restarts.
+function registerTipOnlyStreakTests() {
+    async function latchTipOnlyStreak(hub) {
+        mockDb.getChainTip.resolves({ blockHeight: 600, blockTime: Math.floor(Date.now() / 1000) - 7200 });
+        axiosStub.post.rejects(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+        for (let i = 0; i < 3; i++) expect(await hub.resolveBtcLatestBlock()).to.equal(null);
+        expect(monitor.isAlerting()).to.equal(true);
+    }
+
+    it('clears a tip-only streak when a fresh pushed tip is served', async function () {
+        const hub = hubWith('http://idx');
+        await latchTipOnlyStreak(hub);
+        const before = monitor.snapshot();
+        mockDb.getChainTip.resolves({ blockHeight: 601, blockTime: Math.floor(Date.now() / 1000) });
+
+        expect(await hub.resolveBtcLatestBlock()).to.equal(601);
+        const after = monitor.snapshot();
+        expect(after.alerting).to.equal(false);
+        expect(after.consecutive_failures).to.equal(0);
+        expect(after.ok).to.equal(before.ok);
+        expect(after.failures).to.equal(before.failures);
+        expect(monitorLog.some(line => /ALERT CLEARED: getlatestblock/.test(line))).to.equal(true);
+    });
+
+    it('clears a tip-only streak when a direct read succeeds', async function () {
+        const hub = hubWith('http://idx');
+        await latchTipOnlyStreak(hub);
+        axiosStub.post.resolves({ data: { result: { block_index: 601, lag: 0 } } });
+
+        expect(await hub.resolveBtcLatestBlock()).to.equal(601);
+        expect(monitor.snapshot().alerting).to.equal(false);
+    });
+
+    it('keeps a streak that also holds a snapshot-fetch failure', async function () {
+        const hub = hubWith('http://idx');
+        await latchTipOnlyStreak(hub);
+        monitor.recordFailure('getactivevalidators', REASONS.RATE_LIMITED, 'slow down');
+        mockDb.getChainTip.resolves({ blockHeight: 601, blockTime: Math.floor(Date.now() / 1000) });
+
+        expect(await hub.resolveBtcLatestBlock()).to.equal(601);
+        expect(monitor.snapshot().alerting).to.equal(true);
+        expect(monitor.inBackoff()).to.equal(true);
+    });
+}
+
 describe('chain tips: BTC tip failures reach the consensus-input monitor', function () {
     registerStubHooks();
     registerPushedTipRecoveryTests();
     registerStreakMaskingTests();
+    registerTipOnlyStreakTests();
 
     it('counts an unreachable indexer and alerts after repeated nulls', async function () {
         const hub = hubWith('http://idx');

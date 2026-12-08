@@ -16,8 +16,10 @@ const { foldArchiveSplitter } = require('../../../../../../src/anchor/publisher/
 const { crc32Hex, forgeEqualCrcJson } = require('../../../../../helpers/crc32_collision.js');
 const KEY = 'anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_DIGEST_ACTIVATION';
 const sha = json => crypto.createHash('sha256').update(json, 'utf8').digest('hex');
+// A BTC snapshot height just past the mainnet activation, so mainnet runs the armed path.
+const SNAP = 981540;
 const cp = network => ({ chain: 'BTC', network, block_index: 42, block_hash: 'b',
-    ledger_hash: 'l', actions_hash: 'a', contract_hash: 'c', checkpoint_seq: 7, snapshot_block: 40 });
+    ledger_hash: 'l', actions_hash: 'a', contract_hash: 'c', checkpoint_seq: 7, snapshot_block: SNAP });
 const json = '{ "network":"mainnet", "matches":[], "rewards":[{"amount":"1"}] }';
 const digest = sha(json);
 const body = (text, bodyDigest) => ({ batch_seq: 7, match_count: 0,
@@ -70,7 +72,7 @@ function follower(network, request){
         '../../validators/identity.js': { verify: () => true }
     }).foldPublisherMethods;
     Object.assign(pub, sign, {
-        hub: { resolveBtcLatestBlock: async () => 40, resolveDogeLatestBlock: async () => 68000000 },
+        hub: { resolveBtcLatestBlock: async () => SNAP, resolveDogeLatestBlock: async () => 68000000 },
         archiveFollowerPubkeys: async () => ['aa', 'bb'],
         archiveSenderUnlocked: () => true,
         ownArchiveWrapper: () => checkpoint,
@@ -82,21 +84,23 @@ function follower(network, request){
     });
     pub.db.getStateCheckpointByChainAndNetwork = async () => [checkpoint];
     pub.db.getStateCheckpointByChain = async () => [checkpoint];
-    const a = { ...request, checkpoint, sig_pubkey: 'bb', sig: 'signature', election_block: 40,
+    const a = { ...request, checkpoint, sig_pubkey: 'bb', sig: 'signature', election_block: SNAP,
         wrapper_section_index: 0 };
     return {
         v1: async () => { await pub.handleSignReq({ data: a }); return !!pub.signed; },
         v3: () => fold.coSignFoldArchiveRequest.call(pub, { data: {
-            network, snapshot_block: 40, sig_pubkey: 'bb', publisher: 'bb',
+            network, snapshot_block: SNAP, sig_pubkey: 'bb', publisher: 'bb',
             sections: [checkpoint], archive: a
         } }, true)
     };
 }
 
 function registerCanonicalTests(){
-    it('registers mainnet and regtest at zero and leaves testnet unarmed', function(){
-        expect(registry.get(KEY)).to.deep.equal({ mainnet: 0, testnet: 9999999999, regtest: 0 });
-        expect(registry.activeAt(KEY, 'mainnet', 'BTC', 0, null)).to.equal(true);
+    it('registers mainnet at BTC 981500, regtest at zero and leaves testnet unarmed', function(){
+        expect(registry.get(KEY)).to.deep.equal({ mainnet: 981500, testnet: 9999999999, regtest: 0 });
+        expect(registry.activeAt(KEY, 'mainnet', 'BTC', 0, null)).to.equal(false);
+        expect(registry.activeAt(KEY, 'mainnet', 'BTC', 981499, null)).to.equal(false);
+        expect(registry.activeAt(KEY, 'mainnet', 'BTC', 981500, null)).to.equal(true);
         expect(registry.activeAt(KEY, 'regtest', 'BTC', 0, null)).to.equal(true);
         expect(registry.activeAt(KEY, 'testnet', 'BTC', 9999999998, null)).to.equal(false);
     });
@@ -122,7 +126,7 @@ function registerLeaderDigestTests(){
         const active = network === 'mainnet';
         it('carries the leader digest in the v1 round and request on ' + network, async function(){
             const pub = publisher(network);
-            expect(await pub.startArchiveRound({}, 40, false)).to.equal('round_started');
+            expect(await pub.startArchiveRound({}, SNAP, false)).to.equal('round_started');
             for(const value of [pub.round, pub.request]){
                 if(active) expect(value.body_sha256).to.equal(digest);
                 else expect(value).not.to.have.property('body_sha256');
@@ -194,7 +198,7 @@ function registerHeadBudgetTest(){
         sinon.stub(registry, 'activeAt').callsFake((key, net, coin, height, time) =>
             key === KEY ? height >= 50 : original(key, net, coin, height, time));
         const pub = publisher('mainnet');
-        const group = [cp('mainnet'), { ...cp('mainnet'), chain: 'LTC', snapshot_block: 60 }];
+        const group = [{ ...cp('mainnet'), snapshot_block: 40 }, { ...cp('mainnet'), chain: 'LTC', snapshot_block: 60 }];
         const legacy = await foldArchiveSplitter(pub, group, 'mainnet', 7, 0, [], 'aa');
         group[0].snapshot_block = 50;
         const bound = await foldArchiveSplitter(pub, group, 'mainnet', 7, 0, [], 'aa');

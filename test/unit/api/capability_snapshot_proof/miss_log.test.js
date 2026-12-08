@@ -18,23 +18,67 @@ const sinon = require('sinon');
 const { expect } = require('chai');
 const { createMissLog } = require('../../../../src/api/rest/capability_snapshot_proof/miss_log.js');
 
+let clock;
+afterEach(function () {
+    if (clock) clock.restore();
+    clock = null;
+});
+
 describe('capability snapshot proof not-checkpointed diagnostic', function () {
-    it('names the block, the missing checkpoint and the NULL-stamped rows, once a minute per block', async function () {
-        let clock = 0;
+    it('names the block and exponentially backs off repeated misses per block', async function () {
+        clock = sinon.useFakeTimers({ now: 0, toFake: ['Date'] });
         const logger = { warn: sinon.spy() };
-        const db = { countCapabilitySnapshotChainIdStamps: sinon.stub().resolves([{ rows_total: 3, rows_null: '3' }]) };
-        const log = createMissLog({ logger, now: () => clock });
+        const db = { countCapabilitySnapshotChainIdStamps: sinon.stub().resolves([{ rows_total: 3, rows_null: '1' }]) };
+        const log = createMissLog({ logger });
 
         expect(await log.report(db, 34, 28)).to.equal(true);
         expect(logger.warn.firstCall.args[0]).to.equal('CapabilitySnapshotProof: no snapshot_checkpoints row at ' +
             'BTC block 28 for snapshot_block 34 (answering SNAPSHOT_NOT_YET_CHECKPOINTED); capability_snapshots ' +
-            'at that block: 3 of 3 row(s) with NULL btc_chain_id');
-        clock = 59999;
+            'at that block: 1 of 3 row(s) with NULL btc_chain_id');
+        await clock.tickAsync(59999);
         expect(await log.report(db, 34, 28)).to.equal(false);
         expect(await log.report(db, 40, 34)).to.equal(true);
-        clock = 60000;
+        await clock.tickAsync(1);
         expect(await log.report(db, 34, 28)).to.equal(true);
-        expect(logger.warn.callCount).to.equal(3);
+        await clock.tickAsync(119999);
+        expect(await log.report(db, 34, 28)).to.equal(false);
+        await clock.tickAsync(1);
+        expect(await log.report(db, 34, 28)).to.equal(true);
+        expect(logger.warn.callCount).to.equal(4);
+    });
+});
+
+describe('capability snapshot proof warning backoff', function () {
+    it('caps the repeated-miss backoff at one hour', async function () {
+        clock = sinon.useFakeTimers({ now: 0, toFake: ['Date'] });
+        const logger = { warn: sinon.spy() };
+        const db = { countCapabilitySnapshotChainIdStamps: sinon.stub().resolves([{ rows_total: 2, rows_null: 1 }]) };
+        const log = createMissLog({ logger });
+
+        expect(await log.report(db, 34, 28)).to.equal(true);
+        for (const gap of [60000, 120000, 240000, 480000, 960000, 1920000, 3600000, 3600000]) {
+            await clock.tickAsync(gap - 1);
+            expect(await log.report(db, 34, 28)).to.equal(false);
+            await clock.tickAsync(1);
+            expect(await log.report(db, 34, 28)).to.equal(true);
+        }
+        expect(logger.warn.callCount).to.equal(9);
+    });
+
+    it('warns once about an all-NULL block and then no more than hourly', async function () {
+        clock = sinon.useFakeTimers({ now: 0, toFake: ['Date'] });
+        const logger = { warn: sinon.spy() };
+        const db = { countCapabilitySnapshotChainIdStamps: sinon.stub().resolves([{ rows_total: 1, rows_null: 1 }]) };
+        const log = createMissLog({ logger });
+
+        expect(await log.report(db, 34, 28)).to.equal(true);
+        expect(logger.warn.firstCall.args[0]).to.include('all 1 row(s) have NULL btc_chain_id and cannot be ' +
+            'checkpointed on a non-regtest network');
+        await clock.tickAsync(3599999);
+        expect(await log.report(db, 34, 28)).to.equal(false);
+        await clock.tickAsync(1);
+        expect(await log.report(db, 34, 28)).to.equal(true);
+        expect(logger.warn.callCount).to.equal(2);
     });
 
     it('never throws when the count is unavailable or fails', async function () {

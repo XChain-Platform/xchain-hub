@@ -174,7 +174,11 @@ The `full_node` capability requires a reachable BTC RPC endpoint (`FULLNODE.BTC_
 | `BTC_ENCODER_API_KEY` | (none) | API key for the BTC encoder |
 | `BTC_ADDRESS` | (none) | BTC address that pays the on-chain ATTEST v1 (response) broadcast fee |
 | `BTC_PUBKEY_HEX` | (none) | Pubkey hex for the BTC_ADDRESS (encoder needs both for PSBT construction) |
-| `ANTHROPIC_API_KEY` | (none) | One of the credentials that can serve the `llm` provider. The hub takes the first of `HUB_CLAUDE_CONFIG_DIR`, `HUB_CLAUDE_CODE_OAUTH_TOKEN`, `HUB_ANTHROPIC_API_KEY`, then the ambient `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` (see `src/lib/hub_credentials.js`). With none set, the LLM probe in `selfTest('attestation')` is skipped and the validator silently opts out of LLM requests. |
+| `HUB_LLM_AUTH_PREFERENCE` | (unset) | Set to `api` or `cli` to prefer that transport for both vendors. Unset preserves the legacy hub-scoped-first Claude order. Any other value stops startup with an actionable error. |
+| `HUB_CLAUDE_CONFIG_DIR`, `HUB_CLAUDE_CODE_OAUTH_TOKEN` | (none) | Hub-scoped Claude CLI login. Ambient `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_OAUTH_TOKEN` are also accepted. |
+| `HUB_ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY` | (none) | Claude direct API key. If a selected Claude CLI login fails authentication, this key is used as the fallback. |
+| `HUB_CODEX_HOME`, `CODEX_HOME` | (none) | Codex CLI login directory containing `auth.json`. The default `~/.codex` login is also detected; `HUB_CODEX_DEFAULT_HOME` overrides that location. |
+| `HUB_OPENAI_API_KEY`, `OPENAI_API_KEY` | (none) | OpenAI direct API key. If a selected Codex CLI login fails authentication, this key is used as the fallback. With no credential for either vendor, the LLM probe in `selfTest('attestation')` is skipped. |
 
 The LLM fetch and judge models come from block-anchored provider configuration, not environment variables. The judge model falls back to `claude-haiku-4-5` when no pinned value is available.
 

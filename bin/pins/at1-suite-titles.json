@@ -733,6 +733,10 @@
       "e73f212892dd95e180f47ae67ffdc983d349a7b540585b93d67d9561f2a90ecb",
       "c3557f16f4fa9b2ded0ef839fc7f0e378a3ae79f773f01e6f0c22aae80bcbdc9"
     ],
+    "0dedb28556c04f81": [
+      "58a5178486cb34245f8970cdd8d735f00d9fb541e44e5fbbf4c864918f03bae0",
+      "b3eabda58677c1baeba19841b1618441cadc60fdec70dc87d7f917df14401612"
+    ],
     "0dfa8b15b6671856": [
       "f8fed72531276af285caa07cde6870c903e6bd35419828068dc9c9211612a0a1",
       "c3eb54733a86d011b2fbd4a3e541fd1442af02184b2445e5f71133cffa782e1b",
@@ -792,10 +796,6 @@
       "3116219fbd67d2b6bd924e60ecb985c6422a4e862e8c891fcda75847675c5e92",
       "2d7c89e167da45e2add51e6e724d30ec41af26f0b567663c7ddd337d0f9e5e59",
       "8964dbaa4ad0c9533a4d770d12fa9d855cdb9764d6640b21d964a7bd2df1ac1d"
-    ],
-    "0f0906f4fcb2462a": [
-      "0b177daedfb883d377f5dbd988f16ead69f6519ab3ff962f1db7d636ae723721",
-      "511649d034ff9d772e2bc7052ec5f2b0174db6668c39ce952b661b3fd310882e"
     ],
     "0f1f1e6db2062fb3": [
       "8a35cf8da0d44f99b4611475507216b10dc9b5600b0ab581733eba766883945a",
@@ -914,12 +914,6 @@
     "11a7c52db118f108": [
       "0f4b0ef9d747107dfb392802ebc2fabfb939bf60a4848842710db1a56dcd5f6c",
       "1da475e36facb37a7e89dbcfb31add455512b04e320f261ce39d349ce08f1b4c"
-    ],
-    "11e007016d4ddced": [
-      "7a21b3d2ef54386b4fbc3ecc0120b53202a55bd0dc0e0e90728c671b5d5420bf",
-      "28a43a6715e6d643d08d9782e128dae949c6d9c523d305d17e4c7e414bd18632",
-      "b215733167d95f4266c67cc939171548d66d11c4cf96a630fc89623eb24e5f09",
-      "1d6f4ced54149d0a43567561172ae642521adb6a852045d3fb3046251d69a653"
     ],
     "1221c705c5b6aaad": [
       "406640e63ab63f77d17add4ace17a009b41b07b059d4640df5b70e6b82bf5a40",
@@ -1477,6 +1471,13 @@
       "5de5d48e0967b786a28c3c9bda1cba613e74d5e9120b561a7cc65be62878d9a5",
       "a785390171fac7bc10502faaf63ec4f6a0082e7f60f8b0ad2a533635130844cf"
     ],
+    "1acee5168ddfe367": [
+      "4dab6f847ea40477e4ec835f39efc13461bb06c3cefcccc9a3f397845b3b2e1f",
+      "e470aa9a30969fd295312483101006b315c9f76490082beca7f4dc364ed38d82",
+      "ead26feebecd44f117163bd3cf906d25a9198c01d381f871a4c5873cc94fa325",
+      "957a98326a9925f1ff4830c94992810c16c4ea563c650e0bcf225f459c54fdf5",
+      "be6ccbb68ddbb9396529a7d4931b53a0d647c39c22a58596c60886f369a2b03e"
+    ],
     "1acfb6aa92f1a41b": [
       "fa17dfc1dd2a04e81791ae718a2ed50acc2753515a27e6e01821584b30504e1e",
       "0768adb58326047dc50d675df6da801228aa55f1f56f08c2889288aa0f7abf89",
@@ -1563,6 +1564,18 @@
       "463a32187a971f8778281a25d539aa3cd1e3853e573ddf9650cf12650ae4673e",
       "911c17dd27c66392810f4ac2870f30f068219a702f2bbaf72a660846a318449e",
       "657ef02aa7ee05c0a1be04b272fd94067b3ade6d778e20fd5fa33af77e16f455"
+    ],
+    "1d085ef0ec4f06e5": [
+      "7ff760a7e3a34ce01faa79065e583527eeb640a49a8fe191896bce851670cda5",
+      "6511e7780e867b69de95c89dcd8604a5849f44b26261c00d1120f86f23589b17",
+      "ceeb70480e489ec61607c513c1c2dc65bd866c05daa893600c72134c7b5161c9",
+      "6bde5d368c8e81a8d7cc16a7b06e7d23f062185e6576b55a428441f867279d55",
+      "fd38456d9cf7d485d79702157bfdbab2980d9885e8530be04444932d4afb7e34",
+      "dad2b9b963fcad9a99cf9dc31ca5d73f1009458e46edd07ab0485572bf2cc012",
+      "1ee6eed033efa8da3903acfbd6e03eca3f5627f36b30d02d07423c39161acaeb",
+      "3dda9ebcd4827f0cea8b85e74c7f6a13f3b17383204c7c2d4142cc036caacc00",
+      "d0e8b79a25d45c2bbd7a534ce2d4eec8bfa226b3b781f06bfc25faf9a1c6bd6e",
+      "9750acf11132115ecd3fdcd1c6be1734f4836bed255735225a7093ba6c2eddb9"
     ],
     "1d162c89489d7ce2": [
       "553a47664ff68ebd2322440bb690a3a8afcfbb998fce4b309d5905adc807d22b",
@@ -2703,6 +2716,12 @@
       "0083a2af0e533c80ca18b34717adaef2fd5fb17c6dab744b3c8e6126b91813e6",
       "934c8c1bd10c0d74b3a44ae00035924880736fb3efe7ea65710451a0d99fc7fa"
     ],
+    "2ea3ae0f6880788f": [
+      "fd1ff651cf79aae11889028f3658c1c7fb61efa5e2f541f9076f394385b6659e",
+      "4369eb9bb6a9788c75b6055c75b1ee4e2ed4081736ccde23db7436d392a9f895",
+      "606dfc6de691d8bee8f8e2adc131ee68a7ebca3ce8d92b30c7a2323dd7459cad",
+      "46adb2efee8b4ecce6c45622cb7e798b3b97d927bafb71eb1d8213bf3d542265"
+    ],
     "2eb696db3558d1ae": [
       "fec5044deae2e1cdcd8713b307d9df21893cef941c693cbc6f27993fd0570dc4",
       "ab5c309aa0801e1a00c7a1b5da5e6af42073933b90433e6c621bf13c7c609e19",
@@ -2832,6 +2851,20 @@
       "1cefacd2bf0a83412ac3ab334df71a0433bae282b8c9ba4c5c3d49c470322ca2",
       "e0f85bf15d9764abe27d2ffd7edc6301ed9884bfaba50cab63323b1dcdd7702a",
       "ff1c1c817a6a1d509f4ee3ca0621b85afea036a9e9dbc9e6cf3b5a5b39768823"
+    ],
+    "303fa6fc4cff5c01": [
+      "b955fdfb19fc5aa60216a10cc8833f521c2a0c42dce84277501638e8de9b06a2",
+      "fe21f84d1bccd31377fd7704718604ebf113ba9f44de3deb0e48a7866e83210c",
+      "d589d76753c3cc379309c34a1cad1aaa616d01f8017c7d0a6722bfb7fdfdbed6",
+      "f29dc20c5b8158056bc8a94a1b493882f612c1dd2c97b288520a5c590806cb72",
+      "cbb58976e793495c3ab495bf28ec6ea71a0245b864b0675e6a9888060efcf57f",
+      "40576d001c0b584055ab580fe072d45fe1b23e2cb265d3890bd9e539f7c12636",
+      "9ed85c8e9c6c28d89308ebaac1b0543b5ff51f689d3feeddee281a9aa4aef4fd",
+      "af516a0157e06090b00330e772e74d6d61e69fa93607a42cabe4fd36b760d4f2",
+      "1bc936ac7fdecad5403a120840c5db5cc78e95b3b24993012a45b7f2a87d1a26",
+      "d932b84db0e8ef6d6baf743ff882818ba30c5f137669863377d85e8ce40c4fdb",
+      "19f7846274603cbb5f2de5e70a797b0fef97caf97dfcdf23fb34dab58ab9b15a",
+      "627f6f309a1a0cabb6687e737bed7af94fc9ed4cafee2e346639cf04076a5417"
     ],
     "30403fa8c1785d5b": [
       "31e9ce5f5c3912632b6d6caaeb04b34c987abb0c8f117436bfa7d135b4caac61",
@@ -4370,6 +4403,15 @@
       "55e7e55a4e33c434d2181f45d688fce389ad50b0120f5e83180b73d1390f0f85",
       "272d15e8f9a010ac86d4f04c35e1dde97bad6247f1a45fb8cab3545fdb624784"
     ],
+    "48c2e662fa328258": [
+      "c95ad15a172230306c04343e6091fd52fcfb154653955a7f514982677dd7eb62",
+      "c7c29d3d891848c3a17b1a923d06228e3c69dfa8f1a500bbce7a254e53c39d59",
+      "389593f73cc71e482505ec6e184b94cdea83743b98ceba37169b34d2711fc018",
+      "b6da54e9aed94c8381911c89075bf0c7280169ac66919b061bc84795c7c8148b",
+      "5f6e597525037dd74c89a57f70f91bc53b9880d89c48146f92d8c4082054ef03",
+      "df4bb5cedff934287667a49f446213d2d04d78d11a947172e7f028b383622ee0",
+      "a0838f1e729539d0e41363161b3d24067311fe9916b7a16b3872f83d005ca58b"
+    ],
     "48c8c42455f22bf5": [
       "afd020c55de627945d7537f3a9d20de559d5a4f45a1b87b703ec048aaf2368a4",
       "33aaf47153079fc3fa993ed7f49b1b85394803209ca8bbe4dc84ca6dfcff37eb"
@@ -4693,6 +4735,11 @@
       "3dc7042985fbd233c452e2716ce5eb1e2996101dc0a206833785325ef597657d",
       "35ff8a2bd287b85ce720f13f9036051bac277c2ba26606132a5e3aad380895ce",
       "1ad3872a1776087a28bc369e3c4e6c52012c65d666f1b1f562216813d212c46e"
+    ],
+    "4ea139582adef9a4": [
+      "66f34b3165dad802d930c683a59e614a52e3e3918f3d8466a06fba92fb20e12b",
+      "3b7443597aa6c5a532e9aae32c85197095dff417be555206c1d6ad39e60800fa",
+      "10e0d4ebe84872529c400a6b6dbc07183277bc07b480783b9c7fb1978dd6dfac"
     ],
     "4ea91f34cdae7cfb": [
       "4ea91f34cdae7cfb096427b030b23b50ccc52714d785d0f84313b35f17ed641c"
@@ -8201,18 +8248,6 @@
       "178f9075b38b597f848a7db6f397705c4b5c15167af3673e185abb7f7c7f6c38",
       "ce7da34d091112c808521ef518890b794f737bb50183c9b664812ffb0baca2ed"
     ],
-    "87ac022508f429c3": [
-      "c3390696cae02f4e457d44e2c0c4e1914a16d10d7111636b820e213684627a75",
-      "e94df6182e627d1ed36013c6dc672627634d33f7b25b56d43feb88ece4cbf867",
-      "b0d036456bbeaefcf5e90c692d1cde33adc8d52ca782a22bfabc1a3a2d06a678",
-      "01e3ada7d2943d88f3d85a33b7818cf8db4215ce8c21147f033a576984d4dfb5",
-      "7c300226e2766a179fd68407e07d8244377bdae314d80fbd4bbe6bf506c8117e",
-      "06533a10b54dc27a66283ac6fb4d0edcd18ec236b0b095bce7b13f6401900b4b",
-      "908e99ef54550ab9fc49b9108b391afff8261bce6c3016215c93d9c1879425de",
-      "f28262495ebe6649fa2d837c209fd8cee7d4e37fb38c4e9207b61085f0b00b84",
-      "64b87d8df0444533ee26246856b90ee0a1712e3652e4fee5e3970bd8e202faed",
-      "7687e2598e7a90c08b5c9b7d53301057be3772bd190e5e8cf9f7526aa460cc55"
-    ],
     "880ad93f6fc5512e": [
       "a71054901acaa56ed4f43dd43f9bb3987e96b073a1dbb061a51b93b750a70755",
       "81ce8eecf556a7f4a42725d53ba76ec10c28889619b03087640c54da515471bb",
@@ -9059,6 +9094,10 @@
       "b17bc2ff893745bedb65310e4c690c4103c4377621fc19019c39fb8b7c15d7b3",
       "c808d4622aa04be4c924fa5bb2906928bac14d5fac0578de88c3c80762482b37"
     ],
+    "964ce0457d5f063d": [
+      "78af1e0057d1942d7b728c638603d54b38ee0e76706488995127dc41348fa8e9",
+      "292223a76149d56fba8b6d07cf3882f3fd8f4ad5986ef5c6ce8c65aae3b05c0f"
+    ],
     "966426c2438799ad": [
       "4dfb383a8aec2edf41c579fbece68a67b50eaf2f5490d1f222e97a6ccd46f80d",
       "07ff5a8ad6e9f606c9abe47c778ec3d7b98b8da6bf95733488d80b47da13d35b"
@@ -9112,17 +9151,6 @@
       "9465e6f3045bda0a1a7ef729ac56f89e1e3d853f8eb67bee6e665d720484fa04",
       "fd533369abfd6af2cf119bea0aa9024b70f257451382989b75d528ab156ad7e2",
       "e09d1fbb317a66757c37c3d829bad0d1b6a865ce25aad4f3a4abc9bad92bbc7b"
-    ],
-    "97b4a15e0465df1c": [
-      "7ff760a7e3a34ce01faa79065e583527eeb640a49a8fe191896bce851670cda5",
-      "6511e7780e867b69de95c89dcd8604a5849f44b26261c00d1120f86f23589b17",
-      "ceeb70480e489ec61607c513c1c2dc65bd866c05daa893600c72134c7b5161c9",
-      "6bde5d368c8e81a8d7cc16a7b06e7d23f062185e6576b55a428441f867279d55",
-      "fd38456d9cf7d485d79702157bfdbab2980d9885e8530be04444932d4afb7e34",
-      "dad2b9b963fcad9a99cf9dc31ca5d73f1009458e46edd07ab0485572bf2cc012",
-      "1ee6eed033efa8da3903acfbd6e03eca3f5627f36b30d02d07423c39161acaeb",
-      "d0e8b79a25d45c2bbd7a534ce2d4eec8bfa226b3b781f06bfc25faf9a1c6bd6e",
-      "9750acf11132115ecd3fdcd1c6be1734f4836bed255735225a7093ba6c2eddb9"
     ],
     "981dd48cd5d6ae42": [
       "425b25a65017ea80b26b7571dbbfb66b6788b45e7c18a9c0812f3f1c9d29c7ad",
@@ -9450,6 +9478,16 @@
       "bdce4845bccef47b70c552d5fb9a636aef80f973d0b6629386479bc958c4f45a",
       "5c5f0039137e481a2117c7cfe4767394806115f4dce1b15978fcd27f32411bc2",
       "1b2a5d5e0b1cc7be047724430a0b149ad8301aaf5f6c84949a32b1c58dfc61a3"
+    ],
+    "9d642794e78fdc9d": [
+      "9267fc8c48edfaf171d503d0ce7ab686e51dac0445151ea6adbd5f1241c6badc",
+      "b4b4625e1653fea7bcde6d4786ef73de758156c194870e8b3188c557d6200ae9",
+      "972e0950fc468fce419aade42a8b6ebb43c9a000b78ea2422770001f5b05f63e",
+      "092a9d6c4a310c3ee6b36fcd84d49a3176f7d8a6f94839de147a340fa2464f8f",
+      "369db769438362ebe4c0e0b7e2974509859cdb1abebb3dc68e6e8b272c90485f",
+      "df13fe541401362215befb906ad689e7816475a8a24b644226e8142a54dd2ade",
+      "3742b4be097880a7a935075c848f4bf66eace44fdf44118db49ef255df104a4a",
+      "dbdc923f1e524119fac2bb4335adac9e77a7347adcb77f75bef60dd0889ab4bd"
     ],
     "9d75f575c8a2618c": [
       "5767cfc79a7bd256c47badbebaf724ec0a6fec3bba0852559d93a5647425087f",
@@ -9909,6 +9947,13 @@
       "329a6abebc3e8f732316f68b9e04c6269becb47a2d916c39a70b8e9a6ffaeb22",
       "c54c76965edce47b3f3221497d2d7e178f4c5b53ac824db03cfba9d3cbeb3ac6",
       "d99d9ba0d2d84f856ddfb1c06544a235b714dfb836fec7e28c3b2ff9043ef437"
+    ],
+    "a3a9e815baafd803": [
+      "36c123da4673648ac321bcba49107d74e8dc5f7e01d64282ed232d2ebbd83372",
+      "7a21b3d2ef54386b4fbc3ecc0120b53202a55bd0dc0e0e90728c671b5d5420bf",
+      "28a43a6715e6d643d08d9782e128dae949c6d9c523d305d17e4c7e414bd18632",
+      "b215733167d95f4266c67cc939171548d66d11c4cf96a630fc89623eb24e5f09",
+      "1d6f4ced54149d0a43567561172ae642521adb6a852045d3fb3046251d69a653"
     ],
     "a3afe319cef904f0": [
       "a3afe319cef904f0ebb500d7bc4ac272e172499b60b5db99099b6edf0428a16c"
@@ -10745,6 +10790,11 @@
       "b2b63bf105e0f17ad2c2cdac3fbe2c825eab0fb37f3a397289532f76010b0903",
       "b6b0e0f7403b6b1a878276f1cb1005a8966b0ea766b78654cb6cdcf8975db482",
       "0e69b36882148eb99e5ca1766b9600a58d8b334a5b9e8abac3868834598b17db"
+    ],
+    "b22d73f059152ea6": [
+      "7b808db8188fa8ea91f26c19c15c9115a548801e12ec704c6597a371445d3362",
+      "3ec03fc41caaf6a67c244e8caaff031533ad224b8fbd2c2dd5eddb1e0b562958",
+      "d8fb90602f2bd7c7dc879cc6d566d6ea882f97b9eeaadcfa12d1b259690b7249"
     ],
     "b253fd7b89303c6c": [
       "5901013493d4fb8e9062e6fb4b9cc8a628694b6d464d91b2b926d59a1bf5dd41",
@@ -12116,6 +12166,11 @@
       "80fa632ad3398c2c51ad99daf81d00f61bcd7272f9784b1e17549289e7df0bcf",
       "448efef27d93bbc071caf0afb5fc0ce8e194ea250d1db9f9300dc40bfeba8298"
     ],
+    "cbb2fa94b3dd0857": [
+      "5d3ecfd45bd98494d21b59c4122fb9fa82799a8ea8708924c6e7defef9c4153c",
+      "05b954179b1ed1ba695d53397e95254d39e0daaf8abbae6831a25e9679c2a424",
+      "72bdca4aea2be5319390b6852169b79ca112f6652857e11e0d0502e430326fdd"
+    ],
     "cc37380dde10f884": [
       "9c26da3ba80a02d43fd9059da0da68d2f79a550c6b729713fddd885eb639ee4e",
       "9b7a3f2bcfc0c204a35b6e8b8400a13eb2fa6fd891f496dd5ef9147987e5be75",
@@ -13081,26 +13136,6 @@
       "27ce863a7fd4e5ffa1e7760929353dfb35d911cadbb9050be0e8f66b0f31d048",
       "56a9d2300926f755b54347c6325d9bec531309aa2f6e44ac407c3f3331a5348e"
     ],
-    "deba348f3afcb34b": [
-      "85cbae3f8a0890d816e27ee701e9b58fc9f9dfbb71c123c3cf70df603d8aa7a2",
-      "c98420530de2af31aa90e42ef61c4f125a3c421fe7d95b6e2cede2d4ccc6281b",
-      "8836722630a6c91936fbb47007fa63ec11b77a0f838e4cc6930278088ac23b25",
-      "1db6dacd23f46d9c85a13d84c78eeab4639cbffa25e6f4f4ec3105d4c4b5c284",
-      "1e36d435cd02ef16f2823b50f903a2537a8c01fb89365a755b241035a3e19919",
-      "d3f7bb5f0c2403c8a844d0cf30b65013beb72ff55fd36c3ff699d66c24d1d80c",
-      "1847db780120a807f5fd9853bb2211552efe9e631cafe0ca8b43f063c3d3e1f3",
-      "a52e74eaf08352269fef6a951d3be2f45439a3877fe159f6d1122c82498f3c38",
-      "964b60229ca519e3490b229be3c305426ab8c1c455f16d5b3e1c9af7b8096cce",
-      "ac74a1c62a62c196dcb1a6f722e26da51a7cc5602f43f0bbd25e3977f2f89472",
-      "46716283a25395554b55bd6fa2067a793380d99caf8fa3e135fa403b8983caf7",
-      "a3ba0fa9430229af75bf3dbc67fda5b1826591590242e3c5cecd4d39ff254197",
-      "22c4500d5f96707ada7ac35600ff5ebd4874d6801f51407ae36bf1a24eeded5e",
-      "61c4a1321933d0aec9ca2b109958e92054ee37bc40423dd88a3a369ecc435ffb",
-      "9bdd9db5bdfbb3620516c58e2248275faeae90dcea167d7ca0c16d541439db5f",
-      "e7602a4674bfea729a459cfb4190af6de127e833c2b89c30145fe4694c724c1c",
-      "cafafc1d6c8c9a3f2a0bfb0af19e50a0d507c327c331924e9059fed5a53e0378",
-      "29b5b6c7011e71153cc95699de5c00f6547590353ff0926d680ed59fb2c31a13"
-    ],
     "dec9b7b5b2e7d3f8": [
       "99f492d06c9ebb8649ea6f4ace6a4dd6840effe1cd7e6cd6d0ccd6951aad0a3a",
       "16872d758b579b25509a93c583f0f1b439d4732ee2689291f1a22d0b09a3febd",
@@ -13726,10 +13761,25 @@
       "43380eebb6f471d54eac603b13d383912ba19ce44cd783a0b6374f93335b73a9",
       "c749f618cfcffd7e040b1dfbc6607496dfaac338d7f2dac6b203ef6c2bd21664"
     ],
-    "e88e11aa2ccd0c20": [
-      "2c1dac3b042d46770d25c66312e9ead282b368b9fcf69244886bc6bde1ed2bc3",
-      "05b954179b1ed1ba695d53397e95254d39e0daaf8abbae6831a25e9679c2a424",
-      "72bdca4aea2be5319390b6852169b79ca112f6652857e11e0d0502e430326fdd"
+    "e8596178bf4de14d": [
+      "85cbae3f8a0890d816e27ee701e9b58fc9f9dfbb71c123c3cf70df603d8aa7a2",
+      "c98420530de2af31aa90e42ef61c4f125a3c421fe7d95b6e2cede2d4ccc6281b",
+      "8836722630a6c91936fbb47007fa63ec11b77a0f838e4cc6930278088ac23b25",
+      "1db6dacd23f46d9c85a13d84c78eeab4639cbffa25e6f4f4ec3105d4c4b5c284",
+      "1e36d435cd02ef16f2823b50f903a2537a8c01fb89365a755b241035a3e19919",
+      "d3f7bb5f0c2403c8a844d0cf30b65013beb72ff55fd36c3ff699d66c24d1d80c",
+      "1847db780120a807f5fd9853bb2211552efe9e631cafe0ca8b43f063c3d3e1f3",
+      "a52e74eaf08352269fef6a951d3be2f45439a3877fe159f6d1122c82498f3c38",
+      "23a6b17cca2dbccd7fc4f3ee5ee450bda7a30462306f2048472d362f3c8fd37a",
+      "ac74a1c62a62c196dcb1a6f722e26da51a7cc5602f43f0bbd25e3977f2f89472",
+      "46716283a25395554b55bd6fa2067a793380d99caf8fa3e135fa403b8983caf7",
+      "a3ba0fa9430229af75bf3dbc67fda5b1826591590242e3c5cecd4d39ff254197",
+      "22c4500d5f96707ada7ac35600ff5ebd4874d6801f51407ae36bf1a24eeded5e",
+      "61c4a1321933d0aec9ca2b109958e92054ee37bc40423dd88a3a369ecc435ffb",
+      "9bdd9db5bdfbb3620516c58e2248275faeae90dcea167d7ca0c16d541439db5f",
+      "e7602a4674bfea729a459cfb4190af6de127e833c2b89c30145fe4694c724c1c",
+      "cafafc1d6c8c9a3f2a0bfb0af19e50a0d507c327c331924e9059fed5a53e0378",
+      "29b5b6c7011e71153cc95699de5c00f6547590353ff0926d680ed59fb2c31a13"
     ],
     "e8a6090b96310382": [
       "682347cb20e86d97dfd6aadaa751e2e17d4b529b0ac5f99fe4a73e74fc166c78",
@@ -14228,6 +14278,21 @@
       "f1ceeef124e64a56187d79a4def9d28ee5592932638ce6400dcb7ec1ab97cd65",
       "97ddfeab1defc00b33e550d34ee5a69630e3ade0ef4304af3d6b04e5ed6f6d5c",
       "9c7acec2605ff7863289979207dff93ff39a07b1d411001c068ccffc94062cec"
+    ],
+    "f27a027bea210cb9": [
+      "540029290c8d2f41164931e82890e0d6bb1f24e9257344af01fa32fa13f5b7a5",
+      "215fa50336ae08aef4948168a6458b8b13bad120c23e9077e22e446d2124e801",
+      "c3390696cae02f4e457d44e2c0c4e1914a16d10d7111636b820e213684627a75",
+      "e94df6182e627d1ed36013c6dc672627634d33f7b25b56d43feb88ece4cbf867",
+      "b0d036456bbeaefcf5e90c692d1cde33adc8d52ca782a22bfabc1a3a2d06a678",
+      "01e3ada7d2943d88f3d85a33b7818cf8db4215ce8c21147f033a576984d4dfb5",
+      "7c300226e2766a179fd68407e07d8244377bdae314d80fbd4bbe6bf506c8117e",
+      "06533a10b54dc27a66283ac6fb4d0edcd18ec236b0b095bce7b13f6401900b4b",
+      "7976900e6fbf0a6eecb73089024e3ac54ca095ba196b44124db94b7dc8c4dfa6",
+      "908e99ef54550ab9fc49b9108b391afff8261bce6c3016215c93d9c1879425de",
+      "f28262495ebe6649fa2d837c209fd8cee7d4e37fb38c4e9207b61085f0b00b84",
+      "64b87d8df0444533ee26246856b90ee0a1712e3652e4fee5e3970bd8e202faed",
+      "7687e2598e7a90c08b5c9b7d53301057be3772bd190e5e8cf9f7526aa460cc55"
     ],
     "f2a144dcf4eb8db3": [
       "e6f120171fe328d411cd3c36836c12a5d8634c2d0cddec1faf5a6a56cb3af124",
@@ -15134,8 +15199,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1266,
-      "titleCount": 11124,
+      "fileCount": 1273,
+      "titleCount": 11171,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15159,6 +15224,7 @@
         "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
+        "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalize_log.test.js": "4ea139582adef9a4",
         "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalized_freshness.test.js": "33b3505cc358f82e",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
         "test/unit/anchor/checkpoint_engine/liveness/mixed_version_roll.test.js": "63cb4fae607355b8",
@@ -15210,7 +15276,7 @@
         "test/unit/anchor/publisher/archive/archive_seq_floor_read.test.js": "9af5231fffc00ae4",
         "test/unit/anchor/publisher/archive/archive_unheld_row_log.test.js": "94f20a9502e870ee",
         "test/unit/anchor/publisher/archive/archive_wrapper_capability_seam.test.js": "333161467e82fb43",
-        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "deba348f3afcb34b",
+        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "e8596178bf4de14d",
         "test/unit/anchor/publisher/archive/binding/content_binding_gate.test.js": "7444e28167c2c23f",
         "test/unit/anchor/publisher/archive/bounds/archive_verify_row_caps.test.js": "7f82974b2f63d012",
         "test/unit/anchor/publisher/archive/bridge_policy/archive_row_id_shape.test.js": "c2e35f29f226360a",
@@ -15398,7 +15464,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
@@ -15410,6 +15476,7 @@
         "test/unit/api/feed_key/feed_key_auth.test.js": "dff76a1ceae2904f",
         "test/unit/api/feed_rpc_allowlist.test.js": "27210d3d829ebbea",
         "test/unit/api/health/health_catchup_state.test.js": "6c52a0d2063200c9",
+        "test/unit/api/health/health_oracle_state.test.js": "303fa6fc4cff5c01",
         "test/unit/api/health/health_peer_catchup.test.js": "330ca52116825973",
         "test/unit/api/health_probes.test.js": "2fc544b1b5c03420",
         "test/unit/api/hub_api_input_contract.test.js": "167394a8ea7aed65",
@@ -15683,6 +15750,7 @@
         "test/unit/consensus/gate_registry.test.js": "1756604a9339398b",
         "test/unit/consensus/gate_registry/anchor_fold_registry_rows.test.js": "a78f33702eaad49e",
         "test/unit/consensus/gate_registry/digest_value_row_count.test.js": "b451a0720a1d1e2b",
+        "test/unit/consensus/gate_registry/hub_rows_indexer_parity.test.js": "0dedb28556c04f81",
         "test/unit/consensus/gate_registry/list_share_digest_twin.test.js": "503ffbfb7404b0f7",
         "test/unit/consensus/gate_registry/list_share_registry_twin.test.js": "874bec602d7b7b3e",
         "test/unit/consensus/gate_registry/offer_list_enforcement_row.test.js": "1d49e2071fd08111",
@@ -15896,6 +15964,7 @@
         "test/unit/db/ready_frame_max_ids/db_ready_frame_max_ids.test.js": "21cd8570a5fcac15",
         "test/unit/db/retry/db_capability_snapshots_deadlock_retry.test.js": "3feb90a7728edc20",
         "test/unit/db/retry/db_deadlock_retry.test.js": "7a31a6f30c3656ea",
+        "test/unit/db/retry/db_pool_retry_log_message.test.js": "9d642794e78fdc9d",
         "test/unit/db/retry/db_retry_const_vars.test.js": "8002f50a3e5ab404",
         "test/unit/db/retry/db_with_transaction.test.js": "4a9ceed1d3241654",
         "test/unit/db/schema/alter_table_for_drift_generated_column.test.js": "dac9635cc171688f",
@@ -15921,10 +15990,10 @@
         "test/unit/db/state_checkpoints_clear_stamp.test.js": "8443a7a94097623f",
         "test/unit/db/state_checkpoints_never_anchored_follower.test.js": "4e17a99f84750a5f",
         "test/unit/db/state_checkpoints_rules_digest.test.js": "58de64b81fdc0ed1",
-        "test/unit/hub/capability_gossip_height_bound.test.js": "97b4a15e0465df1c",
+        "test/unit/hub/capability_gossip_height_bound.test.js": "1d085ef0ec4f06e5",
         "test/unit/hub/capability_gossip_pubkey_binding.test.js": "c84693b4d1c62e94",
         "test/unit/hub/capability_gossip_unverified.test.js": "8c95d89c069072d5",
-        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "87ac022508f429c3",
+        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "f27a027bea210cb9",
         "test/unit/hub/chain_tips_null_reasons.test.js": "7a4fbd66aea774c1",
         "test/unit/hub/chain_tips_public_error_redaction.test.js": "b45fc9418eef8fe9",
         "test/unit/hub/chain_tips_resolve_doge_latest_block.test.js": "0e3ec47209992d0f",
@@ -16270,13 +16339,16 @@
         "test/unit/providers/http_get_provider_health_check.test.js": "64073938227b8635",
         "test/unit/providers/http_get_provider_ssrf_guard.test.js": "2b4015a5c6851339",
         "test/unit/providers/hub_credentials.test.js": "a1c9efbd114afefe",
+        "test/unit/providers/hub_credentials_auth_preference.test.js": "48c2e662fa328258",
         "test/unit/providers/hub_credentials_hub_scope.test.js": "e02f04af8991d933",
         "test/unit/providers/llm/claude_spawn.test.js": "f137570dd0ece06d",
         "test/unit/providers/llm/claude_spawn_availability.test.js": "34c5a36b3492d39b",
-        "test/unit/providers/llm/claude_spawn_environment.test.js": "e88e11aa2ccd0c20",
+        "test/unit/providers/llm/claude_spawn_environment.test.js": "cbb2fa94b3dd0857",
         "test/unit/providers/llm/claude_spawn_outcomes.test.js": "4d15c2511fb82289",
+        "test/unit/providers/llm/cli/codex_spawn.test.js": "1acee5168ddfe367",
+        "test/unit/providers/llm/cli/llm_provider_cli_auth_fallback.test.js": "b22d73f059152ea6",
         "test/unit/providers/llm/cli_outcome_status_phrase.test.js": "a6c4b5a925f512df",
-        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "11e007016d4ddced",
+        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "a3a9e815baafd803",
         "test/unit/providers/llm/envelope.test.js": "4c6a3fbabe7c291b",
         "test/unit/providers/llm/http_redact.test.js": "a427d01d471b3d16",
         "test/unit/providers/llm/llm_provider.test.js": "528babdec9a3e39c",
@@ -16409,12 +16481,13 @@
       "skipped": "not a mocha command (runs bash)"
     },
     "ci:guards": {
-      "fileCount": 6,
-      "titleCount": 110,
+      "fileCount": 7,
+      "titleCount": 112,
       "files": {
         "bin/test/check_frozen_set.test.js": "3bd7d783e07522e8",
         "bin/test/ci_fast_select.test.js": "dadd8267f80d0b30",
         "bin/test/consensus_identity.test.js": "34a27e9ec3472e2f",
+        "bin/test/consensus_pin_conformance.test.js": "964ce0457d5f063d",
         "bin/test/reachability.test.js": "f94d590c6f5103a8",
         "bin/test/sibling_reference_map.test.js": "b329650aa29bbbf7",
         "bin/test/suite_title_map.test.js": "f34938ae4891e0d7"
@@ -16459,8 +16532,8 @@
       }
     },
     "test": {
-      "fileCount": 1266,
-      "titleCount": 11124,
+      "fileCount": 1273,
+      "titleCount": 11171,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16484,6 +16557,7 @@
         "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
+        "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalize_log.test.js": "4ea139582adef9a4",
         "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalized_freshness.test.js": "33b3505cc358f82e",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
         "test/unit/anchor/checkpoint_engine/liveness/mixed_version_roll.test.js": "63cb4fae607355b8",
@@ -16535,7 +16609,7 @@
         "test/unit/anchor/publisher/archive/archive_seq_floor_read.test.js": "9af5231fffc00ae4",
         "test/unit/anchor/publisher/archive/archive_unheld_row_log.test.js": "94f20a9502e870ee",
         "test/unit/anchor/publisher/archive/archive_wrapper_capability_seam.test.js": "333161467e82fb43",
-        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "deba348f3afcb34b",
+        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "e8596178bf4de14d",
         "test/unit/anchor/publisher/archive/binding/content_binding_gate.test.js": "7444e28167c2c23f",
         "test/unit/anchor/publisher/archive/bounds/archive_verify_row_caps.test.js": "7f82974b2f63d012",
         "test/unit/anchor/publisher/archive/bridge_policy/archive_row_id_shape.test.js": "c2e35f29f226360a",
@@ -16723,7 +16797,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
@@ -16735,6 +16809,7 @@
         "test/unit/api/feed_key/feed_key_auth.test.js": "dff76a1ceae2904f",
         "test/unit/api/feed_rpc_allowlist.test.js": "27210d3d829ebbea",
         "test/unit/api/health/health_catchup_state.test.js": "6c52a0d2063200c9",
+        "test/unit/api/health/health_oracle_state.test.js": "303fa6fc4cff5c01",
         "test/unit/api/health/health_peer_catchup.test.js": "330ca52116825973",
         "test/unit/api/health_probes.test.js": "2fc544b1b5c03420",
         "test/unit/api/hub_api_input_contract.test.js": "167394a8ea7aed65",
@@ -17008,6 +17083,7 @@
         "test/unit/consensus/gate_registry.test.js": "1756604a9339398b",
         "test/unit/consensus/gate_registry/anchor_fold_registry_rows.test.js": "a78f33702eaad49e",
         "test/unit/consensus/gate_registry/digest_value_row_count.test.js": "b451a0720a1d1e2b",
+        "test/unit/consensus/gate_registry/hub_rows_indexer_parity.test.js": "0dedb28556c04f81",
         "test/unit/consensus/gate_registry/list_share_digest_twin.test.js": "503ffbfb7404b0f7",
         "test/unit/consensus/gate_registry/list_share_registry_twin.test.js": "874bec602d7b7b3e",
         "test/unit/consensus/gate_registry/offer_list_enforcement_row.test.js": "1d49e2071fd08111",
@@ -17221,6 +17297,7 @@
         "test/unit/db/ready_frame_max_ids/db_ready_frame_max_ids.test.js": "21cd8570a5fcac15",
         "test/unit/db/retry/db_capability_snapshots_deadlock_retry.test.js": "3feb90a7728edc20",
         "test/unit/db/retry/db_deadlock_retry.test.js": "7a31a6f30c3656ea",
+        "test/unit/db/retry/db_pool_retry_log_message.test.js": "9d642794e78fdc9d",
         "test/unit/db/retry/db_retry_const_vars.test.js": "8002f50a3e5ab404",
         "test/unit/db/retry/db_with_transaction.test.js": "4a9ceed1d3241654",
         "test/unit/db/schema/alter_table_for_drift_generated_column.test.js": "dac9635cc171688f",
@@ -17246,10 +17323,10 @@
         "test/unit/db/state_checkpoints_clear_stamp.test.js": "8443a7a94097623f",
         "test/unit/db/state_checkpoints_never_anchored_follower.test.js": "4e17a99f84750a5f",
         "test/unit/db/state_checkpoints_rules_digest.test.js": "58de64b81fdc0ed1",
-        "test/unit/hub/capability_gossip_height_bound.test.js": "97b4a15e0465df1c",
+        "test/unit/hub/capability_gossip_height_bound.test.js": "1d085ef0ec4f06e5",
         "test/unit/hub/capability_gossip_pubkey_binding.test.js": "c84693b4d1c62e94",
         "test/unit/hub/capability_gossip_unverified.test.js": "8c95d89c069072d5",
-        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "87ac022508f429c3",
+        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "f27a027bea210cb9",
         "test/unit/hub/chain_tips_null_reasons.test.js": "7a4fbd66aea774c1",
         "test/unit/hub/chain_tips_public_error_redaction.test.js": "b45fc9418eef8fe9",
         "test/unit/hub/chain_tips_resolve_doge_latest_block.test.js": "0e3ec47209992d0f",
@@ -17595,13 +17672,16 @@
         "test/unit/providers/http_get_provider_health_check.test.js": "64073938227b8635",
         "test/unit/providers/http_get_provider_ssrf_guard.test.js": "2b4015a5c6851339",
         "test/unit/providers/hub_credentials.test.js": "a1c9efbd114afefe",
+        "test/unit/providers/hub_credentials_auth_preference.test.js": "48c2e662fa328258",
         "test/unit/providers/hub_credentials_hub_scope.test.js": "e02f04af8991d933",
         "test/unit/providers/llm/claude_spawn.test.js": "f137570dd0ece06d",
         "test/unit/providers/llm/claude_spawn_availability.test.js": "34c5a36b3492d39b",
-        "test/unit/providers/llm/claude_spawn_environment.test.js": "e88e11aa2ccd0c20",
+        "test/unit/providers/llm/claude_spawn_environment.test.js": "cbb2fa94b3dd0857",
         "test/unit/providers/llm/claude_spawn_outcomes.test.js": "4d15c2511fb82289",
+        "test/unit/providers/llm/cli/codex_spawn.test.js": "1acee5168ddfe367",
+        "test/unit/providers/llm/cli/llm_provider_cli_auth_fallback.test.js": "b22d73f059152ea6",
         "test/unit/providers/llm/cli_outcome_status_phrase.test.js": "a6c4b5a925f512df",
-        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "11e007016d4ddced",
+        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "a3a9e815baafd803",
         "test/unit/providers/llm/envelope.test.js": "4c6a3fbabe7c291b",
         "test/unit/providers/llm/http_redact.test.js": "a427d01d471b3d16",
         "test/unit/providers/llm/llm_provider.test.js": "528babdec9a3e39c",
@@ -17731,8 +17811,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1357,
-      "titleCount": 12040,
+      "fileCount": 1364,
+      "titleCount": 12087,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -17847,6 +17927,7 @@
         "test/unit/anchor/checkpoint_engine/cadence_slot_lockstep.test.js": "b4ec19ab963fb2a3",
         "test/unit/anchor/checkpoint_engine/checkpoint_cadence_config.test.js": "8f0da8b2bd663e32",
         "test/unit/anchor/checkpoint_engine/checkpoint_confirmations_floor.test.js": "53e2c78ca96006c8",
+        "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalize_log.test.js": "4ea139582adef9a4",
         "test/unit/anchor/checkpoint_engine/finalized/state_checkpoint_engine_finalized_freshness.test.js": "33b3505cc358f82e",
         "test/unit/anchor/checkpoint_engine/liveness/failed_round_retry.test.js": "e916c870a667780d",
         "test/unit/anchor/checkpoint_engine/liveness/mixed_version_roll.test.js": "63cb4fae607355b8",
@@ -17898,7 +17979,7 @@
         "test/unit/anchor/publisher/archive/archive_seq_floor_read.test.js": "9af5231fffc00ae4",
         "test/unit/anchor/publisher/archive/archive_unheld_row_log.test.js": "94f20a9502e870ee",
         "test/unit/anchor/publisher/archive/archive_wrapper_capability_seam.test.js": "333161467e82fb43",
-        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "deba348f3afcb34b",
+        "test/unit/anchor/publisher/archive/binding/body_digest.test.js": "e8596178bf4de14d",
         "test/unit/anchor/publisher/archive/binding/content_binding_gate.test.js": "7444e28167c2c23f",
         "test/unit/anchor/publisher/archive/bounds/archive_verify_row_caps.test.js": "7f82974b2f63d012",
         "test/unit/anchor/publisher/archive/bridge_policy/archive_row_id_shape.test.js": "c2e35f29f226360a",
@@ -18086,7 +18167,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
@@ -18098,6 +18179,7 @@
         "test/unit/api/feed_key/feed_key_auth.test.js": "dff76a1ceae2904f",
         "test/unit/api/feed_rpc_allowlist.test.js": "27210d3d829ebbea",
         "test/unit/api/health/health_catchup_state.test.js": "6c52a0d2063200c9",
+        "test/unit/api/health/health_oracle_state.test.js": "303fa6fc4cff5c01",
         "test/unit/api/health/health_peer_catchup.test.js": "330ca52116825973",
         "test/unit/api/health_probes.test.js": "2fc544b1b5c03420",
         "test/unit/api/hub_api_input_contract.test.js": "167394a8ea7aed65",
@@ -18371,6 +18453,7 @@
         "test/unit/consensus/gate_registry.test.js": "1756604a9339398b",
         "test/unit/consensus/gate_registry/anchor_fold_registry_rows.test.js": "a78f33702eaad49e",
         "test/unit/consensus/gate_registry/digest_value_row_count.test.js": "b451a0720a1d1e2b",
+        "test/unit/consensus/gate_registry/hub_rows_indexer_parity.test.js": "0dedb28556c04f81",
         "test/unit/consensus/gate_registry/list_share_digest_twin.test.js": "503ffbfb7404b0f7",
         "test/unit/consensus/gate_registry/list_share_registry_twin.test.js": "874bec602d7b7b3e",
         "test/unit/consensus/gate_registry/offer_list_enforcement_row.test.js": "1d49e2071fd08111",
@@ -18584,6 +18667,7 @@
         "test/unit/db/ready_frame_max_ids/db_ready_frame_max_ids.test.js": "21cd8570a5fcac15",
         "test/unit/db/retry/db_capability_snapshots_deadlock_retry.test.js": "3feb90a7728edc20",
         "test/unit/db/retry/db_deadlock_retry.test.js": "7a31a6f30c3656ea",
+        "test/unit/db/retry/db_pool_retry_log_message.test.js": "9d642794e78fdc9d",
         "test/unit/db/retry/db_retry_const_vars.test.js": "8002f50a3e5ab404",
         "test/unit/db/retry/db_with_transaction.test.js": "4a9ceed1d3241654",
         "test/unit/db/schema/alter_table_for_drift_generated_column.test.js": "dac9635cc171688f",
@@ -18609,10 +18693,10 @@
         "test/unit/db/state_checkpoints_clear_stamp.test.js": "8443a7a94097623f",
         "test/unit/db/state_checkpoints_never_anchored_follower.test.js": "4e17a99f84750a5f",
         "test/unit/db/state_checkpoints_rules_digest.test.js": "58de64b81fdc0ed1",
-        "test/unit/hub/capability_gossip_height_bound.test.js": "97b4a15e0465df1c",
+        "test/unit/hub/capability_gossip_height_bound.test.js": "1d085ef0ec4f06e5",
         "test/unit/hub/capability_gossip_pubkey_binding.test.js": "c84693b4d1c62e94",
         "test/unit/hub/capability_gossip_unverified.test.js": "8c95d89c069072d5",
-        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "87ac022508f429c3",
+        "test/unit/hub/chain_tips_consensus_input_monitor.test.js": "f27a027bea210cb9",
         "test/unit/hub/chain_tips_null_reasons.test.js": "7a4fbd66aea774c1",
         "test/unit/hub/chain_tips_public_error_redaction.test.js": "b45fc9418eef8fe9",
         "test/unit/hub/chain_tips_resolve_doge_latest_block.test.js": "0e3ec47209992d0f",
@@ -18958,13 +19042,16 @@
         "test/unit/providers/http_get_provider_health_check.test.js": "64073938227b8635",
         "test/unit/providers/http_get_provider_ssrf_guard.test.js": "2b4015a5c6851339",
         "test/unit/providers/hub_credentials.test.js": "a1c9efbd114afefe",
+        "test/unit/providers/hub_credentials_auth_preference.test.js": "48c2e662fa328258",
         "test/unit/providers/hub_credentials_hub_scope.test.js": "e02f04af8991d933",
         "test/unit/providers/llm/claude_spawn.test.js": "f137570dd0ece06d",
         "test/unit/providers/llm/claude_spawn_availability.test.js": "34c5a36b3492d39b",
-        "test/unit/providers/llm/claude_spawn_environment.test.js": "e88e11aa2ccd0c20",
+        "test/unit/providers/llm/claude_spawn_environment.test.js": "cbb2fa94b3dd0857",
         "test/unit/providers/llm/claude_spawn_outcomes.test.js": "4d15c2511fb82289",
+        "test/unit/providers/llm/cli/codex_spawn.test.js": "1acee5168ddfe367",
+        "test/unit/providers/llm/cli/llm_provider_cli_auth_fallback.test.js": "b22d73f059152ea6",
         "test/unit/providers/llm/cli_outcome_status_phrase.test.js": "a6c4b5a925f512df",
-        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "11e007016d4ddced",
+        "test/unit/providers/llm/dockerfile_llm_provider_cli.test.js": "a3a9e815baafd803",
         "test/unit/providers/llm/envelope.test.js": "4c6a3fbabe7c291b",
         "test/unit/providers/llm/http_redact.test.js": "a427d01d471b3d16",
         "test/unit/providers/llm/llm_provider.test.js": "528babdec9a3e39c",

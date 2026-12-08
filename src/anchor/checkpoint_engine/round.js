@@ -107,7 +107,8 @@ module.exports = {
         // Single-node self-sign fast path. Below SWQ this is snapCount<=1 (one row).
         let soleSelf = this.isSoleSelfFederation(validators, myPubkey);
         if(snapCount <= 1 || (weighted && soleSelf)){
-            await this.acceptSoleSelf(cp, [{ pubkey: myPubkey, sig: mySig }], quorum);
+            await this.acceptSoleSelf(cp, [{ pubkey: myPubkey, sig: mySig }], quorum,
+                { weighted, validators });
             return;
         }
 
@@ -136,9 +137,9 @@ module.exports = {
 
     // No peer holds a sole-self checkpoint, so a failed write is queued for retry and still
     // thrown, which meters the round failure for this chain.
-    async acceptSoleSelf(cp, sigs, quorum){
-        try { await this.acceptFinalized(cp, sigs, quorum, true); }
-        catch(e){ this.queueSelfAccept(cp, sigs, quorum, e); throw e; }
+    async acceptSoleSelf(cp, sigs, quorum, quorumContext){
+        try { await this.acceptFinalized(cp, sigs, quorum, true, quorumContext); }
+        catch(e){ this.queueSelfAccept(cp, sigs, quorum, e, quorumContext); throw e; }
     },
 
     // The checkpoint record a leader proposes from its own indexer's block hashes `bh` at
@@ -282,19 +283,21 @@ module.exports = {
         let sigs = [];
         for(let [pk, sg] of pending.signatures) sigs.push({ pubkey: pk, sig: sg });
         this.peerManager.broadcast(XCHK_FINALIZED, { checkpoint: pending.cp, signatures: sigs });
-        this.acceptFinalized(pending.cp, sigs, pending.quorum, true)
-            .catch(e => this.queueSelfAccept(pending.cp, sigs, pending.quorum, e));
+        const quorumContext = { weighted: pending.weighted, validators: pending.validators };
+        this.acceptFinalized(pending.cp, sigs, pending.quorum, true, quorumContext)
+            .catch(e => this.queueSelfAccept(pending.cp, sigs, pending.quorum, e, quorumContext));
     },
 
     // Hold a leader self-accept that failed after quorum (a DB blip on the snapshot or the
     // checkpoint write) so the next tick writes the row again. Peers persist it from the
     // FINALIZED broadcast; without this the leader alone would lack it until a restart.
-    queueSelfAccept(cp, sigs, quorum, err){
+    queueSelfAccept(cp, sigs, quorum, err, quorumContext){
         if(!this._selfAcceptRetries) this._selfAcceptRetries = new Map();
         this._selfAcceptFailures = (this._selfAcceptFailures || 0) + 1;
         let id   = this.roundId(cp);
         let held = this._selfAcceptRetries.get(id);
-        this._selfAcceptRetries.set(id, { cp: cp, sigs: sigs, quorum: quorum, attempts: held ? held.attempts : 0 });
+        this._selfAcceptRetries.set(id, { cp: cp, sigs: sigs, quorum: quorum,
+            quorumContext: quorumContext, attempts: held ? held.attempts : 0 });
         while(this._selfAcceptRetries.size > CHECKPOINT_SELF_ACCEPT_MEMORY){
             this._selfAcceptRetries.delete(this._selfAcceptRetries.keys().next().value);
             this._selfAcceptsAbandoned = (this._selfAcceptsAbandoned || 0) + 1;
@@ -308,7 +311,7 @@ module.exports = {
         if(!this._selfAcceptRetries || this._selfAcceptRetries.size === 0) return;
         for(let [id, held] of [...this._selfAcceptRetries]){
             try {
-                await this.acceptFinalized(held.cp, held.sigs, held.quorum, true);
+                await this.acceptFinalized(held.cp, held.sigs, held.quorum, true, held.quorumContext);
                 this._selfAcceptRetries.delete(id);
                 this.clearRoundFailure(held.cp.chain);
             } catch(e){

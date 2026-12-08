@@ -31,7 +31,7 @@ function transferCanonical(row){
 
 function transfer(network){
     return {
-        transfer_id: 'b'.repeat(64), snapshot_block: 170000, network,
+        transfer_id: 'b'.repeat(64), snapshot_block: 981500, network,
         src_chain: 'BTC', src_action_index: 123, src_address: 'source',
         dest_chain: 'DOGE', dest_address: 'destination', tick: 'TOKEN', decimals: 8,
         amount: '30.00000000', effective_time: 1800000000, finalizing_view: 2,
@@ -107,7 +107,10 @@ describe('bridge revive admission persistence', function(){
     });
 
     it('registers the network thresholds and activates at the snapshot boundary', function(){
-        assert.deepEqual(gates.get(KEY), { mainnet: 0, testnet: 9999999999, regtest: 0 });
+        assert.deepEqual(gates.get(KEY), { mainnet: 981500, testnet: 9999999999, regtest: 0 });
+        assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 0, null), false);
+        assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981499, null), false);
+        assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981500, null), true);
         assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 9999999998, null), false);
         assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 9999999999, null), true);
     });

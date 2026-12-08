@@ -20,7 +20,7 @@ RUN npm ci --omit=dev
 # answered `spawn claude ENOENT`, so every llm request on BTC testnet expired
 # with zero responses until 2026-09-09 . Pinned for the same reason the
 # base tag is: a floating install moves the runtime with no signal.
-RUN npm install -g @anthropic-ai/claude-code@2.1.266
+RUN npm install -g @anthropic-ai/claude-code@2.1.266 @openai/codex@0.130.0
 
 COPY ./src /XChainHub/src
 COPY ./docs /XChainHub/docs
