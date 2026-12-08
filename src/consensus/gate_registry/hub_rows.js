@@ -43,6 +43,8 @@ addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
     mainnet: 0, testnet: UNARMED, regtest: 0,
 });
 
+addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });
+
 // validators/governance/rules
 // R2-M2: snapshot-lock the electorate onto each proposal. Below the activation
 // height a hub still ATTACHES and PERSISTS a validator_snapshot (harmless,
