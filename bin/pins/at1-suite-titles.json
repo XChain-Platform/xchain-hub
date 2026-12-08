@@ -793,10 +793,6 @@
       "2d7c89e167da45e2add51e6e724d30ec41af26f0b567663c7ddd337d0f9e5e59",
       "8964dbaa4ad0c9533a4d770d12fa9d855cdb9764d6640b21d964a7bd2df1ac1d"
     ],
-    "0f0906f4fcb2462a": [
-      "0b177daedfb883d377f5dbd988f16ead69f6519ab3ff962f1db7d636ae723721",
-      "511649d034ff9d772e2bc7052ec5f2b0174db6668c39ce952b661b3fd310882e"
-    ],
     "0f1f1e6db2062fb3": [
       "8a35cf8da0d44f99b4611475507216b10dc9b5600b0ab581733eba766883945a",
       "b262c57fde231a863baf6cffe5daf18408a673922e6ba39bbd159d3e6aa50e90",
@@ -2714,6 +2710,12 @@
       "53fbf4438f2c1fd90367496bc60912a87ae354f35c8762c5606dee5ea6b85121",
       "0083a2af0e533c80ca18b34717adaef2fd5fb17c6dab744b3c8e6126b91813e6",
       "934c8c1bd10c0d74b3a44ae00035924880736fb3efe7ea65710451a0d99fc7fa"
+    ],
+    "2ea3ae0f6880788f": [
+      "fd1ff651cf79aae11889028f3658c1c7fb61efa5e2f541f9076f394385b6659e",
+      "4369eb9bb6a9788c75b6055c75b1ee4e2ed4081736ccde23db7436d392a9f895",
+      "606dfc6de691d8bee8f8e2adc131ee68a7ebca3ce8d92b30c7a2323dd7459cad",
+      "46adb2efee8b4ecce6c45622cb7e798b3b97d927bafb71eb1d8213bf3d542265"
     ],
     "2eb696db3558d1ae": [
       "fec5044deae2e1cdcd8713b307d9df21893cef941c693cbc6f27993fd0570dc4",
@@ -15158,7 +15160,7 @@
         "ci:regression"
       ],
       "fileCount": 1268,
-      "titleCount": 11143,
+      "titleCount": 11145,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15422,7 +15424,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
@@ -16485,7 +16487,7 @@
     },
     "test": {
       "fileCount": 1268,
-      "titleCount": 11143,
+      "titleCount": 11145,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16749,7 +16751,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
@@ -17759,7 +17761,7 @@
     },
     "test:all": {
       "fileCount": 1359,
-      "titleCount": 12059,
+      "titleCount": 12061,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18114,7 +18116,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
-        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "0f0906f4fcb2462a",
+        "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
         "test/unit/api/capability_snapshot_proof/rate_limit.test.js": "687152549e7f4134",
         "test/unit/api/capability_snapshot_proof/reply.test.js": "d8a6d18ca39537c7",
