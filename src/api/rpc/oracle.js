@@ -23,6 +23,10 @@ const swq = require('../../consensus/stake_weighted_quorum.js');
 const { computeQuorumMargin } = require('../../oracle/quorum_margin.js');
 const { RATE_LIMIT_RPC_ERROR_CODE } = require('../rate_limit_policy');
 const { resolveRpcSnapshotCap } = require('../snapshot_read_caps');
+const nodeCrypto = require('crypto');
+
+// Label publisher counters with this process, so a reader of the same response can tell a restart.
+const HUB_PROCESS_EPOCH =nodeCrypto.randomBytes(8).toString('hex');
 
 // Preserve consensus-input capacity by enriching at most 16 historical anchors per public request.
 const MAX_QUORUM_MARGIN_ANCHORS = 16;
@@ -181,7 +185,7 @@ function oracleStatusRpc(ctx) {
         // overall hub health, {active:false} when no oracle publisher is running.
         async getoraclepublisherstatus(){
             if(!hub.oraclePublisher) return { active: false };
-            return { active: true, ...hub.oraclePublisher.getStats() };
+            return { active: true, ...hub.oraclePublisher.getStats(), processEpoch: HUB_PROCESS_EPOCH };
         },
     };
 }

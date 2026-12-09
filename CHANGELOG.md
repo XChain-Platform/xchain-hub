@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Checkpoint signing persists and reads back one canonical digest per sequence before either signing path proceeds.
 
+### Added
+- Oracle publisher status exposes a stable process epoch for dashboard counter pairing.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added
