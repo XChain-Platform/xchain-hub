@@ -81,6 +81,14 @@ function registerRetryLogTests() {
         expect(line).to.include('last error: E_SOCKET first line  second line');
         expect(line).to.not.match(/[\r\n]/);
     });
+
+    it('redacts password values and DSNs from the retry line', async function () {
+        const message = 'Access denied; password=hunter2; mariadb://worker:hunter2@db.internal/hub';
+        const line = await retryOnce({ code: 'ER_ACCESS_DENIED_ERROR', message });
+        expect(line).to.include('last error: ER_ACCESS_DENIED_ERROR Access denied');
+        expect(line).to.not.include('hunter2');
+        expect(line).to.not.include('mariadb://');
+    });
 }
 
 function registerTerminalErrorTests() {

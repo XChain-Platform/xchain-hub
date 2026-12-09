@@ -126,12 +126,19 @@ function isDriverNativeArg(value){
     return Buffer.isBuffer(value) || ArrayBuffer.isView(value);
 }
 
+function redactPoolErrorText(text){
+    return String(text)
+        .replace(/\b(?:mariadb|mysql):\/\/[^\s'"]+/gi, '[REDACTED DSN]')
+        .replace(/(["']?\b(?:password|passwd|pwd)\b["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;)&}\]]+)/gi,
+            '$1[REDACTED]');
+}
+
 function lastPoolErrorClause(error){
     const details = error !== null && (typeof error === 'object' || typeof error === 'function') ? error : {};
     const code = details.code || details.errno || 'UNKNOWN';
     const rawMessage = details.sqlMessage || details.message || (typeof error === 'string' ? error : '');
-    const message = String(rawMessage).replace(/[\r\n]/g, ' ').slice(0, 200);
-    return 'last error: ' + String(code) + (message ? ' ' + message : '');
+    const message = redactPoolErrorText(rawMessage).replace(/[\r\n]/g, ' ').slice(0, 200);
+    return 'last error: ' + redactPoolErrorText(code) + (message ? ' ' + message : '');
 }
 
 // Render a Date as the UTC datetime literal MariaDB should store.
