@@ -147,6 +147,7 @@ const archivePublishMethods        = require('./publisher/archive/publish.js');
 const archiveFinalizedMethods      = require('./publisher/archive/finalized.js');
 const archiveFinalizedApplyMethods = require('./publisher/archive/finalized_apply.js');
 const archiveObservedMethods       = require('./publisher/archive/observed.js');
+const archiveBackfillIdentityMethods = require('./publisher/archive/backfill_identity.js');
 const archiveRowMethods            = require('./publisher/archive/rows.js');
 const signerMethods                = require('./publisher/signers.js');
 const broadcastMethods             = require('./publisher/broadcast.js');
@@ -328,6 +329,7 @@ const PART_METHODS = [
     archiveFinalizedMethods,
     archiveFinalizedApplyMethods,
     archiveObservedMethods,
+    archiveBackfillIdentityMethods,
     archiveRowMethods,
     signerMethods,
     broadcastMethods,

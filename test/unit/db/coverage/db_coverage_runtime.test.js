@@ -230,7 +230,7 @@ function registerGetConfigWatermarkTests() {
 
 function registerAnchorStampSweepQueryTests() {
     describe('anchor stamp sweep query', function () {
-        it('selects only matching local stamps at or below the DOGE height bound', async function () {
+        it('selects owned and lost-race local markers at or below the DOGE height bound', async function () {
             const { db, mockConn } = makeDb();
             const rows = [{ chain: 'BTC', txid: 'ab'.repeat(32) }];
             mockConn.query.resolves(rows);
@@ -238,7 +238,9 @@ function registerAnchorStampSweepQueryTests() {
             expect(await db.findOwnAnchorCheckpointStamps(900)).to.equal(rows);
             const [sql, args] = mockConn.query.firstCall.args;
             expect(sql).to.include('apc.sent_doge_height <= ?');
-            expect(sql).to.include('sc.anchor_txid = apc.txid');
+            expect(sql).to.include('sc.anchor_txid = apc.txid AS stamp_owned');
+            expect(sql).to.include('sc.anchor_txid IS NOT NULL');
+            expect(sql).to.not.include('AND sc.anchor_txid = apc.txid');
             expect(sql).to.include('apc.settled_at IS NULL');
             expect(args).to.deep.equal([900]);
         });

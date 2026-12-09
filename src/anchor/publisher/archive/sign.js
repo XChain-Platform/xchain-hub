@@ -231,10 +231,12 @@ module.exports = {
     bindObservedArchiveLeader(d, sender, cp, electionPubkeys){
         if(electionPubkeys.includes(sender)){
             this.recordObservedArchiveLeader(Number(d.batch_seq), sender, cp);
-            this.recordObservedV1ArchiveKey(Number(d.batch_seq), sender, {
+            const signed = {
                 cp, batchCrc32: d.batch_crc32,
                 matchCount: d.match_count, totalChunks: d.total_chunks
-            });
+            };
+            this.recordObservedV1ArchiveKey(Number(d.batch_seq), sender, signed);
+            this.recordObservedBackfillArchiveKey(Number(d.batch_seq), sender, signed);
         }
     },
 
