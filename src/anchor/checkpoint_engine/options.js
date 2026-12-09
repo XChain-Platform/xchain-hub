@@ -156,14 +156,8 @@ module.exports = {
         // CONFLICTING lines in this hub's log and compare the seq across hubs.
         this._seqConflicts        = 0;
 
-        // The canonical this hub signed at each sequence: Map<'chain|network|seq',
-        // canonical>. Every co-sign guard keys on snapshot_block, and seq is a pure
-        // function of it, so a cadence leader proposing two DIFFERENT block_index values
-        // at one snapshot_block clears all of them twice; signing one payload per
-        // sequence is what keeps the second quorum from forming. Held for this process
-        // only: a signer that restarts inside a cadence window can still answer a second
-        // payload, which a durable commitment would close at the price of a DB write on
-        // the signing path.
+        // Cache each durable sequence claim as {digest, stored}; consensus_state is authoritative.
+        // Keep the first-writer fence across restarts and memory eviction.
         this._signedAtSeq = new Map();
         // Signature requests refused because this hub already signed a different payload
         // at that sequence. Nothing honest puts two payloads on the wire at one sequence;

@@ -18,6 +18,7 @@ const { expect } = require('chai');
 const StateCheckpointEngine = require('../../../../src/anchor/checkpoint_engine.js');
 const canonicalForms = require('../../../../src/anchor/checkpoint_engine/canonical_forms.js');
 const ValidatorIdentity = require('../../../../src/validators/identity.js');
+const { DB_METHODS } = require('../../../helpers/mockHub.js');
 
 const SNAP = 500;
 const DIGEST = 'ef'.repeat(32);
@@ -66,7 +67,7 @@ function checkpoint(overrides){
 function buildEngine(cp, own, expectedSupersede){
     const broadcasts = [];
     const hub = {
-        db: {},
+        db: { ...DB_METHODS, async doQuery(){ return []; } },
         network: 'regtest',
         p2pConfig: {
             CHECKPOINT_CHAINS: 'BTC',

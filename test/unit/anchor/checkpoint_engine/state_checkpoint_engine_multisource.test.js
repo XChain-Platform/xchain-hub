@@ -37,11 +37,18 @@ const TIP = {
 // In-memory hub DB that mirrors the WIDENED capability_snapshots uniqueness
 // (snapshot_block, capability, signing_pubkey, source) and the source-aware
 // select-back, so a key delegated by two sources keeps BOTH rows.
-function memDb() {
+function memDb(consensusState) {
     let checkpoints = [];
     let snapshots   = [];
+    consensusState = consensusState || new Map();
     return { ...DB_METHODS,
         checkpoints, snapshots,
+        async createConsensusStateIfAbsent(key, value) {
+            if(!consensusState.has(key)) consensusState.set(key, String(value));
+        },
+        async findConsensusState(key) {
+            return consensusState.has(key) ? [{ value: consensusState.get(key) }] : [];
+        },
         async doQuery(sql, params) {
             if (sql.startsWith('SELECT COALESCE(MAX(checkpoint_seq)')) {
                 let max = -1;
@@ -96,7 +103,7 @@ function buildEngine(weightSnapshot, opts) {
     let identity = new ValidatorIdentity(opts.privkey || '11'.repeat(32));
     let broadcasts = [];
     let peerManager = { on() {}, removeListener() {}, broadcast() {} };
-    let db = memDb();
+    let db = opts.db || memDb(opts.consensusState);
     let hub = {
         db,
         network: 'regtest',
@@ -127,6 +134,7 @@ describe('multi-source pubkey (checkpoint/anchor family)', function () {
     afterEach(async function () { for (let e of engines) { try { await e.stop(); } catch (_) {} } engines = []; });
 
     registerTruncatedSnapshotTests();
+    registerDurableSequenceSlotTests();
     registerMultiSourcePersistenceTests();
     registerMultiSourceArchiveTests();
     registerMultiSourceNetworkTest();
@@ -157,6 +165,39 @@ function registerTruncatedSnapshotTests() {
         expect(ctx.engine._signedAtSeq.size).to.equal(0);
         expect(ctx.engine._leaderDeclines.truncated_snapshot).to.equal(1);
         expect(ctx.engine._lastLeaderDeclineByChain.BTC.reason).to.equal('truncated_snapshot');
+    });
+}
+
+function registerDurableSequenceSlotTests() {
+    it('refuses a second checkpoint payload after a signer restart', async function () {
+        const consensusState = new Map();
+        const first = buildEngine({ validators: [], truncated: false }, { consensusState });
+        const restarted = buildEngine({ validators: [], truncated: false }, { consensusState });
+        engines.push(first.engine, restarted.engine);
+        const cp = first.engine.checkpointFromBlockHashes('BTC', 'regtest', TIP, 100, 100);
+        const canonical = StateCheckpointEngine.canonicalCheckpoint(cp);
+        const different = canonical.replace(TIP.block_hash, 'ff'.repeat(32));
+
+        expect(await first.engine.claimSeqSignature(cp, canonical)).to.equal(true);
+        expect(await restarted.engine.claimSeqSignature(cp, different)).to.equal(false);
+        expect(restarted.engine._seqDoubleSignRefusals).to.equal(1);
+    });
+
+    it('fails closed on write or read errors and permits a later retry', async function () {
+        const ctx = buildEngine({ validators: [], truncated: false });
+        engines.push(ctx.engine);
+        const cp = ctx.engine.checkpointFromBlockHashes('BTC', 'regtest', TIP, 101, 101);
+        const canonical = StateCheckpointEngine.canonicalCheckpoint(cp);
+        const insert = ctx.db.createConsensusStateIfAbsent;
+        const find = ctx.db.findConsensusState;
+
+        ctx.db.createConsensusStateIfAbsent = async () => { throw new Error('write failed'); };
+        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(false);
+        ctx.db.createConsensusStateIfAbsent = insert;
+        ctx.db.findConsensusState = async () => { throw new Error('read failed'); };
+        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(false);
+        ctx.db.findConsensusState = find;
+        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(true);
     });
 }
 

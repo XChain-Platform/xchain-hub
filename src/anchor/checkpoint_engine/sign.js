@@ -172,7 +172,7 @@ module.exports = {
             proposalDecline = checkpointProposalDecline(
                 cp, bh, expectedSupersede);
         if(proposalDecline) return this.noteCosignDecline(proposalDecline, cp);
-        this.coSignAgainstOwnBlock(cp, canonical, bh, myPubkey);
+        await this.coSignAgainstOwnBlock(cp, canonical, bh, myPubkey);
     },
 
     // Count a follower's refusal to co-sign and name it. Declining is the fail-closed answer;
@@ -267,7 +267,7 @@ module.exports = {
     // Co-sign `canonical` only when our own indexer's block `bh` rebuilds the identical
     // canonical, the checkpoint carries the roots its flag-day requires, and this hub
     // has not already signed a different payload at the sequence.
-    coSignAgainstOwnBlock(cp, canonical, bh, myPubkey){
+    async coSignAgainstOwnBlock(cp, canonical, bh, myPubkey){
         const ownNetwork = String(bh.network || '');
         if(ownNetwork !== String(cp.network || ''))
             return this.noteCosignDecline('indexer_divergence', cp, divergentFields(cp, bh));
@@ -305,9 +305,11 @@ module.exports = {
         // would have declined anyway never claims the sequence.
         this.yieldToLowerRound(cp);
         if(this.declinesOffCadence(cp)) return;
-        if(!this.claimSeqSignature(cp, canonical))
+        if(!(await this.claimSeqSignature(cp, canonical)))
             return this.noteCosignDecline('seq_second_payload', cp,
                 'already signed a different payload at this seq');
+        this.yieldToLowerRound(cp);
+        if(this.declinesOffCadence(cp)) return;
         this.noteRoundSignature(cp.snapshot_block);
 
         this.peerManager.broadcast(XCHK_SIGN, {
