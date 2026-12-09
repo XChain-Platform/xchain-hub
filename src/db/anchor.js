@@ -60,16 +60,15 @@ module.exports = {
         return this.doQuery('SELECT chain, network, checkpoint_seq, txid, sent_doge_height, intent_at, sent_at FROM anchor_published_checkpoints WHERE chain = ? AND network = ? AND checkpoint_seq = ?', [chain, network, checkpoint_seq]);
     },
 
-    // Reads this hub's buried checkpoint stamps. Equality between the durable local
-    // marker and state_checkpoints.anchor_txid is the ownership proof; a peer stamp is
-    // never offered to the sweep.
+    // Reads this hub's buried checkpoint markers and labels whether each stamp is ours.
     async findOwnAnchorCheckpointStamps(maxSentDogeHeight) {
         return this.doQuery(
-            'SELECT sc.chain, sc.network, sc.block_index, sc.checkpoint_seq, sc.snapshot_block, apc.txid, apc.sent_doge_height ' +
+            'SELECT sc.chain, sc.network, sc.block_index, sc.checkpoint_seq, sc.snapshot_block, ' +
+            'apc.txid, apc.sent_doge_height, sc.anchor_txid = apc.txid AS stamp_owned ' +
             'FROM anchor_published_checkpoints apc JOIN state_checkpoints sc ' +
             'ON sc.chain = apc.chain AND sc.network = apc.network AND sc.checkpoint_seq = apc.checkpoint_seq ' +
             'WHERE apc.txid IS NOT NULL AND apc.sent_doge_height IS NOT NULL AND apc.settled_at IS NULL ' +
-            'AND apc.sent_doge_height <= ? AND sc.anchor_txid = apc.txid ' +
+            'AND apc.sent_doge_height <= ? AND sc.anchor_txid IS NOT NULL ' +
             'ORDER BY apc.sent_doge_height ASC',
             [maxSentDogeHeight]);
     },

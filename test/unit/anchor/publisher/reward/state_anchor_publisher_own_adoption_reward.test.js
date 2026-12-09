@@ -17,6 +17,7 @@
 
 const { expect }           = require('chai');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
+const arMod                = require('../../../../../src/consensus/gates/anchor_reward_gate.js');
 
 const ME    = 'cd'.repeat(32);
 const OTHER = 'ef'.repeat(32);
@@ -60,7 +61,8 @@ function onlyEntry(pub) {
 describe('StateAnchorPublisher: reward on an adopted own bundle', function () {
     registerOwnAdoptionCases();
     registerSkippedAdoptionCases();
-    registerPublishOrderCase();
+    registerPublishStampCases();
+    registerPublishRewardCases();
 });
 
 function registerOwnAdoptionCases() {
@@ -85,6 +87,28 @@ function registerOwnAdoptionCases() {
             .to.equal(null);
         expect(onlyEntry(pub).txid).to.equal(TXID);
         expect(pub.rpcCalls).to.equal(0);
+    });
+
+    it('holds only the hub-local reward when a fresh send loses a section stamp', async function () {
+        const pub = makePub(() => { throw new Error('a fresh send must not look ownership up'); });
+        expect(await pub.recordBundleReward(GROUP, ME, true, SIGS, { txid: TXID }, NET, SNAP, TXID, 0, false))
+            .to.equal(null);
+        expect(pub.rewardCalls, 'the unproven local reward stays absent').to.deep.equal([]);
+        expect(onlyEntry(pub).txid, 'the mined-anchor attestation remains deferred').to.equal(TXID);
+        expect(pub.rpcCalls).to.equal(0);
+    });
+
+    it('preserves the legacy hub-local reward below the activation height', async function () {
+        const prior = arMod.ANCHOR_REWARD_ACTIVATION.regtest;
+        arMod.ANCHOR_REWARD_ACTIVATION.regtest = SNAP + 1;
+        try {
+            const pub = makePub(() => { throw new Error('a fresh send must not look ownership up'); });
+            await pub.recordBundleReward(GROUP, ME, true, SIGS, { txid: TXID }, NET, SNAP, TXID, 0, false);
+            expect(pub.rewardCalls, 'the legacy local reward remains unchanged').to.have.length(1);
+            expect(onlyEntry(pub).txid, 'the legacy attestation remains deferred').to.equal(TXID);
+        } finally {
+            arMod.ANCHOR_REWARD_ACTIVATION.regtest = prior;
+        }
     });
 }
 
@@ -124,7 +148,21 @@ function registerSkippedAdoptionCases() {
 
 // The ownership lookup sits between the stamp and the BUNDLE_DONE announcement, so a
 // failing lookup must never stop peers from hearing the bundle is anchored.
-function registerPublishOrderCase() {
+function registerPublishStampCases() {
+    it('reports a lost stamp when any fresh bundle section is already owned', async function () {
+        const pub = makePub({ exists: true });
+        let updates = 0;
+        pub.markAnchorSent = async () => {};
+        pub.db = {
+            updateStateCheckpoint: async () => ({ affectedRows: updates++ === 0 ? 1 : 0 })
+        };
+        const group = [GROUP[0], Object.assign({}, GROUP[0], { chain: 'LTC', block_index: 495 })];
+        const anchored = [];
+
+        expect(await pub.stampBundleSections(group, TXID, anchored)).to.equal(false);
+        expect(anchored).to.have.length(2);
+    });
+
     it('announces BUNDLE_DONE for an adopted bundle even when the ownership lookup fails', async function () {
         let pub = makePub(() => { throw new Error('indexer down'); });
         let announced = 0;
@@ -144,7 +182,9 @@ function registerPublishOrderCase() {
         expect(announced, 'peers still hear the bundle is anchored').to.equal(1);
         expect(pub._deferredRewardAttest.size).to.equal(0);
     });
+}
 
+function registerPublishRewardCases() {
     it('stamps an adopted reward with the mined bundle version', async function () {
         let pub = makePub({ exists: true });
         let recordedVersion = null;
@@ -162,5 +202,27 @@ function registerPublishOrderCase() {
         pub.recordBundleReward = async (...args) => { recordedVersion = args[8]; return 'ours'; };
         await pub.publishBundle({}, 'regtest', GROUP, SNAP, false, [], { rows: 0 }, null);
         expect(recordedVersion).to.equal(3);
+    });
+
+    it('passes lost section ownership from stamping to fresh reward recording', async function () {
+        const pub = makePub({ exists: true });
+        let stampedAllSections = null;
+        pub.identity = { getPubkeyHex: () => ME };
+        pub.bundlePublisherOrder = async () => [ME];
+        pub.standsDownFromBundle = () => false;
+        pub.bundleHeldByIntent = async () => false;
+        pub.collectBundleAttestation = async () => ({ attested: true, attestSigs: SIGS });
+        pub.buildBundleWire = () => 'wire';
+        pub.sendBundle = async () => ({ txid: TXID });
+        pub.notePendingConfirmation = () => {};
+        pub.stampBundleSections = async () => false;
+        pub.completeFoldArchive = async () => {};
+        pub.noteBundlePublished = () => {};
+        pub.announceBundleDone = () => {};
+        pub.recordBundleReward = async (...args) => { stampedAllSections = args[9]; return null; };
+
+        await pub.publishBundle({}, 'regtest', GROUP, SNAP, false, [], { rows: 0 }, null);
+
+        expect(stampedAllSections).to.equal(false);
     });
 }

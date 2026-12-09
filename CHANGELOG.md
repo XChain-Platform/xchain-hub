@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Fresh anchor publication withholds only a lost-race local bundle row and later settles total or partial lost-race markers without clearing peer stamps.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

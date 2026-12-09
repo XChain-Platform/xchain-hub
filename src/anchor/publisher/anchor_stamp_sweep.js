@@ -101,10 +101,12 @@ module.exports = {
         // A bundle's reward round is the highest snapshot block among the sections its txid stamps.
         const bundleBlocks = new Map();
         const rowsByTxid = new Map();
+        const lostRaceTxids = new Set();
         for(const row of rows){
             const txid = String(row.txid);
             if(!rowsByTxid.has(txid)) rowsByTxid.set(txid, []);
             rowsByTxid.get(txid).push(row);
+            if(Number(row.stamp_owned) !== 1) lostRaceTxids.add(txid);
             const block = Number(row.snapshot_block);
             if(row.snapshot_block === null || row.snapshot_block === undefined || !Number.isSafeInteger(block)) continue;
             if(!bundleBlocks.has(txid) || block > bundleBlocks.get(txid)) bundleBlocks.set(txid, block);
@@ -115,9 +117,14 @@ module.exports = {
         let cleared = 0;
         const clearedTxids = [];
         for(const txid of locations.vanished){
-            const n = await this.clearAnchorStampRows(txid, rowsByTxid.get(txid));
+            const ownedRows = rowsByTxid.get(txid).filter(row => Number(row.stamp_owned) === 1);
+            const n = await this.clearAnchorStampRows(txid, ownedRows);
             cleared += n;
-            if(n > 0) clearedTxids.push(txid);
+            if(lostRaceTxids.has(txid)){
+                if(n === ownedRows.length) await this.settleAnchorStampTxid(txid);
+            } else if(n > 0){
+                clearedTxids.push(txid);
+            }
         }
         // Retract the hub-local reward each swept bundle wrote at broadcast, since it never mined.
         for(const txid of clearedTxids){
