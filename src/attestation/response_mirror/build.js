@@ -227,8 +227,8 @@ module.exports = {
         // INSERT IGNORE against the UNIQUE (network, request_id, effective_time). A
         // duplicate is ordinary traffic rather than an error: two hubs in the responsible
         // set both finalize, each gossips, and a parked envelope retries a cycle later,
-        // so the same logical row can arrive several ways. Insert-only means the existing
-        // row is already correct, so absorbing the duplicate is the whole conflict policy.
+        // so the same logical row can arrive several ways. The duplicate is absorbed
+        // against the stored row so valid signer-set variants converge by rank.
         //
         // A row for a request this hub already holds under a DIFFERENT effective_time is
         // not a duplicate: it is the second honest finalization of a round that ran
@@ -238,7 +238,6 @@ module.exports = {
         let res = await db.createAttestationResponseMirrorRow(row);
         let inserted = !!(res && Number(res.affectedRows) > 0);
         if(inserted) this.stats.written++;
-        else         this.stats.duplicates++;
 
         // THE SELECT-BACK IS LOAD-BEARING, and it is why this cannot just broadcast
         // the object it inserted. `id` is assigned by AUTO_INCREMENT, and the id is
@@ -260,21 +259,28 @@ module.exports = {
             return inserted;
         }
 
+        if(!inserted) return await this.absorbInsertedDuplicate(row, stored);
+
         // Broadcast ONLY a fresh insert. `row:inserted` is a delta notification for a
         // row that just entered this hub's stream, and on the duplicate path nothing
         // did: with a five-hub federation all gossiping the same artifact, and a
         // parked envelope retrying a cycle later, re-emitting would fan the same row
         // at every subscriber once per delivery. Suppressing it costs nothing, because
-        // the row a subscriber missed is recovered by the bootstrap over `since_id`,
-        // not by a re-emit it may equally have missed.
-        if(inserted){
-            let b = this.broadcaster();
-            if(b && typeof b.broadcastRow === 'function')
-                b.broadcastRow({ table: 'attestation_responses', row: stored });
-        }
+        // a missed row is recovered by the `since_id` bootstrap, not by a re-emit.
+        let b = this.broadcaster();
+        if(b && typeof b.broadcastRow === 'function')
+            b.broadcastRow({ table: 'attestation_responses', row: stored });
         return inserted;
     },
-
+    async absorbInsertedDuplicate(row, stored){
+        try { return await this.absorbHeldRow(row, stored); }
+        catch(err){
+            this.stats.errors++; this.stats.duplicates++;
+            logger.warn('AttestationResponseMirror: could not converge duplicate ' + String(row.request_id).substring(0, 16) +
+                        '...: ' + (err && err.message ? err.message : err));
+            return false;
+        }
+    },
     // A row already held is a duplicate unless it carries a different signer set.
     async absorbHeldRow(row, held){
         if(!this.sameSignerList(held.signer_pubkeys, row.signer_pubkeys)){
