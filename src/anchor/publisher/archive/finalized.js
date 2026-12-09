@@ -225,7 +225,7 @@ module.exports = {
         }
         // The accepted heads are a legacy v1 archive head, or a v3 wrapper plus the
         // separately bound archive row whose content key this hub co-signed.
-        const archiveOnChain = await this.verifyFinalizedArchiveOnChain(d, sender);
+        const archiveOnChain = await this.verifyFinalizedArchiveBackfill(d, sender);
         if(archiveOnChain === 'verified'){
             await this.applyFinalized(d, sender, calls, rewards, q);
             return;

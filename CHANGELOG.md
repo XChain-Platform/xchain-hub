@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Finalized archive retries backfill the authenticated wrapper identity without changing the reward path or waiting for a TTL drop.
 - Fresh anchor publication withholds only a lost-race local bundle row and later settles total or partial lost-race markers without clearing peer stamps.
 
 ### Security
