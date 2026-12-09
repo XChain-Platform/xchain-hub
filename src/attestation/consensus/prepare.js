@@ -27,7 +27,7 @@ const crypto            = require('crypto');
 const metaVerdict       = require('../../providers/llm/meta_verdict');
 // Body-size ceiling every proposed/signed response must clear, leader and
 // follower alike (spec §5.3, D40/D41, row 9). Applies in both canonical eras.
-const { ATTEST_RESPONSE_BODY_MAX_BYTES, bodyByteLength, assertBodyWithinCap } = require('../attest_response_body_cap.js');
+const { bodyByteLength, bodyCapForEra, assertBodyWithinCap } = require('../attest_response_body_cap.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -82,10 +82,10 @@ module.exports = {
         // Once a winner is already established this hub signs over
         // `pending.winner.body` (already gated at establishment), never over this
         // wire `body`, so a late echo's own decoded length is harmless either way.
-        if(!assertBodyWithinCap(body)){
+        if(!assertBodyWithinCap(body, pending.chainEra)){
             this.bodyOverCapRejectCount++;
             logger.warn('AttestationConsensus: oversized PREPARE body (decoded ' + bodyByteLength(body) +
-                ' bytes, over ATTEST_RESPONSE_BODY_MAX_BYTES=' + ATTEST_RESPONSE_BODY_MAX_BYTES + ') from ' +
+                ' bytes, over response body cap=' + bodyCapForEra(pending.chainEra) + ') from ' +
                 senderPubkey.substring(0,16) + '... for ' + rid.substring(0,16) + '... (rejected)');
             return;
         }

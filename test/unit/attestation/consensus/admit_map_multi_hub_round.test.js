@@ -63,6 +63,8 @@ function makeFederation(tips){
         };
         const engine = new AttestationConsensus(hub, registry);
         engine.isMirrorEra = () => false;
+        // Pin the v7 chain gate off (testnet 200000 is above BTC:testnet) so the round stays admission era.
+        engine.isChainEra = () => false;
         return { engine, identity, pubkey: pub(identity), finalized: [] };
     });
     for(const node of nodes)

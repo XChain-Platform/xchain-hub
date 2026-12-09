@@ -26,12 +26,25 @@
 // The mirror flag day is a registry row read by literal key, never a local copy of its heights.
 const gateRegistry = require('../consensus/gate_registry');
 const ATTEST_RESPONSE_MIRROR_KEY = 'attest_response_mirror_activation.ATTEST_RESPONSE_MIRROR_ACTIVATION';
+const ATTEST_CHAIN_RESPONSE_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION';
+
+// Chain-era selection is always keyed on the request's own BTC block. Naming BTC
+// is mandatory because the bare mainnet and testnet entries are deliberately dark.
+function isChainEraRequest(network, requestBlock){
+    return gateRegistry.activeAt(ATTEST_CHAIN_RESPONSE_KEY, network, 'BTC', requestBlock, null);
+}
 
 // Answer whether a request admitted at `requestBlock` rides the mirror, keyed on the REQUEST's
 // own BTC block (never the response's, never the tip) so its era is fixed at admission.
 // Read through the module object at call time, so a test stub on activeAt still applies.
 function isMirrorEraRequest(network, requestBlock){
-    return gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, network, null, requestBlock, null);
+    return gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, network, null, requestBlock, null)
+        && !isChainEraRequest(network, requestBlock);
 }
 
-module.exports = { ATTEST_RESPONSE_MIRROR_KEY, isMirrorEraRequest };
+module.exports = {
+    ATTEST_RESPONSE_MIRROR_KEY,
+    ATTEST_CHAIN_RESPONSE_KEY,
+    isChainEraRequest,
+    isMirrorEraRequest
+};

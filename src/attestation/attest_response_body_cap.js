@@ -60,6 +60,10 @@
 // mirror canonical eras: the relay-parity reason it exists does not depend
 // on which canonical shape signed the body.
 const ATTEST_RESPONSE_BODY_MAX_BYTES = 8189;
+// The decoded body limit for a chain-era ATTEST v7. The remaining wire budget
+// carries both signed stamp fields and up to five responsible-set signatures.
+const ATTEST_CHAIN_BODY_MAX_BYTES = 5120;
+const ATTEST_CHAIN_WIRE_MAX_BYTES = 8189;
 
 // Byte length of `body` as UTF-8, not its character count. A Buffer (the
 // shape every body takes once decoded off `body_b64` in this engine) is
@@ -77,12 +81,37 @@ function bodyByteLength(body){
 // dropped, a proposal round declines to open), and a throw would turn a
 // single oversize body into an unhandled-rejection crash of the whole hub
 // process rather than a refused round.
-function assertBodyWithinCap(body){
-    return bodyByteLength(body) <= ATTEST_RESPONSE_BODY_MAX_BYTES;
+function bodyCapForEra(chainEra){
+    return chainEra ? ATTEST_CHAIN_BODY_MAX_BYTES : ATTEST_RESPONSE_BODY_MAX_BYTES;
+}
+
+function assertBodyWithinCap(body, chainEra){
+    return bodyByteLength(body) <= bodyCapForEra(chainEra);
+}
+
+function chainWireByteLength({ requestId, providerId, body, bodyB64, status, meta,
+                               effectiveTime, admitBlocks, signatureCount }){
+    const encodedBody = bodyB64 === undefined
+        ? (Buffer.isBuffer(body) ? body : Buffer.from(body == null ? '' : String(body), 'utf8')).toString('base64')
+        : String(bodyB64);
+    const count = Math.max(1, Number(signatureCount) || 1);
+    const parts = ['ATTEST', '7', String(requestId).toLowerCase(), String(providerId), encodedBody,
+        String(status || 'ok'), String(meta || ''), String(effectiveTime), String(admitBlocks), String(count)];
+    for(let i = 0; i < count; i++) parts.push('0'.repeat(64), '0'.repeat(128));
+    return Buffer.byteLength(parts.join('|'), 'utf8');
+}
+
+function assertChainWireWithinCap(fields){
+    return chainWireByteLength(fields) <= ATTEST_CHAIN_WIRE_MAX_BYTES;
 }
 
 module.exports = Object.freeze({
     ATTEST_RESPONSE_BODY_MAX_BYTES,
+    ATTEST_CHAIN_BODY_MAX_BYTES,
+    ATTEST_CHAIN_WIRE_MAX_BYTES,
     bodyByteLength,
-    assertBodyWithinCap
+    bodyCapForEra,
+    assertBodyWithinCap,
+    chainWireByteLength,
+    assertChainWireWithinCap
 });

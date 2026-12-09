@@ -61,6 +61,7 @@ const wire          = require('./consensus/wire.js');
 const canonical     = require('./consensus/canonical.js');
 const effectiveTime = require('./consensus/effective_time.js');
 const proposeRound  = require('./consensus/propose.js');
+const ownCap        = require('./consensus/own_cap.js');
 const advance       = require('./consensus/advance.js');
 const prepare       = require('./consensus/prepare.js');
 const commit        = require('./consensus/commit.js');
@@ -108,7 +109,7 @@ class AttestationConsensus extends EventEmitter {
         let quorum = this.admittableQuorum(rid, roundState);
         if(quorum === null) return;
 
-        let { myPubkey, myBody, myMeta, myStatus, requestBlock, mirrorEra, myEffective } = this.ownProposalFields(roundState);
+        let { myPubkey, myBody, myMeta, myStatus, requestBlock, mirrorEra, chainEra, myEffective } = this.ownProposalFields(roundState);
         // The ADMISSION map for this round, resolved once here for the same reason
         // myEffective is: every canonical below reads the round's stored value rather
         // than re-resolving a tip that moves under it. An attest response is read by
@@ -118,7 +119,7 @@ class AttestationConsensus extends EventEmitter {
         // BTC admission tip this hub cannot justify an admission height, and a guessed
         // one forks the federation while a refusal stalls this one rail and says so.
         let myAdmit = null;
-        if(ah.isAdmissionEra(this.hub && this.hub.network, requestBlock)){
+        if(chainEra || ah.isAdmissionEra(this.hub && this.hub.network, requestBlock)){
             myAdmit = await this.resolveRoundAdmitBlocks();
             if(!myAdmit){
                 this.roundAdmissionRefusedCount.admission_tip++;
@@ -127,9 +128,14 @@ class AttestationConsensus extends EventEmitter {
                 return;
             }
         }
-        let mySig     = this.signCanonical(rid, roundState.providerId, myBody, myStatus, myMeta, requestBlock, myEffective, myAdmit);
+        // The leader must not sign a body the selected response wire cannot carry.
+        let mySig = this.ownProposalWithinCap(rid, roundState, { body: myBody, status: myStatus, meta: myMeta,
+            effectiveTime: myEffective, admitBlocks: myAdmit, chainEra: chainEra })
+            ? this.signCanonical(rid, roundState.providerId, myBody, myStatus, myMeta, requestBlock, myEffective, myAdmit)
+            : null;
         this.openRound(rid, roundState, { quorum: quorum, myPubkey: myPubkey, myBody: myBody, myMeta: myMeta,
-            myStatus: myStatus, mirrorEra: mirrorEra, myEffective: myEffective, myAdmit: myAdmit, mySig: mySig });
+            myStatus: myStatus, mirrorEra: mirrorEra, chainEra: chainEra,
+            myEffective: myEffective, myAdmit: myAdmit, mySig: mySig });
     }
 
     readPeerAdmitBlocks(pending, d){
@@ -375,7 +381,7 @@ class AttestationConsensus extends EventEmitter {
 // class body gives its own, so the split cannot change what a for-in walk, a deep
 // compare or a sinon stub over an instance sees.
 for (const part of [options, lifecycle, roundRecords, earlyBuffer, wire, canonical,
-                    effectiveTime, proposeRound, advance, prepare, commit, coSign]) {
+                    effectiveTime, proposeRound, ownCap, advance, prepare, commit, coSign]) {
     for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(part))) {
         Object.defineProperty(AttestationConsensus.prototype, name, Object.assign(descriptor, { enumerable: false }));
     }

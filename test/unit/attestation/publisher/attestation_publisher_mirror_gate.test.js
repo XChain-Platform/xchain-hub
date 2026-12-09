@@ -35,8 +35,7 @@ const path  = require('path');
 const sinon = require('sinon');
 const { expect } = require('chai');
 const AttestationPublisher = require('../../../../src/attestation/publisher');
-const gateRegistry = require('../../../../src/consensus/gate_registry.js');
-const { ATTEST_RESPONSE_MIRROR_KEY } = require('../../../../src/attestation/response_mirror_era.js');
+const { isMirrorEraRequest } = require('../../../../src/attestation/response_mirror_era.js');
 
 const MY_PUB = 'aa'.repeat(32);
 
@@ -95,10 +94,9 @@ it('mainnet follows its registry entry at a high block', async function () {
         const bcast = sinon.stub().resolves({ txid: 'legacy-tx-2' });
         pub.setBroadcastHook(bcast);
 
-        await pub.onRequestFinalized(finalizedEvent('44'.repeat(32), 999999));
+        await pub.onRequestFinalized(finalizedEvent('44'.repeat(32), 981499));
 
-        const active = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 999999, null);
-        expect(bcast.calledOnce).to.equal(!active);
+        expect(bcast.calledOnce).to.equal(!isMirrorEraRequest('mainnet', 981499));
         expect(readQueue(pub.queuePath)).to.have.length(0);
         cleanup(pub);
     });
@@ -123,40 +121,59 @@ it('mainnet follows its registry entry at a high block', async function () {
         const regtestBcast = sinon.stub().resolves({ txid: 'x' });
         regtestPub.setBroadcastHook(regtestBcast);
         await regtestPub.onRequestFinalized(finalizedEvent(rid, 0));
-        expect(regtestBcast.called).to.equal(false);
-        expect(readQueue(regtestPub.queuePath)).to.have.length(0);
+        expect(regtestBcast.calledOnce).to.equal(true);
+        expect(regtestBcast.firstCall.args[0].split('|')[1]).to.equal('7');
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(regtestPub.queuePath).map(e => [e.requestId, e.wire.split('|')[1]])).to.deep.equal([[rid, '7']]);
         cleanup(regtestPub);
 
         const mainnetPub = makePublisher(MY_PUB, { network: 'mainnet' });
         const mainnetBcast = sinon.stub().resolves({ txid: 'y' });
         mainnetPub.setBroadcastHook(mainnetBcast);
         await mainnetPub.onRequestFinalized(finalizedEvent(rid, 0));
-        const mainnetActive = gateRegistry.activeAt(ATTEST_RESPONSE_MIRROR_KEY, 'mainnet', null, 0, null);
-        expect(mainnetBcast.calledOnce).to.equal(!mainnetActive);
+        expect(mainnetBcast.calledOnce).to.equal(!isMirrorEraRequest('mainnet', 0));
         expect(readQueue(mainnetPub.queuePath)).to.have.length(0);
         cleanup(mainnetPub);
     });
 }
 
 function registerMirrorGateCoreTests() {
-it('regtest, request block at the activation height (0): no queue append, no broadcast', async function () {
+it('regtest, request block at chain activation: broadcasts v7 instead of mirroring', async function () {
         const pub = makePublisher(MY_PUB, { network: 'regtest' });
         const bcast = sinon.stub().resolves({ txid: 'should-not-be-called' });
         pub.setBroadcastHook(bcast);
 
         await pub.onRequestFinalized(finalizedEvent('11'.repeat(32), 0));
 
-        expect(bcast.called).to.equal(false, 'the mirror-era gate must skip the broadcast entirely');
-        expect(readQueue(pub.queuePath)).to.have.length(0, 'the mirror-era gate must skip the WAL append entirely');
+        expect(bcast.calledOnce).to.equal(true);
+        expect(bcast.firstCall.args[0].split('|')[1]).to.equal('7');
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(pub.queuePath).map(e => e.wire.split('|')[1])).to.deep.equal(['7']);
         cleanup(pub);
     });
 
-    it('regtest, request block well above the activation height: still gated', async function () {
+    it('regtest, request block well above chain activation: still broadcasts v7', async function () {
         const pub = makePublisher(MY_PUB, { network: 'regtest' });
         const bcast = sinon.stub().resolves({ txid: 'should-not-be-called' });
         pub.setBroadcastHook(bcast);
 
         await pub.onRequestFinalized(finalizedEvent('22'.repeat(32), 500));
+
+        expect(bcast.calledOnce).to.equal(true);
+        expect(bcast.firstCall.args[0].split('|')[1]).to.equal('7');
+        // A chain-era entry stays queued while its request is pending, so a BTC reorg can replay it.
+        expect(readQueue(pub.queuePath).map(e => e.wire.split('|')[1])).to.deep.equal(['7']);
+        cleanup(pub);
+    });
+
+    it('chain era publishes status ok only', async function () {
+        const pub = makePublisher(MY_PUB, { network: 'regtest' });
+        const bcast = sinon.stub().resolves({ txid: 'should-not-be-called' });
+        pub.setBroadcastHook(bcast);
+        const event = finalizedEvent('77'.repeat(32), 1);
+        event.status = 'no_quorum';
+
+        await pub.onRequestFinalized(event);
 
         expect(bcast.called).to.equal(false);
         expect(readQueue(pub.queuePath)).to.have.length(0);

@@ -49,7 +49,7 @@ const BODY       = Buffer.from('the-agreed-body');
 const META       = 'tag=1';
 const PROVIDER   = 'http_get';
 const NOW        = 1780000000;          // fixed clock; every hub reads the same one
-const MIRROR_BLK = 500;                 // regtest activation is 0, so this is mirror era
+const MIRROR_BLK = 152000;              // testnet mirror era, below chain-response activation
 const LEGACY_BLK = 150000;              // below testnet mirror and admission activation
 
 // One in-process federation of `n` engines sharing a bus. broadcast() delivers
@@ -131,7 +131,7 @@ it('a mirror-era round produces a canonical no legacy verifier can rebuild, and 
         // The two eras never share a signature. Proving it directly is what makes
         // the flag day safe: a signature harvested from one era cannot be replayed
         // into the other even for the same request, body, status and meta.
-        let mirrorHubs = makeFederation('regtest', 3);
+        let mirrorHubs = makeFederation('testnet', 3);
         try {
             await driveRound(mirrorHubs, MIRROR_BLK);
             let mp = mirrorHubs[0].engine.pending.get(RID);
@@ -160,13 +160,13 @@ it('a mirror-era round produces a canonical no legacy verifier can rebuild, and 
 
 function registerCanonicalEraMetadataTests() {
 it('era selection is an ASSERTION on both sides, never a silent branch', function () {
-        let hubs = makeFederation('regtest', 1);
+        let hubs = makeFederation('testnet', 1);
         try {
             let e = hubs[0].engine;
             // Mirror era with no stamp: the legacy bytes would be a canonical no
             // mirror-era verifier rebuilds, so it must not be produced at all.
             expect(() => e.buildCanonical(RID, PROVIDER, BODY, 'ok', META, MIRROR_BLK, null))
-                .to.throw(/mirror-era request .* has no effective_time/);
+                .to.throw(/stamped-era request .* has no effective_time/);
             // Legacy era with a stamp: the inverse, and just as fatal.
             expect(() => e.buildCanonical(RID, PROVIDER, BODY, 'ok', META, undefined, NOW + 120))
                 .to.throw(/legacy-era request .* was handed effective_time/);
@@ -215,7 +215,7 @@ it('era selection is an ASSERTION on both sides, never a silent branch', functio
 
 function registerCanonicalEraOrderingTest() {
 it('a follower verifying the LEADER\'s exact wire bytes rebuilds the leader\'s canonical', async function () {
-        let hubs = makeFederation('regtest', 3);
+        let hubs = makeFederation('testnet', 3);
         try {
             await driveRound(hubs, MIRROR_BLK);
             let leader   = hubs[0];
@@ -268,7 +268,7 @@ it('LEGACY ERA IS BYTE-PRESERVED: the round signs the captured pre-change litera
 
 function registerCanonicalEraMirrorTest() {
     it('MIRROR ERA: leader and followers sign one byte-identical canonical carrying the stamp', async function () {
-        let hubs = makeFederation('regtest', 3);
+        let hubs = makeFederation('testnet', 3);
         try {
             let finalized = await driveRound(hubs, MIRROR_BLK);
             expect(finalized.length, 'every hub finalizes').to.equal(3);
@@ -277,7 +277,7 @@ function registerCanonicalEraMirrorTest() {
             let canonicals = new Set();
             for (let h of hubs) {
                 let p = h.engine.pending.get(RID);
-                expect(p.mirrorEra, 'regtest activation is 0').to.equal(true);
+                expect(p.mirrorEra, 'testnet request is in the mirror interval').to.equal(true);
                 // Every hub settled on the LEADER's stamp, not its own.
                 expect(p.effectiveTime, 'hub ' + h.pubkey.substring(0, 8)).to.equal(expectedStamp);
                 canonicals.add(h.engine.buildCanonical(RID, PROVIDER, BODY, 'ok', META, MIRROR_BLK, p.effectiveTime).toString('utf8'));
@@ -285,7 +285,7 @@ function registerCanonicalEraMirrorTest() {
             expect(canonicals.size, 'one canonical across the whole federation').to.equal(1);
 
             // It is the legacy string with the separator and the stamp appended,
-            // under the EQUIV header that is already active on regtest.
+            // under the EQUIV header that is already active on testnet.
             let only = [...canonicals][0];
             expect(only.endsWith('|' + expectedStamp), only.slice(-40)).to.equal(true);
             expect(only).to.contain(LEGACY_CANONICAL_LITERAL);

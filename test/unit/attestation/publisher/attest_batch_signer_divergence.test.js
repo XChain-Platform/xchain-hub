@@ -19,7 +19,7 @@
  * three valid signatures it receives, so the leader and a follower hold the same row,
  * byte-identical in content, with different signer lists. The co-signer used to
  * byte-compare those lists and refuse every such window (`differs on signer_pubkeys`,
- * regtest at5 run with response redundancy 3). The signatures here are real ones over
+ * testnet run with response redundancy 3). The signatures here are real ones over
  * the canonical AttestationConsensus builds, so a verifier that checked the wrong
  * bytes reds the accept cases.
  *
@@ -36,7 +36,7 @@ const ValidatorIdentity         = require('../../../../src/validators/identity.j
 const ah                        = require('../../../../src/lib/admission_height.js');
 const { DB_METHODS }            = require('../../../helpers/mockHub.js');
 
-const WINDOW_S = 10;
+const WINDOW_S = 3600;
 const ANCHOR   = 941234;
 const START    = 200 * WINDOW_S;
 
@@ -58,7 +58,7 @@ function makeHub(me, members, rows, sent){
         count: members.length
     };
     let hub = {
-        network:  'regtest',
+        network:  'testnet',
         db:       makeDb(rows),
         p2pConfig: { ATTEST_BATCH_WINDOW_S_OVERRIDE: String(WINDOW_S), ORACLE_BATCH_SIGN_TIMEOUT_MS: '40' },
         getIdentity: () => me,
@@ -73,10 +73,10 @@ function makeHub(me, members, rows, sent){
 
 function baseRow(){
     return {
-        network:              'regtest',
+        network:              'testnet',
         request_id:           crypto.randomBytes(32).toString('hex'),
         request_action_index: 4400,
-        request_block_index:  120,
+        request_block_index:  152000,
         provider_id:          'http_get',
         status:               'ok',
         response_payload:     '{"ok":true}',
@@ -113,7 +113,7 @@ async function coSign(ids, leaderCopy, followerCopy, extraMembers){
     await follower.handleSignReq({
         type: AttestationBatchPublisher.XATTESTB_SIGN_REQ,
         sig_pubkey: ids[0].getPubkeyHex().toLowerCase(),
-        data: { network: 'regtest', window_start: START, window_end: START + WINDOW_S,
+        data: { network: 'testnet', window_start: START, window_end: START + WINDOW_S,
                 row_count: rows.length, btc_block_height: ANCHOR, rows: rows }
     });
     return { follower, sent: followerSent };

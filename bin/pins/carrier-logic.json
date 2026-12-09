@@ -42,7 +42,7 @@
     },
     "consensus_rules_digest": {
       "path": "src/consensus_rules_digest.js",
-      "hash": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
+      "hash": "e0d086863cc2b50f13063b11c576dea54d86a3ee5ab0833774bec33141383dd0",
       "twins": [
         "xchain-indexer"
       ],
@@ -933,6 +933,13 @@
       "to": "aa0ae8816d365fc3828ac3fa49d94b26c45ddaf724474a654c7cd79886d81ab7",
       "reason": "arm the 1.0.2 mainnet activation at BTC height 981500",
       "date": "2026-12-08"
+    },
+    {
+      "id": "consensus_rules_digest",
+      "from": "532555f67f1818541b56cb41cb57ed68cb393a95c9f9562655706ae524da272b",
+      "to": "e0d086863cc2b50f13063b11c576dea54d86a3ee5ab0833774bec33141383dd0",
+      "reason": "append attest chain response activation to the shared rules digest",
+      "date": "2026-12-09"
     }
   ]
 }
