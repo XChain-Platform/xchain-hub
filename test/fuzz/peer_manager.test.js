@@ -22,6 +22,8 @@ const logger       = require('../../src/observability').getLogger();
 const PeerManager = require('../../src/peers/manager');
 
 const SELF_ADDR = 'ws://self-validator:10001';
+const SEEN_IDS_FUZZ_DEFAULT_SEED = 85750309;
+const SEEN_IDS_FUZZ_RUNS = 100;
 
 
 
@@ -193,6 +195,59 @@ function registerHandleInboundRobustnessTestCases3() {
         });
 }
 
+function seenIdsFuzzSeed() {
+    // Override PEER_MANAGER_SEEN_IDS_FUZZ_SEED with a signed 32-bit integer to replay a CI run.
+    const configured = process.env.PEER_MANAGER_SEEN_IDS_FUZZ_SEED;
+    if (configured === undefined) return SEEN_IDS_FUZZ_DEFAULT_SEED;
+
+    const seed = Number(configured);
+    if (!Number.isInteger(seed) || seed < -2147483648 || seed > 2147483647) {
+        throw new Error('PEER_MANAGER_SEEN_IDS_FUZZ_SEED must be a signed 32-bit integer');
+    }
+    return seed;
+}
+
+function assertSeenIdsMapGrowth() {
+    const seed = seenIdsFuzzSeed();
+    let iteration = 0;
+    const clock = sinon.useFakeTimers({ now: 1700000000000 });
+    sinon.stub(pm, 'recordPeer');
+    console.log('seenIds fuzz seed: ' + seed);
+
+    try {
+        fc.assert(fc.property(
+            fc.array(gen.fc_p2pEnvelope(SELF_ADDR), { minLength: 1, maxLength: 10 }),
+            function (envelopes) {
+                iteration++;
+                pm.seenIds.clear();
+                pm.peers.clear();
+                pm.peerMsgCounts.clear();
+                const uniqueIds = new Set(envelopes.map(envelope => envelope.id));
+
+                for (const envelope of envelopes) {
+                    const ws = mockWs();
+                    ws._peerAddr = envelope.sender;
+                    pm.peers.set(envelope.sender, {
+                        ws,
+                        state: 'open',
+                        lastSeen: 0,
+                        inbound: true,
+                        validatorAddr: envelope.sender
+                    });
+                    pm.handleInbound(ws, JSON.stringify(envelope), envelope.sender);
+                }
+
+                expect(pm.seenIds.size).to.equal(uniqueIds.size);
+            }
+        ), { seed, numRuns: SEEN_IDS_FUZZ_RUNS, endOnFailure: true });
+    } catch (error) {
+        console.error('seenIds fuzz failure: seed=' + seed + ' iteration=' + iteration);
+        throw error;
+    } finally {
+        clock.restore();
+    }
+}
+
 function registerHandleInboundRobustnessTestCases4() {
 
         it('envelope from self address is never emitted', function () {
@@ -220,25 +275,7 @@ function registerHandleInboundRobustnessTestCases4() {
             ), { numRuns: 100 });
         });
 
-        it('seenIds map grows by exactly the count of unique message IDs', function () {
-            fc.assert(fc.property(
-                fc.array(gen.fc_p2pEnvelope(SELF_ADDR), { minLength: 1, maxLength: 10 }),
-                function (envelopes) {
-                    pm.seenIds.clear();
-                    let uniqueIds = new Set(envelopes.map(e => e.id));
-
-                    for (let e of envelopes) {
-                        let ws = mockWs();
-                        ws._peerAddr = e.sender;
-                        pm.peers.set(e.sender, { ws: ws, state: 'open', lastSeen: 0 });
-                        pm.handleInbound(ws, JSON.stringify(e), e.sender);
-                    }
-
-                    expect(pm.seenIds.size).to.equal(uniqueIds.size);
-                    pm.removeAllListeners();
-                }
-            ), { numRuns: 100 });
-        });
+        it('seenIds map grows by exactly the count of unique message IDs', assertSeenIdsMapGrowth);
 
 }
 
