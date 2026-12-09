@@ -277,11 +277,11 @@ class Governance extends EventEmitter {
         return { proposalId, vote: voteChoice, voter: voterPubkey };
     }
 
-    // List proposals, optionally filtered by status and/or parameter name. The
-    // parameter filter serves read-only consumers (e.g. the explorer's governance
-    // pages) that browse proposals for one governance knob across its history.
-    async getProposals(status, parameter, limit) {
-        return await this.db.findGovernanceProposalsFiltered(status, parameter, limit);
+    // List proposals, optionally filtered by status, parameter name or proposal ID.
+    // The filters serve read-only consumers that browse governance history without
+    // depending on a bounded page containing an older matching row.
+    async getProposals(status, parameter, limit, proposalId) {
+        return await this.db.findGovernanceProposalsFiltered(status, parameter, limit, proposalId);
     }
 
     // List individual votes by proposal and/or voter. Read-only surface for the

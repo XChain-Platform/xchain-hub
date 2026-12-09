@@ -35,7 +35,7 @@ module.exports = {
              ON DUPLICATE KEY UPDATE status = 'confirmed', updated_at = NOW()`, [reorgId, chain, reorgHeight, timestamp, affected_chains, validatorCount, proof]);
     },
 
-    // Reads the newest reorg_attestations rows.
+    // Reads the newest reorg_attestations rows matching the supplied filters.
     // Moved here from src/anchor/reorg_handler.js:304, clamp included.
     //
     // Server-side page cap, matching the other three HubOperationalCache-backed
@@ -45,8 +45,25 @@ module.exports = {
     // sits here rather than at the caller so the ceiling travels with the
     // statement it bounds, and so the only value reaching the interpolated
     // LIMIT is one this method produced.
-    async findReorgAttestations(limit) {
+    async findReorgAttestations({ chain, status, reorgHeight, limit } = {}) {
+        let query = "SELECT * FROM reorg_attestations";
+        let where = [];
+        let args = [];
+        if (chain !== undefined && chain !== null) {
+            where.push("source_chain = ?");
+            args.push(chain);
+        }
+        if (status !== undefined && status !== null) {
+            where.push("status = ?");
+            args.push(status);
+        }
+        if (reorgHeight !== undefined && reorgHeight !== null) {
+            where.push("reorg_height = ?");
+            args.push(reorgHeight);
+        }
+        if (where.length) query += " WHERE " + where.join(" AND ");
         let lim = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
-        return this.doQuery("SELECT * FROM reorg_attestations ORDER BY created_at DESC, id DESC LIMIT " + lim);
+        query += " ORDER BY created_at DESC, id DESC LIMIT " + lim;
+        return this.doQuery(query, args);
     }
 };

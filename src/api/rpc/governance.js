@@ -110,11 +110,13 @@ function slashReadsRpc(ctx) {
 function proposalReadsRpc(ctx) {
     const { hub } = ctx;
     return {
-        async getproposals({status, parameter, limit}){
+        async getproposals({status, parameter, proposal_id, limit}){
             let limErr = validateLimit(limit);
             if (limErr) return limErr;
+            if (proposal_id !== undefined && proposal_id !== null && typeof proposal_id !== 'string')
+                return {error: "proposal_id must be a string"};
             try {
-                return await hub.getProposals(status, parameter, limit);
+                return await hub.getProposals(status, parameter, limit, proposal_id);
             } catch (err) {
                 return {error: "error fetching proposals"};
             }

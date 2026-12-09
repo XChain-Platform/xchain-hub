@@ -142,12 +142,12 @@ module.exports = {
         return this.doQuery(`UPDATE governance_proposals SET status = ?, applied_at = NOW() WHERE proposal_id = ? AND status = 'voting'`, [applyStatus, proposalId]);
     },
 
-    // Reads rows from governance_proposals, narrowed to whichever of status and
-    // parameter the caller passed. The WHERE clauses are built from the filters
-    // present; the limit is parsed and clamped to 1..500 before it reaches the
-    // statement, so the interpolated LIMIT can never carry caller text.
+    // Reads rows from governance_proposals, narrowed to whichever filters the
+    // caller passed. The WHERE clauses are built from bound values; the limit is
+    // parsed and clamped to 1..500 before it reaches the statement, so the
+    // interpolated LIMIT can never carry caller text.
     // Moved here from src/validators/governance.js:434.
-    async findGovernanceProposalsFiltered(status, parameter, limit) {
+    async findGovernanceProposalsFiltered(status, parameter, limit, proposalId) {
         let query = "SELECT * FROM governance_proposals";
         let where = [];
         let args = [];
@@ -158,6 +158,10 @@ module.exports = {
         if (parameter) {
             where.push("parameter = ?");
             args.push(parameter);
+        }
+        if (proposalId !== undefined && proposalId !== null) {
+            where.push("proposal_id = ?");
+            args.push(proposalId);
         }
         if (where.length) query += " WHERE " + where.join(" AND ");
         let lim = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
