@@ -17,6 +17,7 @@ const { expect } = require('chai');
 const proxyquire = require('proxyquire');
 const HubDbPeerCatchup = require('../../../../src/peers/hub_db/peer_catchup.js');
 const { MIRRORED_TABLES } = require('../../../../src/peers/hub_db/catchup_verifiers.js');
+const { tablesInCatchupOrder } = require('../../../../src/peers/hub_db/peer_catchup/walk_progress.js');
 
 const HubDbBroadcaster = proxyquire(
     '../../../../src/peers/hub_db_broadcaster.js',
@@ -24,6 +25,8 @@ const HubDbBroadcaster = proxyquire(
 );
 
 const PEER = 'ws://validator02.example:10002';
+const CATCHUP_WALK_ORDER = tablesInCatchupOrder(MIRRORED_TABLES);
+const FINAL_WALK_TABLE = CATCHUP_WALK_ORDER[CATCHUP_WALK_ORDER.length - 1];
 
 function peerManager() {
     const manager = new EventEmitter();
@@ -47,7 +50,7 @@ function socket() {
 function finalTableGate() {
     let release;
     let reached;
-    const table = MIRRORED_TABLES[MIRRORED_TABLES.length - 1];
+    const table = FINAL_WALK_TABLE;
     const page = new Promise(resolve => { release = resolve; });
     const started = new Promise(resolve => { reached = resolve; });
     const fetchPage = sinon.stub().callsFake(async (peer, requestedTable) => {
@@ -70,8 +73,8 @@ function gatedCatchup(fetchPage) {
 
 function expectFinalTablePending(catchup) {
     const state = catchup.caughtUpState();
-    expect(MIRRORED_TABLES.slice(0, -1).every(table => state[table] === true)).to.equal(true);
-    expect(state[MIRRORED_TABLES[MIRRORED_TABLES.length - 1]]).to.equal(false);
+    expect(CATCHUP_WALK_ORDER.slice(0, -1).every(table => state[table] === true)).to.equal(true);
+    expect(state[FINAL_WALK_TABLE]).to.equal(false);
     expect(catchup.isCaughtUp()).to.equal(false);
 }
 
@@ -105,6 +108,16 @@ describe('peer catch-up admission wiring', function () {
         broadcaster.attachAdmissionSource(hub);
         expect(hub.peerCatchup.network).to.equal('mainnet');
         broadcaster.stop();
+    });
+
+    it('keeps the admission final table aligned with the production walk', async function () {
+        const gate = finalTableGate();
+        const fetchPage = sinon.stub().callsFake(async (peer, table) => (
+            { table, schema_version: HUB_SCHEMA_VERSION, rows: [] }
+        ));
+        const catchup = gatedCatchup(fetchPage);
+        await catchup.run();
+        expect(fetchPage.lastCall.args[1]).to.equal(gate.table);
     });
 
     it('holds the ready frame at the floor until the final mirrored table catches up', async function () {
