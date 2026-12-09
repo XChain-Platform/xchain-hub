@@ -66,16 +66,18 @@ async function expectReplay(view = 1, seq = SEQ) {
     expect(held().some(entry => entry.seq === seq)).to.equal(false);
 }
 
-function armTestnetAtBlock() {
+function stubTestnetGate(isActive) {
     const registry = require('../../../../src/consensus/gate_registry');
     const activeAt = registry.activeAt;
     const gate = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
     sinon.stub(registry, 'activeAt').callsFake((key, network, coin, height, time) => {
-        if (key === gate && network === 'testnet')
-            return Number.isSafeInteger(height) && height >= BLOCK;
+        if (key === gate && network === 'testnet') return isActive(height);
         return activeAt(key, network, coin, height, time);
     });
 }
+
+const armTestnetAtBlock = () => stubTestnetGate(height => Number.isSafeInteger(height) && height >= BLOCK);
+const holdTestnetBelowActivation = () => stubTestnetGate(() => false);
 
 function registerHoldingCases() {
 
@@ -265,8 +267,9 @@ function registerQuorumFloorCases() {
 }
 
 function registerUnarmedCases() {
-    it('ignores a same-view NEW_VIEW on unarmed testnet', async function () {
+    it('ignores a same-view NEW_VIEW on testnet below its activation', async function () {
         hub.network = 'testnet';
+        holdTestnetBelowActivation();
         consensus.view = 1;
         const leader = sinon.spy(consensus, 'leaderAt');
         const certify = sinon.spy(consensus, 'certifyView');
@@ -276,16 +279,18 @@ function registerUnarmedCases() {
         expect(consensus.view).to.equal(1);
     });
 
-    it('adopts an advancing NEW_VIEW without certification on unarmed testnet', async function () {
+    it('adopts an advancing NEW_VIEW without certification on testnet below its activation', async function () {
         hub.network = 'testnet';
+        holdTestnetBelowActivation();
         const certify = sinon.spy(consensus, 'certifyView');
         await announce();
         expect(consensus.view).to.equal(1);
         expect(certify.called).to.equal(false);
     });
 
-    it('initiates and accepts a view-change quorum without certified-view helpers on unarmed testnet', function () {
+    it('initiates and accepts a view-change quorum without certified-view helpers on testnet below its activation', function () {
         hub.network = 'testnet';
+        holdTestnetBelowActivation();
         const prune = sinon.spy(consensus, 'pruneFuturePrePrepares');
         const certify = sinon.spy(consensus, 'certifyView');
         consensus.initiateViewChange(SEQ, 3, false, [], null);
@@ -298,11 +303,19 @@ function registerUnarmedCases() {
         expect(certify.called).to.equal(false);
     });
 
-    it('preserves unarmed testnet behavior', async function () {
+    it('preserves legacy testnet behavior below its activation', async function () {
         hub.network = 'testnet';
+        holdTestnetBelowActivation();
         await consensus.handlePrePrepare(proposal());
         expect(consensus.pendingProposals.get(SEQ).view).to.equal(1);
         expect(held()).to.have.length(0);
+    });
+
+    it('holds a future-view proposal on testnet above its activation', async function () {
+        hub.network = 'testnet';
+        await consensus.handlePrePrepare(proposal());
+        expect(consensus.pendingProposals.has(SEQ)).to.equal(false);
+        expect(held()).to.have.length(1);
     });
 }
 
@@ -349,13 +362,16 @@ function registerRegistryRowCases() {
         expect(consensus.quorumViews.get(SEQ).view).to.equal(1);
     });
 
-    it('arms mainnet and regtest at zero and leaves testnet at the unarmed sentinel', async function () {
+    it('arms mainnet and regtest at zero and testnet at BTC 166100', async function () {
         const registry = require('../../../../src/consensus/gate_registry');
         const key = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
         const PBFT_CERTIFIED_VIEW_ACTIVATION = registry.get(key);
-        expect(PBFT_CERTIFIED_VIEW_ACTIVATION).to.deep.equal({ mainnet: 0, testnet: 9999999999, regtest: 0 });
+        expect(PBFT_CERTIFIED_VIEW_ACTIVATION).to.deep.equal({
+            mainnet: 0, 'BTC:testnet': 166100, 'LTC:testnet': 5162100, 'DOGE:testnet': 68162700, testnet: 166100, regtest: 0
+        });
         expect(registry.activeAt(key, 'mainnet', null, 0, null)).to.equal(true);
-        expect(registry.activeAt(key, 'testnet', null, registry.UNARMED - 1, null)).to.equal(false);
+        expect(registry.activeAt(key, 'testnet', null, 166099, null)).to.equal(false);
+        expect(registry.activeAt(key, 'testnet', null, 166100, null)).to.equal(true);
         expect(registry.activeAt(key, 'mainnet', null, null, null)).to.equal(false);
         expect(registry.activeAt(key, 'unknown', null, BLOCK, null)).to.equal(false);
         hub.network = 'regtest';

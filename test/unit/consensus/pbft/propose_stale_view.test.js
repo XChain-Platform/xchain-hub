@@ -9,15 +9,15 @@ const BLOCK = 800000;
 const GATE = 'consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION';
 
 describe('propose after a view change', function () {
-    async function proposalAttempts(network) {
+    async function proposalAttempts(network, block = BLOCK) {
         const hub = createMockHub({ network });
         const peers = hub.getPeerManager();
         const c = new Consensus(hub);
         c.setValidatorSet(VALIDATORS_4);
-        const snapshot = makeFederationSnapshot(VALIDATORS_4, BLOCK);
+        const snapshot = makeFederationSnapshot(VALIDATORS_4, block);
         hub.capabilitySnapshot = { getActiveValidatorSnapshot: sinon.stub().resolves(snapshot),
             getActiveWeightSnapshot: sinon.stub().resolves(snapshot), getQuorum: sinon.stub().returns(3) };
-        hub.resolveBtcLatestBlock.resolves(BLOCK);
+        hub.resolveBtcLatestBlock.resolves(block);
         c.lastAppliedSeq = 5; c.seq = 5; c.view = 1;
         const out = [];
         for (const v of VALIDATORS_4) {
@@ -44,8 +44,19 @@ describe('propose after a view change', function () {
         ]);
     });
 
-    it('retains stale-view election while the reset rule is unarmed on testnet', async function () {
-        expect(await proposalAttempts('testnet')).to.deep.equal([
+    it('elects a testnet proposal at reset view zero at and above its activation', async function () {
+        const expected = [
+            VALIDATORS_4[0].addr + ' -> no PRE_PREPARE',
+            VALIDATORS_4[1].addr + ' -> no PRE_PREPARE',
+            VALIDATORS_4[2].addr + ' -> PRE_PREPARE seq 6 view 0',
+            VALIDATORS_4[3].addr + ' -> no PRE_PREPARE'
+        ];
+        expect(await proposalAttempts('testnet')).to.deep.equal(expected);
+        expect(await proposalAttempts('testnet', 166100)).to.deep.equal(expected);
+    });
+
+    it('retains stale-view election on testnet below the reset activation', async function () {
+        expect(await proposalAttempts('testnet', 166099)).to.deep.equal([
             VALIDATORS_4[0].addr + ' -> no PRE_PREPARE',
             VALIDATORS_4[1].addr + ' -> no PRE_PREPARE',
             VALIDATORS_4[2].addr + ' -> no PRE_PREPARE',
@@ -53,14 +64,21 @@ describe('propose after a view change', function () {
         ]);
     });
 
-    it('ships the reset rule armed on mainnet and regtest but unarmed on testnet', function () {
+});
+
+describe('propose reset rule registry row', function () {
+    it('ships the reset rule armed on mainnet and regtest and at BTC 166100 on testnet', function () {
         expect(gateRegistry.get(GATE)).to.deep.equal({
             mainnet: 0,
-            testnet: gateRegistry.UNARMED,
+            'BTC:testnet': 166100,
+            'LTC:testnet': 5162100,
+            'DOGE:testnet': 68162700,
+            testnet: 166100,
             regtest: 0
         });
         expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', 0, null)).to.equal(true);
         expect(gateRegistry.activeAt(GATE, 'regtest', 'BTC', 0, null)).to.equal(true);
-        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 0, null)).to.equal(false);
+        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166099, null)).to.equal(false);
+        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166100, null)).to.equal(true);
     });
 });

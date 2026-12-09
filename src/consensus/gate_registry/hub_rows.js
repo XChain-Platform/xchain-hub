@@ -38,13 +38,26 @@
 
 const { addGate, UNARMED, UNPINNED } = require('./shared_rows.js');
 
-// Arm the config blob schema check at 0 on mainnet for the 1.0.x re-cut.
+// Arms the config blob schema check from genesis on mainnet and regtest, and at BTC 166100 on testnet.
+// The reader passes no coin, so it reads the bare testnet key.
 addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
-    mainnet: 0, testnet: UNARMED, regtest: 0,
+    mainnet: 0,
+    'BTC:testnet': 166100,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68162700,
+    testnet: 166100,
+    regtest: 0,
 });
 
 // Mainnet arms at BTC 981500 for 1.0.2, in step with the indexer mirror's revive row.
-addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', { mainnet: 981500, testnet: UNARMED, regtest: 0 });
+addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', {
+    mainnet: 981500,
+    'BTC:testnet': 166100,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68162700,
+    testnet: UNARMED,
+    regtest: 0,
+});
 
 // validators/governance/rules
 // R2-M2: snapshot-lock the electorate onto each proposal. Below the activation
@@ -104,7 +117,14 @@ addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0,
 
 // A proposal opens a new PBFT height at view zero. Elect its leader at that
 // reset view instead of inheriting a stale view from an earlier round.
-addGate('consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });
+addGate('consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 166100,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68162700,
+    testnet: 166100,
+    regtest: 0,
+});
 
 // oracle/consensus/commit
 // Count-mode quorum uses the verified signer set at and above this BTC height.
@@ -158,6 +178,9 @@ addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION'
 // BODY_SHA256; a digest published earlier would be refused by every indexer.
 addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_DIGEST_ACTIVATION', 'height', {
     mainnet: 981500,
+    'BTC:testnet': 166100,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68162700,
     testnet: UNARMED,
     regtest: 0,
 });
@@ -188,4 +211,13 @@ addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'heig
     regtest: 0,
 });
 
-addGate('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION', 'height', { mainnet: 0, testnet: UNARMED, regtest: 0 });
+// The view-change half turns on as soon as an armed build boots, not at the testnet height.
+// Flip the whole testnet hub fleet in one window.
+addGate('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 166100,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68162700,
+    testnet: 166100,
+    regtest: 0,
+});

@@ -29,9 +29,9 @@ function transferCanonical(row){
     return BridgeEngine.prototype.canonicalMatch.call(null, row, row.finalizing_view);
 }
 
-function transfer(network){
+function transfer(network, snapshotBlock = 981500){
     return {
-        transfer_id: 'b'.repeat(64), snapshot_block: 981500, network,
+        transfer_id: 'b'.repeat(64), snapshot_block: snapshotBlock, network,
         src_chain: 'BTC', src_action_index: 123, src_address: 'source',
         dest_chain: 'DOGE', dest_address: 'destination', tick: 'TOKEN', decimals: 8,
         amount: '30.00000000', effective_time: 1800000000, finalizing_view: 2,
@@ -86,8 +86,17 @@ describe('bridge revive admission persistence', function(){
         assert.equal(ValidatorIdentity.verify(transferCanonical(db.stored), signature, identity.getPubkeyHex()), true);
     });
 
-    it('keeps unarmed testnet UPDATE SQL and parameters byte-identical to develop', async function(){
-        const row = transfer('testnet');
+    it('stores every fresh admission column on testnet at its activation', async function(){
+        const row = transfer('testnet', 166100);
+        const db = rowDb({ ...row, status: 'retracted', admit_block_btc: 10,
+            admit_block_ltc: 20, admit_block_doge: 68024131 });
+        assert.equal(await db.insertBridgeTransfer(row), true);
+        for(const column of Database.BRIDGE_TRANSFER_COLUMNS.filter(c => c.startsWith('admit_block_')))
+            assert.equal(db.stored[column], row[column], column);
+    });
+
+    it('keeps testnet UPDATE SQL and parameters byte-identical below its activation', async function(){
+        const row = transfer('testnet', 166099);
         row.validator_signatures = '[]';
         const db = rowDb({ ...row, status: 'retracted', admit_block_doge: 68024131 });
         assert.equal(await db.insertBridgeTransfer(row), true);
@@ -106,12 +115,24 @@ describe('bridge revive admission persistence', function(){
         assert.equal(db.stored.admit_block_doge, 68024131);
     });
 
+});
+
+describe('bridge revive admission registry row', function(){
     it('registers the network thresholds and activates at the snapshot boundary', function(){
-        assert.deepEqual(gates.get(KEY), { mainnet: 981500, testnet: 9999999999, regtest: 0 });
+        assert.deepEqual(gates.get(KEY), {
+            mainnet: 981500,
+            'BTC:testnet': 166100,
+            'LTC:testnet': 5162100,
+            'DOGE:testnet': 68162700,
+            testnet: 9999999999,
+            regtest: 0
+        });
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 0, null), false);
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981499, null), false);
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981500, null), true);
-        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 9999999998, null), false);
-        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 9999999999, null), true);
+        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166099, null), false);
+        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166100, null), true);
+        assert.equal(gates.activeAt(KEY, 'testnet', null, 9999999998, null), false);
+        assert.equal(gates.activeAt(KEY, 'testnet', null, 9999999999, null), true);
     });
 });

@@ -47,14 +47,21 @@ const badValues = [
 ];
 
 function registerSchemaShapeTests() {
-    it('pins mainnet and regtest activation at zero and leaves testnet unarmed', function () {
+    it('pins mainnet and regtest activation at zero and arms testnet at BTC 166100', function () {
         assert.deepEqual(gates.get('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION'), {
-            mainnet: 0, testnet: gates.UNARMED, regtest: 0
+            mainnet: 0,
+            'BTC:testnet': 166100,
+            'LTC:testnet': 5162100,
+            'DOGE:testnet': 68162700,
+            testnet: 166100,
+            regtest: 0
         });
         for (const network of ['mainnet', 'regtest']) {
             for (const height of [0, null, -1, NaN, 'invalid']) assert.equal(schemaActive(network, height), true);
         }
-        assert.equal(schemaActive('testnet', 1000000), false);
+        assert.equal(schemaActive('testnet', 166099), false);
+        assert.equal(schemaActive('testnet', 166100), true);
+        assert.equal(schemaActive('testnet', 1000000), true);
     });
 
     it('accepts every shipped coin schedule and staking policy', function () {
@@ -83,13 +90,20 @@ function registerSchemaShapeTests() {
 }
 
 function registerApplyScopeTests() {
-    it('preserves legacy peer apply on unarmed testnet while RPC input is validated', async function () {
+    it('preserves legacy peer apply on testnet below its activation while RPC input is validated', async function () {
         const { hub, rpc } = fixture(false, 'testnet');
         const config = document('GAS_SCHEDULE', 'not JSON', 'testnet');
-        await hub.applyConfig(config, 1000000);
+        await hub.applyConfig(config, 166099);
         assert.equal(hub.db.setParams.callCount, 1);
         hub.db.setParams.resetHistory();
         assert.ok((await rpc.updateconfig({ config })).error);
+        assert.equal(hub.db.setParams.callCount, 0);
+    });
+
+    it('validates peer apply on testnet at and above its activation', async function () {
+        const { hub } = fixture(false, 'testnet');
+        const config = document('GAS_SCHEDULE', 'not JSON', 'testnet');
+        await assert.rejects(hub.applyConfig(config, 166100));
         assert.equal(hub.db.setParams.callCount, 0);
     });
 
