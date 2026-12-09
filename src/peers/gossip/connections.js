@@ -134,7 +134,8 @@ class PeerConnections {
     }
 
     async start() {
-        let port = this.config.P2P_PORT || 10001;
+        let port = this.config.P2P_PORT === 0 || this.config.P2P_PORT === '0'
+            ? 0 : this.config.P2P_PORT || 10001;
         let host = this.config.P2P_HOST || '0.0.0.0';
 
         // Plain HTTP on this port answers ONLY the mirror-snapshot reads, and only
@@ -176,7 +177,8 @@ class PeerConnections {
 
         await new Promise((resolve, reject) => {
             this.httpServer.listen(port, host, () => {
-                logger.info('P2P listening on ' + host + ':' + port);
+                const boundPort = this.httpServer.address().port;
+                logger.info('P2P listening on ' + host + ':' + boundPort);
                 resolve();
             });
             this.httpServer.on('error', reject);

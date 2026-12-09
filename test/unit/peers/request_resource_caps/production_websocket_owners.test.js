@@ -38,28 +38,20 @@ const FRAME = Buffer.alloc(256 * 1024, 7);
 const INBOUND_CEILING = 16 * 1024 * 1024;
 const SILENT = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function freePort() {
-    const probe = net.createServer();
-    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
-    const { port } = probe.address();
-    await new Promise((resolve) => probe.close(resolve));
-    return port;
-}
-
 // Starts the API listener through startServer and answers each accepted feed socket.
 async function hubDbOwner() {
-    const port = await freePort();
     const before = new Set(process.listeners('SIGTERM').concat(process.listeners('SIGINT')));
     let server = null;
     const accepted = [];
     const ctx = {
         hub: { hubDbBroadcaster: { subscribers: new Set(), addSubscriber: async (ws) => { accepted.push(ws); } } },
         http: { createServer: (app) => { server = http.createServer(app); return server; } },
-        WebSocket, logger: SILENT, HUB_PORT: port, HUB_HOST: '127.0.0.1',
+        WebSocket, logger: SILENT, HUB_PORT: 0, HUB_HOST: '127.0.0.1',
         HUB_DB_KEEPALIVE_INTERVAL: 600000, TELEMETRY_ENABLED: false, hubConfig: {}
     };
     startServer((req, res) => res.end(), ctx, null);
     await new Promise((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+    const { port } = server.address();
     return {
         port, path: '/hub-db/subscribe', accepted,
         async stop() {
@@ -74,13 +66,13 @@ async function hubDbOwner() {
 
 // Starts the gossip listener through PeerManager.start and records each inbound socket.
 async function gossipOwner() {
-    const port = await freePort();
     const pm = new PeerManager({
-        P2P_VALIDATOR_ADDR: 'ws://hub:10001', P2P_PORT: port, P2P_HOST: '127.0.0.1',
+        P2P_VALIDATOR_ADDR: 'ws://hub:10001', P2P_PORT: 0, P2P_HOST: '127.0.0.1',
         REQUIRE_SIGNATURES: false, P2P_HEARTBEAT_INTERVAL: 600000, P2P_RECONNECT_BASE: 60000,
         P2P_MSG_DEDUP_TTL: 60000
     }, {});
     await pm.start();
+    const { port } = pm.httpServer.address();
     const accepted = [];
     pm.wss.on('connection', (ws) => accepted.push(ws));
     return { port, path: '/', accepted, stop: () => pm.stop() };

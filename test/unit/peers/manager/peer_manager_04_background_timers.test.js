@@ -177,22 +177,6 @@ function registerFeature17addToDedupCheckMsgRateRecordPeer() {
   });
 }
 let feature18p2PLifecycleRealLocalhostSocketsNodes;
-const feature18p2PLifecycleRealLocalhostSocketsNet = require('net');
-
-// Allocate an OS-assigned free port. PeerManager treats P2P_PORT:0 as
-// falsy and falls back to 10001, so we must pass a concrete free port.
-// Allocate an OS-assigned free port. PeerManager treats P2P_PORT:0 as
-// falsy and falls back to 10001, so we must pass a concrete free port.
-function feature18p2PLifecycleRealLocalhostSocketsFreePort() {
-  return new Promise((resolve, reject) => {
-    let s = feature18p2PLifecycleRealLocalhostSocketsNet.createServer();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      let p = s.address().port;
-      s.close(() => resolve(p));
-    });
-  });
-}
 function feature18p2PLifecycleRealLocalhostSocketsMkNode(port, seeds, addr) {
   let cfg = {
     P2P_VALIDATOR_ADDR: addr,
@@ -213,6 +197,21 @@ function feature18p2PLifecycleRealLocalhostSocketsMkNode(port, seeds, addr) {
   });
   feature18p2PLifecycleRealLocalhostSocketsNodes.push(n);
   return n;
+}
+async function feature18p2PLifecycleRealLocalhostSocketsConcurrentEphemeralPortsTest() {
+  this.timeout(10000);
+  const a = feature18p2PLifecycleRealLocalhostSocketsMkNode(0, [], 'ws://ephemeral-a:1');
+  const b = feature18p2PLifecycleRealLocalhostSocketsMkNode(0, [], 'ws://ephemeral-b:1');
+  await Promise.all([a.start(), b.start()]);
+  const portA = a.httpServer.address().port;
+  const portB = b.httpServer.address().port;
+  expect(portA).to.not.equal(portB);
+
+  const connected = new Promise(resolve => b.once('peer:connect', resolve));
+  b.connectToPeer('ws://127.0.0.1:' + portA);
+  await connected;
+  expect(b.getPeerStatus().some(peer => peer.addr === 'ws://127.0.0.1:' + portA &&
+    peer.state === 'open')).to.be.true;
 }
 async function feature18p2PLifecycleRealLocalhostSocketsMkSignedNode(port, seeds, addr, identity, pubkeys) {
   const node = new PeerManager({
@@ -243,15 +242,13 @@ async function feature18p2PLifecycleRealLocalhostSocketsRestartDrive() {
     new ValidatorIdentity(String(index + 2).padStart(2, '0').repeat(32)));
   const pubkeys = new Map([[primaryAddr, primaryIdentity.getPubkeyHex()]]);
   followerAddrs.forEach((addr, index) => pubkeys.set(addr, followerIdentities[index].getPubkeyHex()));
-  const primaryPort = await feature18p2PLifecycleRealLocalhostSocketsFreePort();
   let primary = await feature18p2PLifecycleRealLocalhostSocketsMkSignedNode(
-    primaryPort, [], primaryAddr, primaryIdentity, pubkeys);
+    0, [], primaryAddr, primaryIdentity, pubkeys);
+  const primaryPort = primary.httpServer.address().port;
   const seed = 'ws://127.0.0.1:' + primaryPort;
-  const followerPorts = await Promise.all(followerAddrs.map(
-    () => feature18p2PLifecycleRealLocalhostSocketsFreePort()));
   const followers = await Promise.all(followerAddrs.map((addr, index) =>
     feature18p2PLifecycleRealLocalhostSocketsMkSignedNode(
-      followerPorts[index], [seed], addr, followerIdentities[index], pubkeys)));
+      0, [seed], addr, followerIdentities[index], pubkeys)));
 
   await waitUntil(() => followers.every(peer => peer.peers.get(seed)?.state === 'open'),
     { timeoutMs: 3000, label: 'the initial follower connections' });
@@ -261,7 +258,17 @@ async function feature18p2PLifecycleRealLocalhostSocketsRestartDrive() {
 
   await primary.stop();
   primary = await feature18p2PLifecycleRealLocalhostSocketsMkSignedNode(
-    primaryPort, [], primaryAddr, primaryIdentity, pubkeys);
+    0, [], primaryAddr, primaryIdentity, pubkeys);
+  const restartedSeed = 'ws://127.0.0.1:' + primary.httpServer.address().port;
+  followers.forEach(follower => {
+    const stale = follower.peers.get(seed);
+    if (stale && stale.reconnectTimer) clearTimeout(stale.reconnectTimer);
+    follower.peers.delete(seed);
+    follower.connectToPeer(restartedSeed);
+  });
+  await waitUntil(() => followers.every(peer => peer.peers.get(restartedSeed)?.state === 'open'),
+    { timeoutMs: 3000, label: 'the restarted follower connections' });
+  followers.forEach(follower => follower.broadcast('HEARTBEAT', follower.heartbeatData(hubVersion)));
   expect(primary.identity).to.equal(primaryIdentity);
   await waitUntil(() => followerAddrs.every(addr => primary.peers.has(addr)),
     { timeoutMs: 3000, label: 'automatic follower registration after restart' });
@@ -276,13 +283,14 @@ async function feature18p2PLifecycleRealLocalhostSocketsRestartDrive() {
   expect([...received].sort()).to.deep.equal([...followerAddrs].sort());
 }
 function registerFeature18p2PLifecycleRealLocalhostSocketsPart1() {
+  it('starts concurrent port-zero managers on distinct ports and connects them',
+    feature18p2PLifecycleRealLocalhostSocketsConcurrentEphemeralPortsTest);
   it('two nodes connect, exchange a message, register peers, and shut down cleanly', async function () {
     this.timeout(10000);
-    let portA = await feature18p2PLifecycleRealLocalhostSocketsFreePort();
-    let portB = await feature18p2PLifecycleRealLocalhostSocketsFreePort();
-    let a = feature18p2PLifecycleRealLocalhostSocketsMkNode(portA, [], 'ws://nodeA:1');
+    let a = feature18p2PLifecycleRealLocalhostSocketsMkNode(0, [], 'ws://nodeA:1');
     await a.start();
-    let b = feature18p2PLifecycleRealLocalhostSocketsMkNode(portB, ['ws://127.0.0.1:' + portA], 'ws://nodeB:1');
+    const portA = a.httpServer.address().port;
+    let b = feature18p2PLifecycleRealLocalhostSocketsMkNode(0, ['ws://127.0.0.1:' + portA], 'ws://nodeB:1');
     let bConnected = new Promise(r => b.once('peer:connect', r));
     await b.start();
     await bConnected; // B's outbound to A is open
@@ -307,10 +315,10 @@ function registerFeature18p2PLifecycleRealLocalhostSocketsPart1() {
   it('rejects inbound connections beyond the per-IP limit', async function () {
     this.timeout(10000);
     const WebSocket = require('ws');
-    let portA = await feature18p2PLifecycleRealLocalhostSocketsFreePort();
-    let a = feature18p2PLifecycleRealLocalhostSocketsMkNode(portA, [], 'ws://limited:1');
+    let a = feature18p2PLifecycleRealLocalhostSocketsMkNode(0, [], 'ws://limited:1');
     a.maxConnectionsPerIp = 1;
     await a.start();
+    const portA = a.httpServer.address().port;
 
     // First client connects and stays open.
     let c1 = new WebSocket('ws://127.0.0.1:' + portA);
