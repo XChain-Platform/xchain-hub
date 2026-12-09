@@ -8203,6 +8203,17 @@
       "fb90864eace27667aaf15a4a1dfba013616a94249a84f77853c0e66fc65236ef",
       "27f20ea815b81ca4ffeac02390dc8a54b9b9e086403e1c3d780576c4a9872417"
     ],
+    "8599f4bee913bd6c": [
+      "6d49c1b167561c45666abef6a05e565c17b524ffa68e561903d7f9fbe7b821de",
+      "cee11fa8097d0b4b749d042dd2ea6dec750c08424913e727a29a4062395cee06",
+      "8f35077f45c233f68bcd07770db9e37301b1546f97dd42bcd1edd92ac2b5847f",
+      "b5a4b543b9814135e91a99cd14bb74ed0ceeecf5edcaf68b86ccb552642b96cd",
+      "7364e5780eaa94ada340d971923557aa572affe41ac5eae2531cc924e85057bc",
+      "130f126e7734037520a6c11a0152c6d087099291fdf97d65310ab34463c3cd3b",
+      "0a4c728173d2ff9ecc50121a1ea7fc6582ed53b396815f3da66b79ba32efa88d",
+      "c86642618849b6169bc94cc64adfed478c3069ea70d0b649be5d5ed4063967e7",
+      "7b4ac008a06d71bb7747c3e8ddddb5a4ab2652237833b7bf45cf2a9d24107c91"
+    ],
     "85f9ad3514ce7fcd": [
       "de72af7a6ecf3b85a72577cd63bfa079139d709f3b0966b96e3e18cefb26bb4c",
       "8b0f274203262f3ed24fae9575b079124257beb288d0b7594de9de920b26e388",
@@ -10237,15 +10248,6 @@
       "6b716019a358a8d854d40e1cd5cd795c24be3f04fcd85791db2d05ce35a16ce2",
       "c1f88cbe3032845b9e22864e43f82d30f572a27b1011e368dd715f67a46a5b2e"
     ],
-    "a84c93e03344d78b": [
-      "7553fb1bf17c13e2d64af16436ea387ad150a39ec0d57689669c690b01c8b11c",
-      "3da97fd676e4f643ac3119d91498d0efc0e1a51adc428d69fcc1992221a3eeaa",
-      "bfc51213d1712c5eb01c55be041c8154fd0d47b14f8b42224684531d6c166fb9",
-      "31ce8bd839edf09877cc8244c2b7b40495bd75ca7f6d01cb6dc87a5614ff2255",
-      "dec93b1649231471d77fcaaae6b79cbeedc79949d38ec88fa746afce7790bf84",
-      "a7d6cbfe633403eb860942fe3f2c8f6242fce24ee580b784352b6cc1bb34f43c",
-      "2035189d2e6126d18fee0fe5f8a03be99f04535d4aa8fc17f957a1f034873864"
-    ],
     "a8623163eaef671e": [
       "f38bc78eee48c1fe15cb78cfa891dc74dbc076a6a6df08654b3bbf1399be5e12",
       "fcee626fef9613df40ab13b682ce467805ed93a139aca61460c71cefe2f8573b",
@@ -11177,10 +11179,6 @@
       "ee32fd77b70a5f4cf3e70e944c807ee9487b9049be2ee92464daf6626328f0fe",
       "351299f5317eeb08af9ffb30b94c0f108d0b788ebe4b575ea492de00dae8e81f"
     ],
-    "b961d9ae93e3b163": [
-      "39a1199e9685740f3674c4ea3b685b32bb2f57a07df727e58dc7eca9f3033225",
-      "4cffcde9254a0acfa203e00427687becb6c306a5acdc1e85cd5589ee1c25a591"
-    ],
     "b97cfc11de3c8a0d": [
       "273ed52461b2ec704a57d1f3ca70aace799c94ff33e402ad99108dacbb439751",
       "070827c1854b79ea28829d8f7eb9d5d4a8b24e380e94ed92579fd71488c13deb",
@@ -11578,6 +11576,11 @@
       "9b0f5a4dac15583aa4ce780e88765791f36ce6774c5fc3986903221d0d1bc339",
       "bcf28a875a183cb92ae271fce33c0a67c3e8ab83a8dd07808f6cd3f0c098a6d9",
       "eec3c6aec44ae5ade05ad1193badb315cf7b4992ffa2ce201e731b4527510f4e"
+    ],
+    "c05bb238c5016e0d": [
+      "39a1199e9685740f3674c4ea3b685b32bb2f57a07df727e58dc7eca9f3033225",
+      "a07eaf3f6af85c7afaab5f34ab5609d29258018ecce73936229171394c089610",
+      "4cffcde9254a0acfa203e00427687becb6c306a5acdc1e85cd5589ee1c25a591"
     ],
     "c07a6e25fae9b719": [
       "c07a6e25fae9b7192dc0352c770b0dc9b232cd5266749d164b47ba0a4c7db05d"
@@ -13172,6 +13175,20 @@
     "dd9f07cbf545feb6": [
       "0f2437a584cb338c7dab0bc125a25c047c77f8c7a697961ec5d6bbd94ae560ff",
       "d3b40e8ec8fb5f906d2414f6f3944598c7e816602a1566f947603775536a797f"
+    ],
+    "de26bd8da245051a": [
+      "396a4f3964672f691ef4bdadd2d8e88f41e36ae2683d4570a4098eae646a32bb",
+      "cd98a01774690bc31f94a272859fdfd3fa5de0736362b430b65edf1084c99ba0",
+      "85aac7f6b21f60daed908312e8f62747d9d288e5c009186be4c35df7ec71e331",
+      "352a77cf2c31d30e01e00a6ea828f5263aea1e2f36dda76506a66898bbb282e8",
+      "2c1854a7d28a993917374570dcde9337fa0c00587743539f65a38ae4f7a93545",
+      "7553fb1bf17c13e2d64af16436ea387ad150a39ec0d57689669c690b01c8b11c",
+      "bfc51213d1712c5eb01c55be041c8154fd0d47b14f8b42224684531d6c166fb9",
+      "31ce8bd839edf09877cc8244c2b7b40495bd75ca7f6d01cb6dc87a5614ff2255",
+      "dec93b1649231471d77fcaaae6b79cbeedc79949d38ec88fa746afce7790bf84",
+      "2035189d2e6126d18fee0fe5f8a03be99f04535d4aa8fc17f957a1f034873864",
+      "0cfecd3cbca762a0b4c2b6922916b2a2855dd899320d0149afa3f5bc067564ba",
+      "4e3f5247d2db39c1eed486e59ed14453924403b82ea38d3c863152d344a893ce"
     ],
     "deb9f07db4b891c3": [
       "4501125b4aebd4498dd4664539d46504f8b646624c86241dfa6ebd0b68320ebc",
@@ -15235,8 +15252,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1276,
-      "titleCount": 11201,
+      "fileCount": 1277,
+      "titleCount": 11216,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15686,7 +15703,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_002_an_unknown_request.test.js": "238238c0906d351b",
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_003_a_malformed_payload.test.js": "49446a1672debfde",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
-        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "a84c93e03344d78b",
+        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
         "test/unit/attestation/response_mirror_era.test.js": "2dc4d1f1a95a7ba2",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
@@ -16324,17 +16341,18 @@
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
         "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
+        "test/unit/peers/hub_db/helpers/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "1f2659de29daa839",
         "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
-        "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
         "test/unit/peers/hub_db/peer_catchup_refusal_memo.test.js": "e71234ace26720b0",
         "test/unit/peers/hub_db/peer_catchup_schema_version.test.js": "243e6c8cd7ead3d7",
         "test/unit/peers/hub_db/peer_catchup_signer_set_only.test.js": "4914266dd27d9bea",
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
+        "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
         "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
@@ -16445,7 +16463,7 @@
         "test/unit/shared/admission/follower_admission_bound.test.js": "7c70b209a2630d31",
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
-        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "b961d9ae93e3b163",
+        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
@@ -16571,8 +16589,8 @@
       }
     },
     "test": {
-      "fileCount": 1276,
-      "titleCount": 11201,
+      "fileCount": 1277,
+      "titleCount": 11216,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17022,7 +17040,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_002_an_unknown_request.test.js": "238238c0906d351b",
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_003_a_malformed_payload.test.js": "49446a1672debfde",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
-        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "a84c93e03344d78b",
+        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
         "test/unit/attestation/response_mirror_era.test.js": "2dc4d1f1a95a7ba2",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
@@ -17660,17 +17678,18 @@
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
         "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
+        "test/unit/peers/hub_db/helpers/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "1f2659de29daa839",
         "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
-        "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
         "test/unit/peers/hub_db/peer_catchup_refusal_memo.test.js": "e71234ace26720b0",
         "test/unit/peers/hub_db/peer_catchup_schema_version.test.js": "243e6c8cd7ead3d7",
         "test/unit/peers/hub_db/peer_catchup_signer_set_only.test.js": "4914266dd27d9bea",
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
+        "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
         "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
@@ -17781,7 +17800,7 @@
         "test/unit/shared/admission/follower_admission_bound.test.js": "7c70b209a2630d31",
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
-        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "b961d9ae93e3b163",
+        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
@@ -17853,8 +17872,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1367,
-      "titleCount": 12117,
+      "fileCount": 1368,
+      "titleCount": 12132,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18395,7 +18414,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_002_an_unknown_request.test.js": "238238c0906d351b",
         "test/unit/attestation/response_mirror/attestation_response_mirror_gossip_003_a_malformed_payload.test.js": "49446a1672debfde",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
-        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "a84c93e03344d78b",
+        "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
         "test/unit/attestation/response_mirror_era.test.js": "2dc4d1f1a95a7ba2",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
@@ -19033,17 +19052,18 @@
         "test/unit/peers/hub_db/catchup_state.test.js": "04c9cbfc45715fc6",
         "test/unit/peers/hub_db/catchup_verifiers.test.js": "66a6d8913902653c",
         "test/unit/peers/hub_db/cross_chain_catchup_verifiers.test.js": "21b122e758b48759",
+        "test/unit/peers/hub_db/helpers/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/landing_watermark.test.js": "3b498e49d6209da8",
         "test/unit/peers/hub_db/landing_watermark_clear_frontier.test.js": "1f2659de29daa839",
         "test/unit/peers/hub_db/peer_catchup.test.js": "11895f5c6b702709",
         "test/unit/peers/hub_db/peer_catchup_feed_backoff.test.js": "9b40954fc85b2e14",
-        "test/unit/peers/hub_db/peer_catchup_harness.test.js": "790dca78158bc4c2",
         "test/unit/peers/hub_db/peer_catchup_lifecycle.test.js": "abde33e5e65888ff",
         "test/unit/peers/hub_db/peer_catchup_refusal_memo.test.js": "e71234ace26720b0",
         "test/unit/peers/hub_db/peer_catchup_schema_version.test.js": "243e6c8cd7ead3d7",
         "test/unit/peers/hub_db/peer_catchup_signer_set_only.test.js": "4914266dd27d9bea",
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
+        "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
         "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
@@ -19154,7 +19174,7 @@
         "test/unit/shared/admission/follower_admission_bound.test.js": "7c70b209a2630d31",
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
-        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "b961d9ae93e3b163",
+        "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
