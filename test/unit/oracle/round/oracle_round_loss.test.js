@@ -47,9 +47,30 @@ function snapshotOf(validators, blockIndex) {
 
     let sink, clock;
 
+    // The round numbers this suite drives, plus the one cause that names the start of a
+    // skipped range as its round. A record for any other round came from outside this file.
+    const OWN_ROUNDS = new Set([String(ROUND), String(ROUND + 1), '7']);
+
+    function ownRecord(line) {
+        if (line.includes('cause=round_numbers_skipped')) return true;
+        const m = /\bround=(\d+)/.exec(line);
+        return !m || OWN_ROUNDS.has(m[1]);
+    }
+
     function lost(cause) {
         return sink.lines.filter(l => l.includes('PBFT_DROP') && l.includes('reason=round_lost') &&
-                                      (!cause || l.includes('cause=' + cause)));
+                                      ownRecord(l) && (!cause || l.includes('cause=' + cause)));
+    }
+
+    // Engines and rounds the running test built, stopped before the clock goes.
+    const opened = { rounds: [], engines: [] };
+
+    async function closeOpened() {
+        for (const oc of opened.engines.splice(0)) {
+            for (const r of [...oc.roundWatchdogs.keys()]) oc.disarmRoundWatchdog(r);
+            await oc.stop();
+        }
+        for (const r of opened.rounds.splice(0)) await r.stop();
     }
 
     function counterValue(phase) {
@@ -207,6 +228,7 @@ function snapshotOf(validators, blockIndex) {
                     }
                 });
                 or = new OracleRound(hub);
+                opened.rounds.push(or);
                 storeSkipped = sinon.stub().resolves();
                 consensus = {
                     finalizeRound:      sinon.stub().resolves(),
@@ -256,6 +278,7 @@ function snapshotOf(validators, blockIndex) {
             };
             oc = new OracleConsensus(hub, oracleRound);
             oc.setValidatorSet(VALIDATORS_3);
+            opened.engines.push(oc);
         }
 
         async function abandonRound() {
@@ -358,7 +381,8 @@ function snapshotOf(validators, blockIndex) {
             });
             clock = sinon.useFakeTimers({ now: TIME * 1000, shouldAdvanceTime: false });
         });
-        afterEach(function () {
+        afterEach(async function () {
+            await closeOpened();
             clock.restore();
             sinon.restore();
             observability._resetObservability();
