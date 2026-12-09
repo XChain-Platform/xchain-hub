@@ -6753,6 +6753,21 @@
       "80cec9dde7c6b53785cc81a17636caa653ac3b9a0f479816802379c1ece9babe",
       "b3b4dbbd086c7b52349e58efa30e9ae4b406de07054ee36d378c2f20e026b6e5"
     ],
+    "6d8a13de15fd9a24": [
+      "77ebde2db2680ada8e6507bff1e5ac92b7fe2332538d8bd3a30d852a9e3ae4a1",
+      "55232adf29babbc6ad4b88570a4facd3e558e31367941f583e0e117b597a5556",
+      "e49cf0026e575347de2a4cb48f8f0fcc7f45a48128ee7a8e88a415d5be58c012",
+      "b85999bd8190f62e225d2aeb550290a8d1251b512f8485afb3f04a0798da5d75",
+      "24d26f0da9759b5ef0deb24a574bb0504738221e03af4cc61125565ced4810ea",
+      "479f4e5fa8e077d250d601f92a4aeec32c6ae2388b409997609005b88ac194e0",
+      "bd52cfdac2c361f42f2589a943974e424fb2b629fad0dd9cf4dc33796f314e53",
+      "0cbc56219ab185ef55965fca10afb5c8096579f2c80a0020776720a75010e95f",
+      "aed984e3a02406a71add422838d47ca8864c75534ec97d055f44eed883bb8348",
+      "26f84c53369dff7b8dab5cc11308edf48394a9c59b823f416256f1c5de09b163",
+      "2f09db6ee9a3d27d7a4970f94032cdb4e962bf3bbc2da1944a1e8d0f02eef091",
+      "323211c1921d1b96df9c23675c2e19c47c88d6255eb2f897d298a7b5833146f3",
+      "b33d8234012fe6b144e39ff4634c1982d3b7e43e66d6a72c0e06da722fd70c17"
+    ],
     "6d91a716110a66f9": [
       "7bfad76542fcd82d8547ec1a98d8b0275d0736ec484eccb6158de0f4907b4e76",
       "dadbee54675d22f24b75353af6adac27522fb54a92ed579cc40a1a3a61713c05",
@@ -13497,20 +13512,6 @@
       "9427e131a86c5a6cb43678cc6386f67856861f6fbac0d80f099dfebf6bbbbb89",
       "c89e3a75fa1abf42165ab9d5da71be321c5e0fe88ed84fefa6023b5c84a6acde"
     ],
-    "e3adea9a25b76840": [
-      "77ebde2db2680ada8e6507bff1e5ac92b7fe2332538d8bd3a30d852a9e3ae4a1",
-      "e49cf0026e575347de2a4cb48f8f0fcc7f45a48128ee7a8e88a415d5be58c012",
-      "b85999bd8190f62e225d2aeb550290a8d1251b512f8485afb3f04a0798da5d75",
-      "24d26f0da9759b5ef0deb24a574bb0504738221e03af4cc61125565ced4810ea",
-      "479f4e5fa8e077d250d601f92a4aeec32c6ae2388b409997609005b88ac194e0",
-      "bd52cfdac2c361f42f2589a943974e424fb2b629fad0dd9cf4dc33796f314e53",
-      "0cbc56219ab185ef55965fca10afb5c8096579f2c80a0020776720a75010e95f",
-      "aed984e3a02406a71add422838d47ca8864c75534ec97d055f44eed883bb8348",
-      "26f84c53369dff7b8dab5cc11308edf48394a9c59b823f416256f1c5de09b163",
-      "2f09db6ee9a3d27d7a4970f94032cdb4e962bf3bbc2da1944a1e8d0f02eef091",
-      "323211c1921d1b96df9c23675c2e19c47c88d6255eb2f897d298a7b5833146f3",
-      "b33d8234012fe6b144e39ff4634c1982d3b7e43e66d6a72c0e06da722fd70c17"
-    ],
     "e3c052bc281c1cb2": [
       "4b5269484dd79735525253e74b33bc4f66c869ed5a557007a8e2dda7313275b0",
       "42a1f03b1772c6b95d8be65e73520565c485bc5e0c833b83fab2b0c6887c6fd0",
@@ -15236,7 +15237,7 @@
         "ci:regression"
       ],
       "fileCount": 1276,
-      "titleCount": 11201,
+      "titleCount": 11202,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16359,7 +16360,7 @@
         "test/unit/peers/manager/peer_manager_01_reject_reason_for_a_dropped_inbound_message.test.js": "b8cfba2ce97ff1f4",
         "test/unit/peers/manager/peer_manager_02_handle_inbound_branches.test.js": "d720319f04edb8b7",
         "test/unit/peers/manager/peer_manager_03_register_inbound_peer_remove_inbound_peer.test.js": "645dfe782a530d63",
-        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "e3adea9a25b76840",
+        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "6d8a13de15fd9a24",
         "test/unit/peers/manager/peer_manager_05_message_subscriber_roster.test.js": "1108209f236e8a82",
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",
@@ -16572,7 +16573,7 @@
     },
     "test": {
       "fileCount": 1276,
-      "titleCount": 11201,
+      "titleCount": 11202,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17695,7 +17696,7 @@
         "test/unit/peers/manager/peer_manager_01_reject_reason_for_a_dropped_inbound_message.test.js": "b8cfba2ce97ff1f4",
         "test/unit/peers/manager/peer_manager_02_handle_inbound_branches.test.js": "d720319f04edb8b7",
         "test/unit/peers/manager/peer_manager_03_register_inbound_peer_remove_inbound_peer.test.js": "645dfe782a530d63",
-        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "e3adea9a25b76840",
+        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "6d8a13de15fd9a24",
         "test/unit/peers/manager/peer_manager_05_message_subscriber_roster.test.js": "1108209f236e8a82",
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",
@@ -17854,7 +17855,7 @@
     },
     "test:all": {
       "fileCount": 1367,
-      "titleCount": 12117,
+      "titleCount": 12118,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -19068,7 +19069,7 @@
         "test/unit/peers/manager/peer_manager_01_reject_reason_for_a_dropped_inbound_message.test.js": "b8cfba2ce97ff1f4",
         "test/unit/peers/manager/peer_manager_02_handle_inbound_branches.test.js": "d720319f04edb8b7",
         "test/unit/peers/manager/peer_manager_03_register_inbound_peer_remove_inbound_peer.test.js": "645dfe782a530d63",
-        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "e3adea9a25b76840",
+        "test/unit/peers/manager/peer_manager_04_background_timers.test.js": "6d8a13de15fd9a24",
         "test/unit/peers/manager/peer_manager_05_message_subscriber_roster.test.js": "1108209f236e8a82",
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",

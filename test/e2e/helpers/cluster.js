@@ -93,15 +93,6 @@ function buildApiContext(hub, p2pConfig) {
  * @param {object} overrides - Per-node config overrides
  * @returns {object} Cluster control object
  */
-// Counter for unique port allocation across cluster instances
-// Use high random base to avoid conflicts; never reuse within a test run
-let portCounter = 30000 + Math.floor(Math.random() * 5000);
-function nextPort() {
-    portCounter++;
-    if (portCounter > 50000) portCounter = 30001;
-    return portCounter;
-}
-
 function createCluster(nodeCount, overrides) {
     nodeCount = nodeCount || 1;
     overrides = overrides || {};
@@ -182,19 +173,12 @@ function createCluster(nodeCount, overrides) {
                 });
             });
 
-            // Pre-allocate unique P2P ports for all nodes
-            // (P2P_PORT: 0 is treated as falsy by PeerManager's || operator)
-            const p2pPorts = [];
-            for (let i = 0; i < nodeCount; i++) {
-                p2pPorts.push(nextPort());
-            }
-
-            // Phase 1: Create and start hubs with unique P2P ports
+            // Phase 1: Create and start hubs with OS-assigned P2P ports
             for (let i = 0; i < nodeCount; i++) {
                 const baseConfig = {
-                    P2P_PORT:                 p2pPorts[i],
+                    P2P_PORT:                 0,
                     P2P_HOST:                 '127.0.0.1',
-                    P2P_VALIDATOR_ADDR:       'ws://validator-' + i + ':' + p2pPorts[i],
+                    P2P_VALIDATOR_ADDR:       'ws://validator-' + i + ':1',
                     SIGNING_PRIVKEY_HEX:      keypairs[i].privkeyHex,
                     REQUIRE_SIGNATURES:       false,
                     SEED_NODES:               [],
@@ -231,7 +215,7 @@ function createCluster(nodeCount, overrides) {
                     config:   baseConfig,
                     server:   null,
                     apiPort:  null,
-                    p2pPort:  p2pPorts[i],
+                    p2pPort:  null,
                     keypair:  keypairs[i],
                     addr:     baseConfig.P2P_VALIDATOR_ADDR
                 });
@@ -240,7 +224,7 @@ function createCluster(nodeCount, overrides) {
             // Phase 2: Start P2P on all nodes
             for (let i = 0; i < nodeCount; i++) {
                 await nodes[i].hub.startP2P();
-                nodes[i].p2pPort = p2pPorts[i];
+                nodes[i].p2pPort = nodes[i].hub.getPeerManager().httpServer.address().port;
             }
 
             // Phase 3: For multi-node, connect peers manually
