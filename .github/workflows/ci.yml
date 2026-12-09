@@ -359,10 +359,12 @@ jobs:
       # and the lint-core parity titles changed with the regex nesting gate.
       # Both are re-taken again at their v1.0.0-train masters (SDK 1.0.1, sync 1.0.0):
       # the SDK reworded a file-assembly title and sync armed the DOGE mainnet floor.
+      # The hub baseline moves again past the testnet arming, which retitled the
+      # gate-registry, archive-digest and PBFT future-view tests.
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
-          ref: a9a98e1038823518520880c7909da550ae0561d9
+          ref: 309b4a5db39dbdb131600f03dfeefa2c892981f4
           path: suite-title-pins/hub/xchain-hub
 
       - name: Check out the re-taken SDK suite-title pin
