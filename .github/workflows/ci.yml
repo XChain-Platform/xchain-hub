@@ -362,7 +362,7 @@ jobs:
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
-          ref: 8f01fc6bffaa1f6f5bd4258f5b3af212503a8fde
+          ref: a9a98e1038823518520880c7909da550ae0561d9
           path: suite-title-pins/hub/xchain-hub
 
       - name: Check out the re-taken SDK suite-title pin
