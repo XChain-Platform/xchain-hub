@@ -178,7 +178,7 @@ class StateCheckpointEngine extends EventEmitter {
             logger.warn('StateCheckpointEngine: refusing to persist a TRUNCATED ' + capability +
                          ' capability snapshot at block ' + block +
                          ' (over the source cap; raise VALIDATOR_QUERY_LIMIT fleet-wide). No rows mirrored.');
-            return;
+            return 'truncated';
         }
         // Write the whole set in ONE statement. A per-row loop left the mirror PARTIAL
         // whenever any single INSERT threw, and a partial set carries no completeness
@@ -197,6 +197,7 @@ class StateCheckpointEngine extends EventEmitter {
                 () => this.db.getCapabilitySnapshot(block, capability, row.signing_pubkey, row.source),
                 'capability-snapshot broadcast gap');
         }
+        return rows.length > 0 ? 'written' : 'empty';
     }
 
     // Stream a row this hub has ALREADY committed to hub-DB mirror subscribers, and

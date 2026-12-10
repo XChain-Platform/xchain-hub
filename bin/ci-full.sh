@@ -227,15 +227,8 @@ run_tier "perf (test:perf)" env SOAK_DURATION_MS=15000 npm run test:perf
 # from its own location, so the sibling layout is what makes it check anything.
 run_tier "drift: chain-registry snapshot vs canonical wallet descriptors" \
   chain_registry_check
-consensus_pin_check() { (cd "$SELF" && node -e '
-  const coins = require("./src/coins");
-  for (const net of ["testnet", "regtest"]) {
-    const res = coins.verifyConsensusPin(net);
-    if (res && res.skipped) throw new Error("consensus pin unexpectedly unarmed for " + net);
-  }
-  console.log("consensus pin conformance OK (testnet, regtest)");
-'); }
-run_tier "drift: coin consensus-pin conformance (canonical bundle)" consensus_pin_check
+run_tier "drift: coin consensus-pin conformance (canonical bundle)" \
+  node "$SELF/bin/check-consensus-pin-conformance.js"
 # The hub owns src/observability/ and vendors it byte-for-byte into six consumers.
 # `--check` is cmp only (no npm install, no sibling module load), so the tier costs
 # a few dozen file compares; it treats an absent consumer as red, which is why the

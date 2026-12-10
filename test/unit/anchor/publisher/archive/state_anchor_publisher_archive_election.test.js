@@ -256,7 +256,7 @@ function registerSnapshotSetCase() {
         expect(v1s.length, 'exactly one v1 archive').to.equal(1);
         let v1 = v1s[0].split('|');
         expect(v1[10], 'wire SNAPSHOT_BLOCK').to.equal('100');
-        let sigCount = Number(v1[16]);
+        const sigCount = Number(v1[16]);
         let snapPubkeys = new Set(snapSet.map(v => v.pubkey));
         let signers = [];
         for (let i = 0; i < sigCount; i++) signers.push(v1[17 + 2 * i]);

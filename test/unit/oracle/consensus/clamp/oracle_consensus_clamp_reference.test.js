@@ -33,6 +33,7 @@ const {
 } = require('../../../../helpers/fixtures');
 const ocrMod = require('../../../../../src/oracle_clamp_reference_activation.js');
 const ARMED = ocrMod.ORACLE_CLAMP_REFERENCE_ACTIVATION.testnet;
+const MAINNET_ARMED = ocrMod.ORACLE_CLAMP_REFERENCE_ACTIVATION.mainnet;
 
 // Both sides of the divergence the gate switches between, derived from the two
 // candidate references rather than hardcoded, so a change to the per-round bound
@@ -117,8 +118,8 @@ function registerOracleConsensusTheClampReferenceIsAlignedTSuite1Part1() {
     expect(price).to.not.equal(ALIGNED);
     expect(oracleConsensusTheClampReferenceIsAlignedTSuite1Oc.lastFinalizedRoundFor('BTC/USD'), 'no round-aligned re-read ran').to.equal(99);
   });
-  it('keeps the stale timer-only reference on unratified mainnet at any height', async function () {
-    const price = await oracleConsensusTheClampReferenceIsAlignedTSuite1RunStraddledRound('mainnet', 9999999);
+  it('keeps the stale timer-only reference on mainnet one block below the height', async function () {
+    const price = await oracleConsensusTheClampReferenceIsAlignedTSuite1RunStraddledRound('mainnet', MAINNET_ARMED - 1);
     expect(price).to.equal(STALE);
     expect(oracleConsensusTheClampReferenceIsAlignedTSuite1Oc.lastFinalizedRoundFor('BTC/USD')).to.equal(99);
   });
@@ -249,9 +250,9 @@ function registerOracleConsensusTheProposeSideClampReferencSuite2Part1() {
   });
 }
 function registerOracleConsensusTheProposeSideClampReferencSuite2Part2() {
-  it('does not touch the reference on unratified mainnet', async function () {
+  it('does not touch the reference on mainnet one block below the height', async function () {
     oracleConsensusTheProposeSideClampReferencSuite2Hub.network = 'mainnet';
-    await oracleConsensusTheProposeSideClampReferencSuite2Oc.handlePropose(oracleConsensusTheProposeSideClampReferencSuite2Propose(9999999));
+    await oracleConsensusTheProposeSideClampReferencSuite2Oc.handlePropose(oracleConsensusTheProposeSideClampReferencSuite2Propose(MAINNET_ARMED - 1));
     expect(oracleConsensusTheProposeSideClampReferencSuite2Refresh.called).to.be.false;
   });
 

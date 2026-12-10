@@ -88,6 +88,12 @@ const ADMISSION_WATERMARK_TABLES = Object.freeze({
     oracle_prices:              Object.freeze({ chains: null,                      round: 'oracle' }),
     attestation_responses:      Object.freeze({ chains: Object.freeze(['BTC']),     round: 'attest' }),
     anchor_reward_attestations: Object.freeze({ chains: Object.freeze(['BTC']),     round: 'anchor' }),
+    // The capability coverage watermark: heights.capability_snapshots.BTC is the highest BTC
+    // block through which this hub holds, or resolved empty, every `attestation` and `price`
+    // capability snapshot. No round bounds it: the entry IS the cap, the aggregator's
+    // evidence-based coverage mark, with no tip trail and no stored floor behind it, so a
+    // hub without a mark publishes no entry.
+    capability_snapshots:       Object.freeze({ chains: Object.freeze(['BTC']),     round: null, capIsClaim: true }),
 });
 
 class AdmissionHeightWatermark {
@@ -143,7 +149,7 @@ class AdmissionHeightWatermark {
     roundTerminalMs(table){
         let spec = Object.prototype.hasOwnProperty.call(ADMISSION_WATERMARK_TABLES, String(table))
             ? ADMISSION_WATERMARK_TABLES[String(table)] : null;
-        if(!spec) return null;
+        if(!spec || !spec.round) return null;
         return this.roundWindows[spec.round];
     }
 
@@ -285,6 +291,11 @@ class AdmissionHeightWatermark {
             let chains = spec.chains || this.federationChains;
             let entry  = {};
             for(let c of chains){
+                if(spec.capIsClaim){
+                    let claim = this._caps.get(table + '|' + c);
+                    if(Number.isSafeInteger(claim) && claim >= 0) entry[c] = claim;
+                    continue;
+                }
                 let settled = this.settledHeight(c, now - window);
                 // One BELOW the settled tip: the observation proves the tip was at or below
                 // settled - 1 before it was recorded, which is what the claim needs.

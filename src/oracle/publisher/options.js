@@ -24,6 +24,7 @@
 
 'use strict';
 
+const path = require('path');
 const hubConfig = require('../../config');
 const { AtMostOnce } = require('../../lib/guards/idempotent_broadcast.js');
 const SpendGuard    = require('../../lib/spend_guard.js');
@@ -65,7 +66,9 @@ module.exports = {
 
     // The durable file paths and the counters getStats reports.
     initQueueState(cfg) {
-        this.queuePath          = hubConfig.PUBLISHER_QUEUE_PATH || cfg.PUBLISHER_QUEUE_PATH || './data/publisher-queue.jsonl';
+        const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
+        this.queuePath = hubConfig.PUBLISHER_QUEUE_PATH || cfg.PUBLISHER_QUEUE_PATH ||
+                         path.join(dataDir, 'publisher-queue.jsonl');
         // Append-only sink for rounds that exhaust maxAttempts. Kept next to the
         // queue so operators find both together; never truncated (open 'a').
         this.deadLetterPath     = this.queuePath.replace(/\.jsonl$/, '') + '.deadletter.jsonl';

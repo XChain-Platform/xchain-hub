@@ -302,12 +302,12 @@ class Consensus {
     }
 
     // Never write node-local keys from a round, whoever led it.
-    async applyConfig(config) {
+    async applyConfig(config, blockHeight = 0) {
         if (hasNodeLocalParams(config)) {
             logger.warn('PBFT: ignoring node-local config keys in a consensus round');
             config = sharedConfigOnly(config);
         }
-        await this.hub.applyConfig(config);
+        await this.hub.applyConfig(config, blockHeight);
     }
 
     // Calculate quorum size: legacy live-set computation, used as a

@@ -60,9 +60,11 @@ const retractPart             = require('./price_aggregator/retract.js');
 const chainRestorePart        = require('./price_aggregator/chain_restore.js');
 const capabilityDerivationPart = require('./price_aggregator/capability_derivation.js');
 const capabilityPersistPart   = require('./price_aggregator/capability_persist.js');
+const capabilityCoveragePart  = require('./price_aggregator/snapshot_coverage/capability_coverage.js');
 
 const PARTS = [ingestGuardsPart, roundIngestPart, batchIngestPart, singleIngestPart,
-               retractPart, chainRestorePart, capabilityDerivationPart, capabilityPersistPart];
+               retractPart, chainRestorePart, capabilityDerivationPart, capabilityPersistPart,
+               capabilityCoveragePart];
 
 class PriceAggregator extends EventEmitter {
 
@@ -100,11 +102,25 @@ class PriceAggregator extends EventEmitter {
         // height covered for `price` says nothing about whether `attestation` was
         // resolved there, and collapsing them would mark three capabilities covered on
         // the strength of a fourth. Every set is pruned to the lookback window on every
-        // pass, so none can grow past it.
+        // pass, except that the coverage pair keeps the heights above its mark until the
+        // mark passes them (capabilityPruneFloor).
         this._priceCapDeriveTimer   = null;
         this._priceCapDeriveRunning = false;
         this._capDerivedBlocks      = new Map();
         this._capWarnedBlocks       = new Map();
+        // The capability coverage mark (price_aggregator/snapshot_coverage/capability_coverage.js):
+        // the covered-through height, the one-shot read of the stored mark, whether it has
+        // read, and the last value stored, which a store only ever raises.
+        this._capCoverageMark       = null;
+        this._capCoverageLoad       = null;
+        this._capCoverageLoaded     = false;
+        this._capCoverageStored     = null;
+        // The hub's BTC tip as last resolved, and when the mark last moved: the heartbeat
+        // carries the tip, and the stall bound withdraws the advertisement when the mark
+        // sits still (capabilityCoverageStalled).
+        this._capCoverageTip         = null;
+        this._capCoverageProgressAt  = Date.now();
+        this._capCoverageStallLogged = false;
         // Counters for the diagnostics tier, same posture as the ingest counters above.
         this.priceCapabilityBlocksDerived = 0;
         this.priceCapabilityRowsDerived   = 0;

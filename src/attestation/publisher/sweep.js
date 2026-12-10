@@ -24,6 +24,7 @@
 
 const axios    = require('axios');
 const nodeUtil = require('node:util');
+const { isChainEraRequest } = require('../response_mirror_era.js');
 const { PENDING_PAGE_LIMIT } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -93,7 +94,7 @@ module.exports = {
 
         let broadcaster = this.getBroadcaster();
         let now  = Date.now();
-        let drop = new Set();     // request IDs to remove (landed/expired or re-broadcast)
+        let drop = new Set();     // request IDs whose durable entries are no longer needed
         let replayed = 0;
 
         for (let entry of entries){
@@ -111,25 +112,30 @@ module.exports = {
                 continue;
             }
 
-            let spendToken = await this.armReplaySend(rid, entryStatus, drop);
+            let spendToken = await this.armReplaySend(rid, entryStatus, drop, entry, pendingIds);
             if (!spendToken) continue;
 
             replayed += await this.replayEntry(entry, rid, entryStatus, rank, broadcaster, spendToken, drop);
         }
 
+        this.settleChainEraRepublishes(drop);
         if (drop.size > 0) this.removeFromQueue(drop);
         if (replayed > 0) logger.info('AttestationPublisher: replay/failover re-broadcast ' + replayed + ' finalized response(s)');
     },
 
     // The durable half of the decision to spend on a replay, in the order it ran
     // inline. Returns the spend reservation, or null when the entry stays queued.
-    async armReplaySend(rid, entryStatus, drop){
+    async armReplaySend(rid, entryStatus, drop, entry, pendingIds){
         // The guard the pending-set check above cannot give us. A
         // response the PREVIOUS process broadcast is still pending here (accepted
         // but unmined), and both in-process guards died with that process, so
         // without a durable marker this sweep pays a second BTC fee for it.
         let gate = await this.durableSendGate(rid, entryStatus);
-        if (gate === 'sent'){ drop.add(rid); return null; }
+        if (gate === 'sent'){
+            let disposition = await this.chainEraReplayDisposition(rid, entryStatus, entry, pendingIds);
+            if (disposition === 'landed'){ drop.add(rid); return null; }
+            if (disposition !== 'republish') return null;
+        }
         if (gate === 'defer') return null;   // retained, retried on a later sweep
 
         // Per-window BTC spend ceiling. When exhausted, retain the
@@ -153,6 +159,45 @@ module.exports = {
         return spendToken;
     },
 
+    // A confirmed publication marker normally closes the spend forever. Chain-era
+    // responses are different: a BTC reorg can remove the v7 and return its request
+    // to pending. Reopen exactly that publication when the encoder confirms the marked
+    // txid is now unknown, or when it is mined where it provably did not bind
+    // (chainEraUnboundProof). A mempool answer, any other chain answer and an
+    // unavailable lookup keep the marker closed and retain the WAL entry for a later pass.
+    async chainEraReplayDisposition(rid, entryStatus, entry, pendingIds){
+        if(entryStatus !== 'ok' || !entry ||
+           !isChainEraRequest(this.hub && this.hub.network, Number(entry.requestBlock))) return 'landed';
+        // durableSendGate marks a confirmed row in process. Chain-era rows must
+        // remain eligible for this status check on the next pass when lookup fails.
+        this._publishedRequests.delete(rid);
+        this._publishedRequests.delete(this.publicationKey(rid, entryStatus));
+        let marker;
+        try {
+            marker = await this.getPublishedMarker(rid);
+        } catch(e){
+            logger.warn('AttestationPublisher: cannot re-check chain-era marker for ' + rid.substring(0,16) +
+                        '...; retaining queued response: ' + (e && e.message ? e.message : e));
+            return 'hold';
+        }
+        let txid = marker && marker.txid;
+        if(typeof txid !== 'string' || !/^[0-9a-f]{64}$/.test(txid) ||
+           !this.encoder || typeof this.encoder.getTxStatus !== 'function') return 'hold';
+        let location;
+        try {
+            location = await this.encoder.getTxStatus(txid);
+        } catch(e){
+            logger.warn('AttestationPublisher: chain-era transaction lookup failed for ' + rid.substring(0,16) +
+                        '...; retaining queued response: ' + (e && e.message ? e.message : e));
+            return 'hold';
+        }
+        let why = (location && location.status === 'unknown') ? 'unknown after a BTC reorg' : null;
+        if(!why && location && location.status === 'chain')
+            why = await this.chainEraUnboundProof(rid, txid, pendingIds);
+        if(!why) return 'hold';
+        return this.admitChainEraRepublish(rid, txid, why) ? 'republish' : 'hold';
+    },
+
     // This entry's step-in rank, or null when the sweep must leave it alone: it is
     // already published, already landed, an aged-out advisory row, not ours, or not yet
     // eligible. Drops what the queue no longer needs to hold, and nothing here awaits.
@@ -161,7 +206,9 @@ module.exports = {
         // lifetime, it is only still on the queue because a prior tick's rewrite
         // failed to truncate it. Re-broadcasting would spend a BTC fee twice, so
         // drop the stale entry without re-sending (mirrors OraclePublisher).
-        if (this.isPublishedInProcess(rid, entryStatus)){
+        let chainEra = entryStatus === 'ok' && isChainEraRequest(
+            this.hub && this.hub.network, Number(entry.requestBlock));
+        if (!chainEra && this.isPublishedInProcess(rid, entryStatus)){
             logger.warn('AttestationPublisher: ' + rid.substring(0,16) + '... (' + entryStatus + ') already broadcast this process lifetime; dropping stale queue entry without re-broadcast (a prior queue rewrite must have failed)');
             drop.add(rid);
             return null;
@@ -223,8 +270,8 @@ module.exports = {
     },
 
     // One eligible entry re-broadcast, with the fee-bearing bookkeeping settled the
-    // way the live path settles it. Returns 1 when the entry went out and was dropped
-    // from the queue, 0 when it stays for a later sweep.
+    // way the live path settles it. Returns 1 when the entry went out. Chain-era
+    // entries stay queued until the request leaves the pending set.
     async replayEntry(entry, rid, entryStatus, rank, broadcaster, spendToken, drop){
         let replayed = 0;
         try {
@@ -234,10 +281,12 @@ module.exports = {
             this._publishedRequests.mark(this.publicationKey(rid, entryStatus));
             this.spendGuard.commit(spendToken);   // the reservation IS the recorded spend
             this._ambiguousSends.delete(rid);
+            this.noteChainEraRepublishSent(rid);
             await this.markPublished(rid, result && result.txid, entryStatus);   // restart-surviving marker
             this.recordSpend(rid, result && result.txid, rank === 0 ? 'sweep-leader' : 'sweep-stepin');
             replayed++;
-            drop.add(rid);
+            if(!isChainEraRequest(this.hub && this.hub.network, Number(entry.requestBlock)))
+                drop.add(rid);
             logger.info('AttestationPublisher: ' + (rank === 0 ? 're-broadcast leader' : 'stepped in (rank ' + rank + ')') +
                         ' for ' + rid.substring(0,16) + '... txid=' + (result && result.txid ? result.txid : '?'));
         } catch (e) {
@@ -250,6 +299,7 @@ module.exports = {
                 // for it rather than handed the allowance back.
                 this.spendGuard.commit(spendToken);
                 this._ambiguousSends.set(rid, Date.now());
+                this.noteChainEraRepublishSent(rid);
                 logger.error(nodeUtil.format('AttestationPublisher: AMBIGUOUS replay failure for ' + rid.substring(0,16) +
                               '... (tx may have reached the BTC node); deferring re-broadcast: ', e));
             } else {
@@ -267,12 +317,15 @@ module.exports = {
 
     // Sweep the indexer's pending attestation_requests into a Set of request IDs.
     // Returns null on any failure (indexer unreachable / error) so callers can
-    // distinguish "nothing pending" (empty Set) from "couldn't determine".
+    // distinguish "nothing pending" (empty Set) from "couldn't determine". The Set
+    // carries requestRows (rid to block, deadline and the tip of the page it came on).
     async fetchPendingRequestIds(){
         let url = await this.resolveBtcIndexerUrl();
         if (!url) return null;
 
         let ids = new Set();
+        const rows = new Map();
+        Object.defineProperty(ids, 'requestRows', { value: rows });
         let cursor = null;
         // Page through the full pending queue. Bounded by a generous page cap so a
         // pathological indexer response can't spin forever.
@@ -296,9 +349,12 @@ module.exports = {
             let result = res && res.data && res.data.result;
             if (!result || result.error) return null;
             let requests = result.requests || [];
+            const latest = Number(result.latest_block_index);
             for (let r of requests){
                 let rid = String(r.request_id || '').toLowerCase();
-                if (rid) ids.add(rid);
+                if (!rid) continue;
+                ids.add(rid);
+                rows.set(rid, { block: Number(r.block_index), deadline: Number(r.deadline_block), latest: latest });
             }
             if (requests.length < PENDING_PAGE_LIMIT) break;
             let last = requests[requests.length - 1];

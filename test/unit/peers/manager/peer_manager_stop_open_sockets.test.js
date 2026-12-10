@@ -15,7 +15,6 @@
 // would hold shutdown open until the hub's 10 s forced exit, so stop() destroys
 // those sockets itself.
 
-const net         = require('net');
 const sinon       = require('sinon');
 const { expect }  = require('chai');
 const WebSocket   = require('ws');
@@ -35,17 +34,6 @@ const PeerManager = require('../../../../src/peers/manager');
         } catch (e) {
             return 'hung';
         }
-    }
-
-    // P2P_PORT 0 falls back to the default 10001, which another suite may still
-    // hold, so pick a free port first.
-    function freePort() {
-        return new Promise((resolve) => {
-            let probe = net.createServer().listen(0, '127.0.0.1', () => {
-                let p = probe.address().port;
-                probe.close(() => resolve(p));
-            });
-        });
     }
 
     async function connect(path) {
@@ -71,10 +59,9 @@ const PeerManager = require('../../../../src/peers/manager');
 
     function peermanagerStopOpenSocketsSuite1() {
         beforeEach(async function () {
-            port = await freePort();
             pm = new PeerManager({
                 P2P_VALIDATOR_ADDR: 'ws://self:10002',
-                P2P_PORT: port,
+                P2P_PORT: 0,
                 P2P_HOST: '127.0.0.1',
                 SEED_NODES: [],
                 REQUIRE_SIGNATURES: false,
@@ -83,6 +70,7 @@ const PeerManager = require('../../../../src/peers/manager');
                 P2P_DEDUP_PRUNE_INTERVAL: 3600000
             }, { doQuery: sinon.stub().resolves([]) });
             await pm.start();
+            port = pm.httpServer.address().port;
         });
         afterEach(function () { sinon.restore(); });
         it('stop() resolves while a silent gossip peer is connected', stopResolvesWithASilentGossipPeerTest1);

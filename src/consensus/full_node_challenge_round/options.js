@@ -23,6 +23,7 @@
 
 'use strict';
 
+const path               = require('path');
 const EncoderClient      = require('../../peers/encoder_client.js');
 const SpendGuard         = require('../../lib/spend_guard.js');
 // Pinned coin registry: the single source for the consensus-relevant FULLNODE
@@ -107,6 +108,11 @@ function resolveOperationalKnobs(self, cfg){
     self.enabled       = String(hubConfig.FULLNODE_ENABLED || fn.ENABLED || 'true') !== 'false';
     self.pollMs        = parseInt(hubConfig.FULLNODE_POLL_MS    || fn.POLL_MS    || '30000');
     self.collectMs     = parseInt(hubConfig.FULLNODE_COLLECT_MS || fn.COLLECT_MS || '20000');
+    // A lost SIGN_REQ costs the verdict, so the leader repeats it a fixed number of
+    // times, spaced out, and stops there. Local timing only: it changes when bytes
+    // are sent, never which bytes, so it is not a consensus input.
+    self.signReqResendMax = 3;
+    self.signReqResendMs  = 60000;
 }
 
 // The genesis verifier set, from the same pinned registry block as the params.
@@ -180,8 +186,9 @@ function initVerdictRail(self, cfg){
     // anchor_txid IS NULL row); this path had only a post-success console.log, so
     // a crash mid-flight left nothing but stdout retention to say a fee had been
     // committed. Same JSONL-plus-fsync shape and path idiom as AttestationPublisher.
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
     self.spendLogPath = hubConfig.FULLNODE_SPEND_LOG_PATH || cfg.FULLNODE_SPEND_LOG_PATH ||
-                        './data/fullnode-verdict.spend.jsonl';
+                        path.join(dataDir, 'fullnode-verdict.spend.jsonl');
 }
 
 // The empty round state a fresh engine starts from.

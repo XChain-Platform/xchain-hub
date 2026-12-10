@@ -273,9 +273,9 @@ describe('StateCheckpointEngine: follower co-sign declines are counted and named
             const broadcasts = [];
             engine.peerManager.broadcast = (...args) => broadcasts.push(args);
             const canonical = StateCheckpointEngine.canonicalCheckpoint(cp);
-            const lines = await warnsDuring(() => {
-                StateCheckpointEngine.prototype.coSignAgainstOwnBlock.call(engine, cp, canonical, bh, pk(follower));
-                StateCheckpointEngine.prototype.coSignAgainstOwnBlock.call(engine, cp, canonical, bh, pk(follower));
+            const lines = await warnsDuring(async () => {
+                await StateCheckpointEngine.prototype.coSignAgainstOwnBlock.call(engine, cp, canonical, bh, pk(follower));
+                await StateCheckpointEngine.prototype.coSignAgainstOwnBlock.call(engine, cp, canonical, bh, pk(follower));
             });
             expect(broadcasts, reason + ' stays fail-closed').to.deep.equal([]);
             expect(engine._cosignDeclines[reason]).to.equal(2);

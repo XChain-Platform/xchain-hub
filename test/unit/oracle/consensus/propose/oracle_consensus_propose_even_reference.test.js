@@ -26,6 +26,14 @@ const { VALIDATORS_3, VALIDATORS_4, VALIDATORS_7, buildSubmissions, makeCapabili
 const PAIR  = 'BTC/USD';
 const ROUND = 1;
 
+// Every engine a test builds, so the hooks below can stop each one. A handled PROPOSE arms a
+// watchdog and a pending-round timer on the engine, and an engine nobody stops leaves them
+// to fire inside whichever test file runs next.
+const built = [];
+
+// One engine per validator set and history, reused across the rounds of a test.
+const reusable = new Map();
+
 function makeEngine(validators, lastFinalized) {
     let hub = createMockHub();
     hub._peerManager.validatorPubkeys = new Set();
@@ -34,12 +42,52 @@ function makeEngine(validators, lastFinalized) {
     let oc = new OracleConsensus(hub, oracleRound);
     oc.setValidatorSet(validators);
     if (lastFinalized) oc._lastFinalizedPrices = new Map([[PAIR, lastFinalized]]);
+    built.push(oc);
     return { hub, oc, oracleRound };
+}
+
+// Drop everything the last round left on a reused engine, so the next round starts clean.
+function resetRound(engine) {
+    let { oc } = engine;
+    for (let round of [...oc.roundWatchdogs.keys(), ...oc.pendingRounds.keys(), ...oc.leaderTimers.keys()])
+        oc.clearRoundTracking(round);
+    for (let [, pending] of oc.pendingRounds) if (pending.timer) clearTimeout(pending.timer);
+    oc.pendingRounds.clear();
+    oc.roundReadyAt.clear();
+    oc.earlyMessages.clear();
+    oc.earlyMessageTtl.clear();
+    oc.removeAllListeners('oracle:propose-rejected');
+    return engine;
+}
+
+function engineFor(validators, lastFinalized) {
+    let key = validators.length + '|' + lastFinalized;
+    if (!reusable.has(key)) reusable.set(key, makeEngine(validators, lastFinalized));
+    return resetRound(reusable.get(key));
+}
+
+// Isolation for one describe block: engine timers run on a clock the test owns, and every
+// engine the test built is stopped before the clock goes, so nothing outlives the test.
+function isolateEngines() {
+    let sandbox;
+    beforeEach(function () {
+        sandbox = sinon.createSandbox();
+        sandbox.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    });
+    afterEach(async function () {
+        for (let oc of built.splice(0)) {
+            for (let round of [...oc.roundWatchdogs.keys()]) oc.disarmRoundWatchdog(round);
+            await oc.stop();
+        }
+        reusable.clear();
+        sandbox.restore();
+        sinon.restore();
+    });
 }
 
 // The round's submissions: the leader holds prices[0], the other validators the rest in order.
 function roundSubmissions(validators, prices) {
-    let leader = makeEngine(validators).oc.getLeader(ROUND);
+    let leader = engineFor(validators).oc.getLeader(ROUND);
     let others = validators.filter(v => v.addr !== leader.addr);
     let entries = [{ sender: leader.addr, pubkey: leader.pubkey, prices: [{ coinPair: PAIR, price: prices[0] }] }]
         .concat(others.map((v, i) => ({ sender: v.addr, pubkey: v.pubkey, prices: [{ coinPair: PAIR, price: prices[i + 1] }] })));
@@ -48,7 +96,7 @@ function roundSubmissions(validators, prices) {
 
 // One follower's verdict on `proposed`: whether it co-signed, and every reject event.
 async function followerVerdict(validators, round, follower, proposed, lastFinalized) {
-    let { hub, oc, oracleRound } = makeEngine(validators, lastFinalized);
+    let { hub, oc, oracleRound } = engineFor(validators, lastFinalized);
     hub._peerManager.validatorAddr = follower.addr;
     oracleRound.getSubmissions.returns(round.subs);
     let rejects = [];
@@ -62,7 +110,7 @@ async function followerVerdict(validators, round, follower, proposed, lastFinali
 // What the honest leader proposes for these submissions, and how many followers co-sign it.
 async function honestRound(validators, prices, lastFinalized) {
     let round = roundSubmissions(validators, prices);
-    let leaderOc = makeEngine(validators, lastFinalized).oc;
+    let leaderOc = engineFor(validators, lastFinalized).oc;
     let proposed = leaderOc.aggregateAll(round.subs).map(a => a.price)[0];
     let verdicts = [];
     for (let f of round.others) verdicts.push(await followerVerdict(validators, round, f, proposed, lastFinalized));
@@ -70,7 +118,7 @@ async function honestRound(validators, prices, lastFinalized) {
 }
 
 describe('OracleConsensus co-sign gate: an even reference set is measured to both middles', function () {
-    afterEach(function () { sinon.restore(); });
+    isolateEngines();
 
     it('co-signs an honest N=3 leader whose own submission is the median', async function () {
         let r = await honestRound(VALIDATORS_3, ['1.00000000', '1.00000000', '1.10400000']);
@@ -93,7 +141,6 @@ describe('OracleConsensus co-sign gate: an even reference set is measured to bot
                 let third = (1 + k / 100000).toFixed(8);
                 for (let order of [['1.00000000', '1.00000000', third], [third, '1.00000000', third]]) {
                     let r = await honestRound(VALIDATORS_3, order, hist);
-                    sinon.restore();   // each round builds fresh mock hubs; release the last ones
                     expect(r.cosigners, order.join(',') + ' hist=' + hist + ' proposed ' + r.proposed).to.equal(2);
                 }
             }
@@ -102,7 +149,7 @@ describe('OracleConsensus co-sign gate: an even reference set is measured to bot
 });
 
 describe('OracleConsensus co-sign gate: the both-middles band still bounds a dishonest proposal', function () {
-    afterEach(function () { sinon.restore(); });
+    isolateEngines();
 
     // Follower set {1.00000000, 1.10400000}: an honest leader publishes a value in
     // [1.0, 1.104], so the accept window is [1.0/1.05, 1.104/0.95] at the 5% band.
@@ -127,7 +174,6 @@ describe('OracleConsensus co-sign gate: the both-middles band still bounds a dis
         for (let k = 90000; k <= 120000; k += 137) {
             let proposed = (k / 100000).toFixed(8);
             let v = await verdictOn(proposed);
-            sinon.restore();
             let nearestHonest = Number(proposed) < 1 ? '1.00000000'
                 : (Number(proposed) > 1.104 ? '1.10400000' : proposed);
             let inBand = !devband.exceedsBand(nearestHonest, proposed, ORACLE_DEVIATION_THRESHOLD, 18);
@@ -150,13 +196,13 @@ describe('OracleConsensus co-sign gate: the both-middles band still bounds a dis
 });
 
 describe('OracleConsensus co-sign gate: a pair the leader did not submit keeps the mean reference', function () {
-    afterEach(function () { sinon.restore(); });
+    isolateEngines();
 
     // Followers hold 1.0 and 1.104 for BTC/USD and the leader priced only LTC/USD, so an
     // honest leader aggregates this same even set and publishes its mean, 1.052. The
     // both-middles window would let a dishonest leader reach 1.104/0.95 with no liveness gain.
     async function verdictOn(proposed) {
-        let leader = makeEngine(VALIDATORS_3).oc.getLeader(ROUND);
+        let leader = engineFor(VALIDATORS_3).oc.getLeader(ROUND);
         let others = VALIDATORS_3.filter(v => v.addr !== leader.addr);
         let subs = buildSubmissions([
             { sender: leader.addr, pubkey: leader.pubkey, prices: [{ coinPair: 'LTC/USD', price: '80.00000000' }] },

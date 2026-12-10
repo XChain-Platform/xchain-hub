@@ -16,6 +16,7 @@
 // never latch the slot, or the elected publisher's archive for the same wrapper
 // would be refused as a second payload.
 
+const BODY_SHA256 = 'a'.repeat(64);
 const { expect }       = require('chai');
 const proxyquire       = require('proxyquire');
 const arMod            = require('../../../../../src/consensus/gates/anchor_reward_gate.js');
@@ -51,7 +52,7 @@ function setup() {
     pub.recordObservedArchiveContent = () => {};
     function reqFrom(node, matchCount) {
         let cp = node.pub.cpFromRow(row);
-        let canonical = forms.foldArchiveCanonical(row, 7, matchCount, '0000000' + matchCount, 1);
+        let canonical = forms.foldArchiveCanonical(row, 7, matchCount, '0000000' + matchCount, 1, BODY_SHA256);
         return { data: {
             network: row.network, snapshot_block: Number(row.snapshot_block),
             publisher: node.pubkey, sig_pubkey: node.pubkey,
@@ -59,7 +60,7 @@ function setup() {
             body: node.pub.buildV7Payload([row], node.pubkey, []),
             sig: node.identity.sign(node.pub.attestationCanonical(cp, node.pubkey)),
             archive: { checkpoint: cp, wrapper_section_index: 0, batch_seq: 7, match_count: matchCount,
-                       batch_crc32: '0000000' + matchCount, total_chunks: 1, sig: node.identity.sign(canonical) }
+                       batch_crc32: '0000000' + matchCount, total_chunks: 1, body_sha256: BODY_SHA256, sig: node.identity.sign(canonical) }
         }};
     }
     return { leader, rogue, follower, reqFrom, claims, sent, realGetNextBatchSeq };
@@ -85,7 +86,7 @@ function registerWrapperSlotTests() {
         let { leader, rogue, follower, reqFrom, sent } = setup();
         let pub = follower.pub;
         delete pub.claimArchiveWrapperSlot;   // back to the durable first-writer-wins latch
-        let canonical = (n) => forms.foldArchiveCanonical(follower.db.checkpoints[0], 7, n, '0000000' + n, 1);
+        let canonical = (n) => forms.foldArchiveCanonical(follower.db.checkpoints[0], 7, n, '0000000' + n, 1, BODY_SHA256);
         expect(pub.attestSlotOf(canonical(1)), 'the canonical carries an EQUIV slot').to.not.equal(null);
         await pub.handleAttestSignReq(reqFrom(rogue, 1));
         expect(pub.archiveWrapperSlotHeld(canonical(1)), 'declined request holds no slot').to.equal(false);

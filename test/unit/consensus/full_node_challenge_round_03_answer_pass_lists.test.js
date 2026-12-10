@@ -15,6 +15,9 @@ const crypto       = require('crypto');
 const { expect }   = require('chai');
 const proxyquire   = require('proxyquire');
 const EventEmitter = require('events');
+const fs           = require('fs');
+const os           = require('os');
+const path         = require('path');
 
 const V1 = 'a'.repeat(64);
 const V2 = 'b'.repeat(64);
@@ -64,6 +67,7 @@ function makeHub(overrides) {
         },
         network: 'regtest',
         p2pConfig: {
+            HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'fullnode-data-')),
             FULLNODE: fullnodeCfg(overrides.fullnode),
             cross_chain: { chains: { BTC: { rpc: 'http://coin' } } },
             BTC_INDEXER_URL: 'http://ix',

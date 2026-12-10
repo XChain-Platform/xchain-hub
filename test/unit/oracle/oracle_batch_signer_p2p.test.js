@@ -21,7 +21,6 @@
 //
 // No database: PeerManager's only DB use is the fire-and-forget p2p_peers
 // upsert, which no-ops on a null db.
-const net = require('net');
 const {expect} = require('chai');
 const PeerManager = require('../../../src/peers/manager');
 const OracleBatchSigner = require('../../../src/oracle/batch_signer');
@@ -52,29 +51,17 @@ function memDb(rows) {
   };
 }
 
-// Bind port 0 and KEEP the listener open, so the OS-assigned port stays ours
-// while SEED_NODES are written. The caller passes reservation.port to the signer
-// config and calls release() immediately before PeerManager.start() re-binds it
-// (PeerManager treats P2P_PORT 0 as unset, so it cannot bind port 0 itself).
-function reservePort() {
-  return new Promise((resolve, reject) => {
-    let srv = net.createServer();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      resolve({
-        port: srv.address().port,
-        release: () => new Promise(done => srv.close(() => done()))
-      });
-    });
-  });
-}
 let oracleBatchSignerOverRealP2PTransportSuite1Managers = [];
 let oracleBatchSignerOverRealP2PTransportSuite1Signers = [];
+function oracleBatchSignerOverRealP2PTransportSuite1ConnectManagers() {
+  const endpoints = oracleBatchSignerOverRealP2PTransportSuite1Managers.map(
+    pm => 'ws://127.0.0.1:' + pm.httpServer.address().port);
+  oracleBatchSignerOverRealP2PTransportSuite1Managers.forEach((pm, i) => {
+    endpoints.forEach((endpoint, j) => { if (i !== j) pm.connectToPeer(endpoint); });
+  });
+}
 async function oracleBatchSignerOverRealP2PTransportSuite1BootMesh(n, perNodeRounds) {
-  let reservations = [];
-  for (let i = 0; i < n; i++) reservations.push(await reservePort());
-  let ports = reservations.map(r => r.port);
-  let addrs = ports.map(p => 'ws://127.0.0.1:' + p);
+  let addrs = Array.from({length:n}, (_, i) => 'ws://validator-' + i + ':1');
   let identities = [];
   for (let i = 0; i < n; i++) identities.push(new ValidatorIdentity(String(20 + i).repeat(32).slice(0, 64)));
   let pubkeys = identities.map(id => id.getPubkeyHex().toLowerCase());
@@ -82,9 +69,9 @@ async function oracleBatchSignerOverRealP2PTransportSuite1BootMesh(n, perNodeRou
   for (let i = 0; i < n; i++) {
     let pm = new PeerManager({
       P2P_VALIDATOR_ADDR: addrs[i],
-      P2P_PORT: ports[i],
+      P2P_PORT: 0,
       P2P_HOST: '127.0.0.1',
-      SEED_NODES: addrs.filter((_, j) => j !== i),
+      SEED_NODES: [],
       REQUIRE_SIGNATURES: true,
       P2P_HEARTBEAT_INTERVAL: 600000,
       P2P_RECONNECT_BASE: 50,
@@ -95,7 +82,6 @@ async function oracleBatchSignerOverRealP2PTransportSuite1BootMesh(n, perNodeRou
     // Option A transport auth: every mesh key is chain-effective here, which is
     // what a live federation's snapshot refresh installs.
     pm.setEffectiveSignerSet(new Set(pubkeys));
-    await reservations[i].release();
     await pm.start();
     oracleBatchSignerOverRealP2PTransportSuite1Managers.push(pm);
     let hub = {
@@ -124,6 +110,8 @@ async function oracleBatchSignerOverRealP2PTransportSuite1BootMesh(n, perNodeRou
     signer.start();
     oracleBatchSignerOverRealP2PTransportSuite1Signers.push(signer);
   }
+
+  oracleBatchSignerOverRealP2PTransportSuite1ConnectManagers();
 
   // Every node must see n-1 open peers before a broadcast can reach quorum.
   await waitUntil(() => oracleBatchSignerOverRealP2PTransportSuite1Managers.every(pm => pm.getPeerStatus().filter(p => p.state === 'open').length >= n - 1), {timeoutMs:10000,label:'the '+n+'-node mesh to fully connect'});

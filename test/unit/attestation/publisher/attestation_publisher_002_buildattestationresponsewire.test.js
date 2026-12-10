@@ -43,7 +43,7 @@ function makeHub(myPub, overrides) {
     overrides = overrides || {};
     return Object.assign({
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,
         capabilitySnapshot: {
             getSnapshot: async () => ({ validators: [{ pubkey: myPub }, { pubkey: LEADER_PUB }] })
@@ -189,5 +189,19 @@ describe('AttestationPublisher: buildAttestationResponseWire', function () { bef
             signatures:   [{ pubkey: MY_PUB, sig: 'ee'.repeat(64) }]
         });
         expect(wire.split('|')[6]).to.equal('');
+    }); });
+
+describe('AttestationPublisher: buildAttestationResponseWire', function () { before(hookAt15905); it('builds v7 with the signed effective-time and admission stamps before signatures', function () {
+        const wire = pub.buildAttestationResponseWire({
+            requestId: '33'.repeat(32), providerId: 'http_get', responseBody: Buffer.from('ok'),
+            status: 'ok', meta: '200', chainEra: true, effectiveTime: null,
+            admitBlocks: { BTC: 166004 }, signatures: [{ pubkey: MY_PUB, sig: 'ee'.repeat(64) }]
+        });
+        const parts = wire.split('|');
+        expect(parts.slice(0, 11)).to.deep.equal([
+            'ATTEST', '7', '33'.repeat(32), 'http_get', 'b2s=', 'ok', '200', '',
+            'BTC:166004', '1', MY_PUB
+        ]);
+        expect(parts[11]).to.equal('ee'.repeat(64));
     }); });
 }

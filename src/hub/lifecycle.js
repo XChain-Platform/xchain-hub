@@ -59,10 +59,10 @@ class Lifecycle {
         // aggregator and BEFORE startP2P/startOracle, because it must run on a hub that
         // never reaches either: without it nothing writes a `price` capability snapshot
         // on a non-consensus hub, its mirror stays empty, and its indexer records every
-        // on-chain PRICE batch `invalid: insufficient signer stake`. The pass itself
-        // disarms on a hub that DOES run oracle consensus, whose round-finalization
-        // writer already owns those rows; see PriceAggregator.runsOracleConsensus for
-        // why that decision is deferred to the first pass rather than taken here.
+        // on-chain PRICE batch `invalid: insufficient signer stake`. On a hub that DOES
+        // run consensus the pass skips each capability whose writer runs here, except the
+        // `attestation` and `price` pair its coverage mark rests on; see
+        // PriceAggregator.capabilitiesToCover for why every hub derives that pair.
         this.priceAggregator.startPriceCapabilityDerivation();
         this.priceAggregator.startPriceChainRestore();
         logger.info('XChain Hub started (MariaDB: ' + this.dbName + ')');

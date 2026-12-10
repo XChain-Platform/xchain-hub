@@ -65,8 +65,8 @@ function isFederatedHubActive(network, height) {
         String(network || '').toLowerCase(), null, height, null);
 }
 
-// Whether the gate is armed at any height on `network`: its threshold sits below the
-// UNARMED sentinel (mainnet today), so a height just under the sentinel reaches it.
+// Reports whether the gate activates at any height below the UNARMED sentinel on `network`.
+// Tests UNARMED - 1 so mainnet and every configured network report their row state.
 function isFederatedHubArmed(network) {
     return isFederatedHubActive(network, gateRegistry.UNARMED - 1);
 }

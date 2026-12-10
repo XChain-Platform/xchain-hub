@@ -30,6 +30,28 @@ const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
+function signedStake(validators, sigs){
+    const signerPubkeys = new Set(sigs.map(s => String(s.pubkey).toLowerCase()));
+    const signedValidators = validators.filter(v =>
+        signerPubkeys.has(String(v.pubkey).toLowerCase()));
+    return swq.totalStake(signedValidators);
+}
+
+function finalizeQuorumLog(sigs, quorum, isLeader, quorumContext){
+    const countTally = sigs.length + '/' + quorum + ' sigs';
+    let tally = countTally;
+    if(quorumContext && quorumContext.weighted){
+        try {
+            const validators = quorumContext.validators;
+            tally = 'signed stake ' + signedStake(validators, sigs).toString() + '/' +
+                swq.totalStake(validators).toString() + ', threshold >2/3';
+        } catch {
+            tally = countTally;
+        }
+    }
+    return '(' + tally + (isLeader ? ', leader' : '') + ')';
+}
+
 module.exports = {
 
     // Every hub verifies + writes the finalized checkpoint locally (the mirror
@@ -90,7 +112,7 @@ module.exports = {
                 '); persisted nothing on this hub');
             return;
         }
-        await this.acceptFinalized(cp, sigs, quorum, false);
+        await this.acceptFinalized(cp, sigs, quorum, false, { weighted, validators });
     },
 
     async finalizedSnapshotFresh(cp){
@@ -125,7 +147,7 @@ module.exports = {
     // superseded by a NEW row with a higher checkpoint_seq, never an UPDATE, so
     // the INSERT-IGNORE indexer mirror always converges), stream it to our
     // indexer subscribers, and emit for the StateAnchorPublisher.
-    async acceptFinalized(cp, sigs, quorum, isLeader){
+    async acceptFinalized(cp, sigs, quorum, isLeader, quorumContext){
         // Refuse a cross-network checkpoint before the rootless refusal and any DB work:
         // the persist-time backstop for the leader's own accept, which skips handleFinalized
         // (where the peer path already refused it before resolving validators).
@@ -150,14 +172,8 @@ module.exports = {
         if(this.reportSeqConflict(seated, cp, sigs)) return;
 
         await this.persistCapabilitySnapshot('oracle_publish', Number(cp.snapshot_block));
-        if(archivePublishGate.isArchivePublishActive(cp.snapshot_block, cp.network)){
-            try {
-                await this.persistCapabilitySnapshot('archive_publish', Number(cp.snapshot_block));
-            } catch(e){
-                logger.warn('StateCheckpointEngine: archive_publish snapshot persist failed at block ' +
-                    cp.snapshot_block + '; checkpoint persistence continues (' + (e && e.message) + ')');
-            }
-        }
+        if(archivePublishGate.isArchivePublishActive(cp.snapshot_block, cp.network))
+            await this.persistArchivePublishSnapshot(cp.snapshot_block);
         let inserted = await this.db.createStateCheckpoint(cp.chain, cp.network, cp.block_index, cp.block_hash, cp.ledger_hash, cp.actions_hash, cp.contract_hash, cp.checkpoint_seq, cp.snapshot_block, cp.state_root || null, cp.state_root_version != null ? cp.state_root_version : null, cp.block_merkle_root || null, cp.block_merkle_version != null ? cp.block_merkle_version : null, JSON.stringify(sigs), cp.supersedes_from != null ? cp.supersedes_from : null, cp.rules_digest || null);
         // Re-check the fence when the INSERT seated nothing: two different payloads at one
         // sequence can both pass the read above before either row commits, and the loser
@@ -170,7 +186,31 @@ module.exports = {
             () => this.db.getStateCheckpointByChain(cp.chain, cp.network, cp.block_index, cp.checkpoint_seq),
             'state-checkpoint broadcast gap');
 
-        this.advanceLatchAndEmit(cp, sigs, quorum, isLeader);
+        this.advanceLatchAndEmit(cp, sigs, quorum, isLeader, quorumContext);
+    },
+
+    async persistArchivePublishSnapshot(snapshotBlock){
+        let outcome;
+        try {
+            outcome = await this.persistCapabilitySnapshot('archive_publish', Number(snapshotBlock));
+        } catch(e){
+            this.noteArchivePublishPersistFailure('error', snapshotBlock);
+            logger.warn('StateCheckpointEngine: archive_publish snapshot persist failed (error) at block ' +
+                snapshotBlock + '; checkpoint persistence continues (' + (e && e.message) + ')');
+            return;
+        }
+        if(outcome !== 'truncated' && outcome !== 'empty') return;
+        this.noteArchivePublishPersistFailure(outcome, snapshotBlock);
+        logger.warn('StateCheckpointEngine: archive_publish snapshot persist failed (' + outcome +
+            ') at block ' + snapshotBlock + '; checkpoint persistence continues');
+    },
+
+    noteArchivePublishPersistFailure(outcome, snapshotBlock){
+        if(!this._archivePublishPersistFailures)
+            this._archivePublishPersistFailures = { truncated: 0, empty: 0, error: 0 };
+        this._archivePublishPersistFailures[outcome] =
+            (this._archivePublishPersistFailures[outcome] || 0) + 1;
+        this._lastArchivePublishPersistBlock = Number(snapshotBlock);
     },
 
     // Final backstop. Co-sign now refuses a rootless checkpoint, but this
@@ -242,13 +282,14 @@ module.exports = {
     // which samples the ordinal FLOOR(seq / interval) % N) N times faster than CHECKPOINT_INTERVAL_BLOCKS
     // configures, and burns DOGE on the extra anchors. Monotonic so an out-of-order
     // or replayed FINALIZED cannot walk the latch backwards into an early round.
-    advanceLatchAndEmit(cp, sigs, quorum, isLeader){
+    advanceLatchAndEmit(cp, sigs, quorum, isLeader, quorumContext){
         let latch = Number(cp.snapshot_block);
         if(Number.isFinite(latch) && (this._lastCheckpointBtcBlock == null || latch > this._lastCheckpointBtcBlock))
             this._lastCheckpointBtcBlock = latch;
 
         logger.info('StateCheckpointEngine: checkpoint ' + cp.chain + '/' + cp.network + ' @ ' + cp.block_index +
-                    ' seq ' + cp.checkpoint_seq + ' (' + sigs.length + '/' + quorum + ' sigs' + (isLeader ? ', leader' : '') + ')');
+                    ' seq ' + cp.checkpoint_seq + ' ' +
+                    finalizeQuorumLog(sigs, quorum, isLeader, quorumContext));
         this.emit('checkpoint:finalized', { checkpoint: cp, signatures: sigs });
     },
 

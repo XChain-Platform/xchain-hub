@@ -35,6 +35,21 @@ const GATES = [
 ];
 
 describe('release gate arming', function(){
+    it('registers PBFT certified-view admission armed on testnet at 166300', function(){
+        const key = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
+        assert.deepEqual(registry.get(key), {
+            mainnet: 0,
+            'BTC:testnet': 166300,
+            'LTC:testnet': 5162100,
+            'DOGE:testnet': 68166900,
+            testnet: 166300,
+            regtest: 0,
+        });
+        assert.equal(registry.activeAt(key, 'mainnet', null, 0, null), true);
+        assert.equal(registry.activeAt(key, 'testnet', null, 166299, null), false);
+        assert.equal(registry.activeAt(key, 'testnet', null, 166300, null), true);
+        assert.equal(registry.activeAt(key, 'regtest', null, 0, null), true);
+    });
     for(const key of GATES){
         it('arms ' + key + ' at the release boundaries', function(){
             assert.deepEqual(registry.get(key), RELEASE_ROW);

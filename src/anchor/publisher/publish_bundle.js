@@ -226,11 +226,15 @@ module.exports = {
         // stamped a peer's txid; without the IS NULL guard, completing our own
         // in-flight publish would overwrite it and leave the fleet holding divergent
         // anchor_txid bytes.
+        let stampedAllSections = true;
         for(let s of group){
-            await this.db.updateStateCheckpoint(txid, s.chain, s.network, s.block_index, s.checkpoint_seq);
+            const result = await this.db.updateStateCheckpoint(
+                txid, s.chain, s.network, s.block_index, s.checkpoint_seq);
+            if(!result || Number(result.affectedRows) < 1) stampedAllSections = false;
             anchored.push({ chain: String(s.chain), network: String(s.network),
                             block_index: Number(s.block_index), txid: txid });
         }
+        return stampedAllSections;
     },
 
     noteBundlePublished(group, order, result, network, snapshotBlock, chains, txid){
@@ -264,7 +268,8 @@ module.exports = {
                         : ''));
     },
 
-    async recordBundleReward(group, me, attested, attestSigs, result, network, snapshotBlock, txid, anchorVersion){
+    async recordBundleReward(group, me, attested, attestSigs, result, network, snapshotBlock, txid,
+                             anchorVersion, stampedAllSections){
         // At/above the anchor-reward flag-day the reward is DERIVED on-chain from the
         // v0 publisher attestation (the hub push is retired), and the indexer credits
         // NOTHING for a bundle whose tail carries no attestation. Recording the reward
@@ -278,7 +283,13 @@ module.exports = {
             return this.recordAdoptedBundleReward(group, me, attested, attestSigs, network, snapshotBlock,
                                                   txid, anchorVersion);
         } else if(attested || !ar.isAnchorRewardActive(snapshotBlock, network)){
-            this.recordOwnBundleReward(group, me, attested, attestSigs, network, snapshotBlock, txid, anchorVersion);
+            const recordLocalReward = stampedAllSections !== false ||
+                !ar.isAnchorRewardActive(snapshotBlock, network);
+            this.recordOwnBundleReward(group, me, attested, attestSigs, network, snapshotBlock,
+                                       txid, anchorVersion, recordLocalReward);
+            if(!recordLocalReward)
+                logger.info('StateAnchorPublisher: hub-local anchor_bundle reward withheld for lost stamp race at ' +
+                            network + ' @ ' + snapshotBlock + ' (mined-anchor attestation remains deferred)');
         } else {
             logger.info('StateAnchorPublisher: degraded bundle (no attestation) at/above the reward flag-day for ' +
                         network + ' @ ' + snapshotBlock + '; reward withheld (no live indexer derives it)');
@@ -288,10 +299,12 @@ module.exports = {
 
     // Record the reward for a bundle this hub paid for: the fresh send and the proven
     // own adoption share this one body, so the two paths cannot drift.
-    recordOwnBundleReward(group, me, attested, attestSigs, network, snapshotBlock, txid, anchorVersion){
+    recordOwnBundleReward(group, me, attested, attestSigs, network, snapshotBlock, txid, anchorVersion,
+                          recordLocalReward = true){
         // ONE anchor_bundle reward and ONE attestation per (network, SNAPSHOT_BLOCK),
         // even when the byte-budget split emits multiple bundles (D3, D21).
-        this.recordReward('anchor_bundle', snapshotBlock, me, snapshotBlock, network);
+        if(recordLocalReward)
+            this.recordReward('anchor_bundle', snapshotBlock, me, snapshotBlock, network);
         if(attested)
             this.deferRewardAttestation({
                 // The identity the mined-anchor proof re-SELECTs and re-verifies

@@ -116,6 +116,7 @@ module.exports = {
                         this.closeCollection(e).catch(err => logger.warn(nodeUtil.format('FullNodeChallengeRound close:', err && err.message)));
                     }
                 }
+                this.resendSignReq(e, st, tipBlock);
                 if((tipBlock - e) > (this.acceptWindow + this.closeDepth + this.interval)) this.rounds.delete(e);
             }
 

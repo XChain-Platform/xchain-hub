@@ -12,6 +12,7 @@
 
 const { expect } = require('chai');
 const coins      = require('../../../src/coins');
+const proxyquire = require('proxyquire').noCallThru();
 
 function registerConsensusPinTests() {
     describe('consensus config pin', () => {
@@ -20,20 +21,39 @@ function registerConsensusPinTests() {
         it('pins match the canonical hashes for every armed network/coin', () => {
             for(const net of coins.NETWORKS){
                 const pin = CONSENSUS_CONFIG_PIN[net];
-                if(pin === null || pin === undefined) continue; // mainnet skipped pre-arm
+                expect(pin, net).to.have.all.keys(coins.ALLOWED_COINS);
                 for(const tick of coins.ALLOWED_COINS)
                     expect(pin[tick], `${tick}/${net}`).to.equal(coins.consensusHash(tick, net));
             }
         });
 
-        it('mainnet is null (pin armed only in the Phase 6 coordinated release)', () => {
-            expect(CONSENSUS_CONFIG_PIN.mainnet).to.equal(null);
+        it('mainnet pins cover every shipped coin', () => {
+            expect(CONSENSUS_CONFIG_PIN.mainnet).to.have.all.keys(coins.ALLOWED_COINS);
         });
 
-        it('verifyConsensusPin passes for armed networks and skips mainnet', () => {
+        it('verifyConsensusPin passes for every shipped network', () => {
             expect(coins.verifyConsensusPin('testnet')).to.deep.equal({ ok: true, skipped: false });
             expect(coins.verifyConsensusPin('regtest')).to.deep.equal({ ok: true, skipped: false });
-            expect(coins.verifyConsensusPin('mainnet')).to.deep.equal({ ok: true, skipped: true });
+            expect(coins.verifyConsensusPin('mainnet')).to.deep.equal({ ok: true, skipped: false });
+        });
+
+        describe('mainnet boot verification', () => {
+            it('accepts the shipped coin files without skipping verification', () => {
+                expect(coins.verifyConsensusPin('mainnet')).to.deep.equal({ ok: true, skipped: false });
+            });
+
+            for(const tick of coins.ALLOWED_COINS){
+                it(`refuses a tampered ${tick} mainnet consensus subset`, () => {
+                    const bundled = require(`../../../src/coins/${tick}.js`);
+                    const tampered = JSON.parse(JSON.stringify(bundled));
+                    tampered.networks.mainnet.firstBlock += 1;
+                    const bootCoins = proxyquire('../../../src/coins', {
+                        [`./${tick}.js`]: tampered,
+                    });
+                    expect(() => bootCoins.verifyConsensusPin('mainnet'))
+                        .to.throw(`CONSENSUS CONFIG PIN MISMATCH for ${tick}/mainnet`);
+                });
+            }
         });
 
         it('consensusHashes returns a hash for every coin', () => {

@@ -31,7 +31,7 @@ const BODY       = Buffer.from('the-agreed-body');
 const META       = 'tag=1';
 const PROVIDER   = 'http_get';
 const NOW        = 1780000000;
-const MIRROR_BLK = 500;   // regtest activation is 0, so this is mirror era
+const MIRROR_BLK = 152000;   // testnet mirror era, below chain-response activation
 
 // One in-process federation on a synchronous bus, each engine on its OWN clock.
 function makeFederation(clocks) {
@@ -47,7 +47,7 @@ function makeFederation(clocks) {
             }
         };
         let hub = {
-            network:        'regtest',
+            network:        'testnet',
             db:             { doQuery: async () => [] },
             p2pConfig:      {},
             getPeerManager: () => peerManager,

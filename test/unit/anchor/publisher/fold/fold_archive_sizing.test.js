@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
 const { ANCHOR_BUNDLE_MAX_BYTES } = require('../../../../../src/anchor/publisher/constants.js');
 const { foldArchiveSplitter } = require('../../../../../src/anchor/publisher/fold/archive_head_budget.js');
+// A BTC snapshot just past the mainnet body-digest activation keeps digest bytes in the budget.
+const SNAPSHOT_BLOCK = 981540;
 
 function hex(length, value = 'a'){
     return value.repeat(length);
@@ -23,7 +25,7 @@ function section(chain, signerCount){
     return {
         chain, network: 'mainnet', block_index: 9625000,
         block_hash: hex(64), ledger_hash: hex(64), actions_hash: hex(64), contract_hash: hex(64),
-        checkpoint_seq: 962500, snapshot_block: 962500,
+        checkpoint_seq: 962500, snapshot_block: SNAPSHOT_BLOCK,
         state_root: hex(64), state_root_version: 1,
         block_merkle_root: hex(64), block_merkle_version: 1,
         validator_signatures: JSON.stringify(signatures(signerCount))
@@ -76,7 +78,7 @@ async function fitsLargeArchive(){
     const chunks = splitter(b64);
     const archive = {
         wrapperSectionIndex: 0, batchSeq: 42, count: 17, crc: '1a2b3c4d',
-        chunks, signatures: signingSet
+        chunks, signatures: signingSet, body_sha256: hex(64)
     };
     const payload = pub.buildV3Payload(null, group, archive, hex(64), signatures(5));
     expect(Buffer.byteLength(payload, 'utf8')).to.be.at.most(ANCHOR_BUNDLE_MAX_BYTES);
@@ -101,7 +103,7 @@ async function reservesFinalChunkCountWidth(){
     const wire = pub.archiveWire(archive.json, splitter);
     const archiveSection = {
         wrapperSectionIndex: 0, batchSeq: 42, count: archive.count, crc: wire.crc,
-        chunks: wire.chunks, signatures: signingSet
+        chunks: wire.chunks, signatures: signingSet, body_sha256: hex(64), body_sha256: hex(64)
     };
     const payload = pub.buildV3Payload(null, group, archiveSection, hex(64), []);
     const nominalDigits = String(pub.maxArchiveChunks()).length;

@@ -23,6 +23,7 @@
 
 'use strict';
 
+const path          = require('path');
 const EncoderClient = require('../../peers/encoder_client.js');
 const SpendGuard    = require('../../lib/spend_guard.js');
 const hubConfig     = require('../../config');
@@ -34,8 +35,9 @@ function initBatchFiles(self, cfg){
     // was built from at the moment it published, so an operator replaying a
     // dead-lettered or quarantined window has the content and does not have to
     // reconstruct it from a table that has since moved on.
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
     self.bufferPath = hubConfig.ATTEST_BATCH_BUFFER_PATH || cfg.ATTEST_BATCH_BUFFER_PATH ||
-                      './data/attest-batch-buffer.jsonl';
+                      path.join(dataDir, 'attest-batch-buffer.jsonl');
     self.deadLetterPath = self.bufferPath.replace(/\.jsonl$/, '') + '.deadletter.jsonl';
     // When each reopened window was first seen by a sweep (reopen.js).
     self.reopenSeenPath = self.bufferPath.replace(/\.jsonl$/, '') + '.reopened.json';

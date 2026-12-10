@@ -43,7 +43,7 @@ function makeHub(myPub, overrides) {
     overrides = overrides || {};
     return Object.assign({
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,
         capabilitySnapshot: {
             getSnapshot: async () => ({ validators: [{ pubkey: myPub }, { pubkey: LEADER_PUB }] })

@@ -27,7 +27,7 @@ function mixedDocument() {
         bitcoin: {
             mainnet: {
                 'xchain-indexer': { host: 'indexer', port: '8080', db_host: 'mariadb', user: 'idx', pass: 'secret-pass' },
-                fees: { GAS_PRICE: '7', STAKING: { min: 1 }, UNKNOWN_KEY: 'x' }
+                fees: { GAS_PRICE: '7', STAKING: { COOLDOWN_BLOCKS: 1 }, UNKNOWN_KEY: 'x' }
             }
         }
     };
@@ -113,7 +113,39 @@ function prepareCount(hub) {
     return hub._peerManager.broadcast.getCalls().filter((call) => call.args[0] === 'PBFT_PREPARE').length;
 }
 
+function registerBlobSchemaFollowerTests(getState) {
+    it('refuses malformed blobs before PREPARE on mainnet and regtest', async function () {
+        const { hub, consensus } = getState();
+        for (const network of ['mainnet', 'regtest']) {
+            hub.network = network;
+            const config = { bitcoin: { testnet: { fees: { GAS_SCHEDULE: '{"constructor":{}}' } } } };
+            await consensus.handlePrePrepare(prePrepare(consensus, config));
+            expect(consensus.pendingProposals.size).to.equal(0);
+            expect(prepareCount(hub)).to.equal(0);
+        }
+    });
+
+    it('preserves malformed blob peer admission on unarmed testnet', async function () {
+        const { hub, consensus } = getState();
+        hub.network = 'testnet';
+        const config = { bitcoin: { testnet: { fees: { GAS_SCHEDULE: 'not JSON' } } } };
+        await consensus.handlePrePrepare(prePrepare(consensus, config));
+        expect(consensus.pendingProposals.has(SEQ)).to.equal(true);
+        expect(prepareCount(hub)).to.equal(1);
+    });
+
+    it('refuses malformed blobs before broadcasting a leader proposal', async function () {
+        const { hub, consensus } = getState();
+        const config = { bitcoin: { mainnet: { fees: { STAKING: { unexpected: 1 } } } } };
+        await require('node:assert/strict').rejects(consensus.propose(config), /config blob/);
+        expect(hub._peerManager.broadcast.called).to.equal(false);
+        expect(hub.applyConfig.called).to.equal(false);
+    });
+}
+
 function registerFollowerTests(getState) {
+    registerBlobSchemaFollowerTests(getState);
+
     it('PREPAREs a round that carries only shared params', async function () {
         const { hub, consensus } = getState();
         await consensus.handlePrePrepare(prePrepare(consensus, SHARED));

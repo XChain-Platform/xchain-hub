@@ -127,10 +127,11 @@ module.exports = {
             oldHash, newHash, observedBlockTimeMs }, snapshotContext);
     },
 
-    async getReorgHistory(limit) {
+    async getReorgHistory(filters) {
         // The 500-row server-side page cap travels with the statement, in
-        // db/reorg_attestations.js, so the caller's limit is passed through raw.
-        return await this.db.findReorgAttestations(limit);
+        // db/reorg_attestations.js, so the caller's filters pass through together.
+        let queryFilters = filters && typeof filters === 'object' ? filters : { limit: filters };
+        return await this.db.findReorgAttestations(queryFilters);
     },
 
     // Re-read the rows the dispute UPDATE left disputed and emit each one as a

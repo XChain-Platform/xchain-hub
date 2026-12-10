@@ -312,9 +312,10 @@ module.exports = {
     // canonicals (which legitimately share checkpoint_seq) get DISTINCT equivocation
     // keys; otherwise an honest validator that signs both is falsely slashable (R-4 fix).
     // Nests rawCanonicalCheckpoint (not canonicalCheckpoint) so the header lands outside.
-    archiveCanonical(cp, batchSeq, count, crc, totalChunks){
+    archiveCanonical(cp, batchSeq, count, crc, totalChunks, bodySha256){
         let raw = StateCheckpointEngine.rawCanonicalCheckpoint(cp) + foldArchiveSuffix({
-            MATCH_BATCH_SEQ: batchSeq, MATCH_COUNT: count, BATCH_CRC32: crc, TOTAL_CHUNKS: totalChunks });
+            MATCH_BATCH_SEQ: batchSeq, MATCH_COUNT: count, BATCH_CRC32: crc, TOTAL_CHUNKS: totalChunks,
+            BODY_SHA256: bodySha256 });
         if(eq.isEquivHeaderActive(cp.snapshot_block, cp.network))
             return eq.buildEquivCanonical(eq.ENGINE_TAGS.CHECKPOINT,
                 StateCheckpointEngine.archiveRoundId(cp, batchSeq), 0, raw);

@@ -205,6 +205,15 @@ class EncoderClient {
         return this.call('get_tx_status', { txid: txid });
     }
 
+    // The confirmed block holding a transaction ({ block_hash, block_height, sync }), or
+    // null when the tracker has it in no block. Same canonical-txid rule as getTxStatus.
+    async getTxBlock(txid) {
+        if (typeof txid !== 'string' || !/^[0-9a-f]{64}$/.test(txid)) {
+            throw new Error('EncoderClient: txid must be a 64-character lowercase hex string');
+        }
+        return this.call('get_tx_block', { txid: txid });
+    }
+
     // Hand a build's input claims back to the encoder. create_tx RESERVES the inputs it
     // selected and returns the receipt as `result.reservation` ({ id, ... }); selection
     // skips reserved inputs until the encoder's own 5-minute TTL expires. A pipeline that

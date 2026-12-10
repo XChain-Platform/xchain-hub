@@ -78,11 +78,12 @@ module.exports = {
         let responseHash = crypto.createHash('sha256').update(body, 'utf8').digest('hex');
         let et = (effectiveTime === undefined) ? null : effectiveTime;
         if(effectiveTime !== undefined){
-            let mirrorEra = this.isMirrorEra(requestBlock);
-            if(mirrorEra && et === null)
-                throw new Error('AttestationConsensus: mirror-era request ' + String(requestId).substring(0,16) +
+            let stampedEra = this.isMirrorEra(requestBlock) ||
+                (typeof this.isChainEra === 'function' && this.isChainEra(requestBlock));
+            if(stampedEra && et === null)
+                throw new Error('AttestationConsensus: stamped-era request ' + String(requestId).substring(0,16) +
                     '... (block ' + String(requestBlock) + ') has no effective_time; refusing to build a legacy canonical');
-            if(!mirrorEra && et !== null)
+            if(!stampedEra && et !== null)
                 throw new Error('AttestationConsensus: legacy-era request ' + String(requestId).substring(0,16) +
                     '... (block ' + String(requestBlock) + ') was handed effective_time ' + JSON.stringify(et) +
                     '; refusing to build a mirror-era canonical');
@@ -98,8 +99,11 @@ module.exports = {
         // Appended after the shared twin's bytes and before the EQUIV wrapper, so the
         // twin stays a pure function of the response fields and this file owns the one
         // field the indexer rebuilds from the mirrored row's own columns.
-        raw += ah.admissionCanonicalField('AttestationConsensus', this.hub && this.hub.network, requestBlock,
-            (admitBlocks === undefined) ? this.roundAdmitBlocks(requestId) : admitBlocks);
+        let map = (admitBlocks === undefined) ? this.roundAdmitBlocks(requestId) : admitBlocks;
+        raw += ah.admissionCanonicalField('AttestationConsensus', this.hub && this.hub.network, requestBlock, map);
+        if(typeof this.isChainEra === 'function' && this.isChainEra(requestBlock) &&
+            !ah.isAdmissionEra(this.hub && this.hub.network, requestBlock))
+            raw += '|' + ah.encodeAdmitBlocks(map);
         if(eq.isEquivHeaderActive(requestBlock, this.hub && this.hub.network))
             raw = eq.buildEquivCanonical(eq.ENGINE_TAGS.ATTEST, requestId, 0, raw);
         return Buffer.from(raw, 'utf8');
@@ -155,7 +159,7 @@ module.exports = {
     readWireAdmitBlocks(pending, d){
         let network = this.hub && this.hub.network;
         let eraBlock = pending && pending.request ? pending.request.block_index : undefined;
-        let era     = ah.isAdmissionEra(network, Number(eraBlock));
+        let era     = !!(pending && pending.chainEra) || ah.isAdmissionEra(network, Number(eraBlock));
         let raw     = d ? d.admit_blocks : undefined;
         let has     = raw !== undefined && raw !== null;
         if(era !== has)

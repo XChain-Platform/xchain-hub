@@ -41,6 +41,22 @@ function buildPublishPayload(publisher, context){
     return { payload, archiveSection };
 }
 
+async function recordPublishedBundle(publisher, context){
+    const {
+        group, order, result, network, snapshotBlock, chains, txid, me,
+        attestation, foldActive, stampedAllSections
+    } = context;
+    publisher.noteBundlePublished(group, order, result, network, snapshotBlock, chains, txid);
+    const anchorVersion = result && result.exists && Number.isFinite(result.version)
+        ? result.version : (foldActive ? 3 : 0);
+    const adoptedOwner = await publisher.recordBundleReward(group, me, attestation.attested,
+        attestation.attestSigs, result, network, snapshotBlock, txid, anchorVersion,
+        stampedAllSections);
+    const suppressPeerAnnouncement = result && result.exists && adoptedOwner === 'peer' &&
+        activeAt(BUNDLE_DONE_PUBLISHER_BIND_GATE, network, null, snapshotBlock, null);
+    if(!suppressPeerAnnouncement) publisher.announceBundleDone(group, network, snapshotBlock, txid);
+}
+
 async function publishBundle(publisher, signer, network, group, btcBlock, failoverOnly, anchored, skipped, fold){
     const chains = group.map(s => String(s.chain)).join(',');
     let sentArchiveSection = null;
@@ -83,17 +99,13 @@ async function publishBundle(publisher, signer, network, group, btcBlock, failov
         archiveSection = await reconcileFoldArchiveAdoption(
             publisher, archiveSection, result, network);
         if(!archiveSection) archiveSendReturned = false;
-        await publisher.stampBundleSections(group, txid, anchored);
+        const stampedAllSections = await publisher.stampBundleSections(group, txid, anchored);
         await publisher.completeFoldArchive(archiveSection, signer, txid);
         archiveSendReturned = false;
-        publisher.noteBundlePublished(group, order, result, network, snapshotBlock, chains, txid);
-        const anchorVersion = result && result.exists && Number.isFinite(result.version)
-            ? result.version : (foldActive ? 3 : 0);
-        const adoptedOwner = await publisher.recordBundleReward(group, me, attestation.attested,
-            attestation.attestSigs, result, network, snapshotBlock, txid, anchorVersion);
-        const suppressPeerAnnouncement = result && result.exists && adoptedOwner === 'peer' &&
-            activeAt(BUNDLE_DONE_PUBLISHER_BIND_GATE, network, null, snapshotBlock, null);
-        if(!suppressPeerAnnouncement) publisher.announceBundleDone(group, network, snapshotBlock, txid);
+        await recordPublishedBundle(publisher, {
+            group, order, result, network, snapshotBlock, chains, txid, me,
+            attestation, foldActive, stampedAllSections
+        });
     } catch(e){
         if(archiveSendReturned && sentArchiveSection)
             publisher.markOwnArchiveSeqFloorUnknown(sentArchiveSection.batchSeq, 'post-send folded archive failure');

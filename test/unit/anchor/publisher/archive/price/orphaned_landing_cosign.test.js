@@ -10,6 +10,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+const crypto = require('crypto');
 const { expect } = require('chai');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 const ValidatorIdentity = require('../../../../../../src/validators/identity');
@@ -80,8 +81,9 @@ describe('archive co-sign after an orphaned PRICE landing re-lands', function ()
             [], [], { prices: archived });
         const wire = pub.archiveWire(built.json);
         const checkpoint = pub.cpFromRow(CP_ROW);
+        const digest = crypto.createHash('sha256').update(built.json, 'utf8').digest('hex');
         const canonical = pub.archiveCanonical(
-            checkpoint, BATCH_SEQ, built.count, wire.crc, wire.chunks.length);
+            checkpoint, BATCH_SEQ, built.count, wire.crc, wire.chunks.length, digest);
         const request = { data: {
             checkpoint,
             election_block: ELECTION_BLOCK,
@@ -89,7 +91,7 @@ describe('archive co-sign after an orphaned PRICE landing re-lands', function ()
             match_count: built.count,
             batch_crc32: wire.crc,
             total_chunks: wire.chunks.length,
-            archive_b64: wire.b64,
+            archive_b64: wire.b64, body_sha256: digest,
             sig_pubkey: SET[1].pubkey,
             sig: IDENTITIES[1].sign(canonical)
         }};

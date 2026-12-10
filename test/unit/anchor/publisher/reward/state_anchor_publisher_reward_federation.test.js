@@ -113,6 +113,7 @@ describe('StateAnchorPublisher XANCREWARD federation (#4170)', function () {
     registerReceiverProofCases();
     registerReceiverMembershipRefusalCases();
     registerReceiverRefusalCases();
+    registerReceiverBlockIndexCases();
     registerReceiverBindingCases();
     registerReceiverPairingCases();
 });
@@ -275,6 +276,38 @@ function registerReceiverRefusalCases() {
             await pub.handleRewardAttestation({ data: payloadFrom(pub, relayer, [relayer], over) });
             expect(pub._deferredRewardAttest.size, JSON.stringify(over)).to.equal(0);
         }
+    });
+}
+
+function registerReceiverBlockIndexCases() {
+    it('refuses a fractional block_index before querying the local checkpoint', async function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
+        const { pub, queries } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+        await pub.handleRewardAttestation({
+            data: payloadFrom(pub, relayer, [relayer, pub.identity], { block_index: CP_ROW.block_index + 0.5 })
+        });
+        expect(queries.filter(q => q.sql.indexOf('SELECT * FROM state_checkpoints') === 0)).to.be.empty;
+    });
+
+    it('refuses a negative block_index before querying the local checkpoint', async function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
+        const { pub, queries } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+        await pub.handleRewardAttestation({
+            data: payloadFrom(pub, relayer, [relayer, pub.identity], { block_index: -1 })
+        });
+        expect(queries.filter(q => q.sql.indexOf('SELECT * FROM state_checkpoints') === 0)).to.be.empty;
+    });
+
+    it('accepts a non-negative safe integer block_index', async function () {
+        sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
+        const relayer = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
+        const { pub, queries } = makeReceiver([relayer.getPubkeyHex().toLowerCase()]);
+        await pub.handleRewardAttestation({
+            data: payloadFrom(pub, relayer, [relayer, pub.identity])
+        });
+        expect(queries.filter(q => q.sql.indexOf('SELECT * FROM state_checkpoints') === 0)).to.have.length(1);
     });
 }
 

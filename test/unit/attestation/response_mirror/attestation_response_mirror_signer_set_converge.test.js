@@ -34,7 +34,7 @@ const { buildResponseCanonicalRaw } = require('../../../../src/attestation/attes
 const { DB_METHODS } = require('../../../helpers/mockHub.js');
 
 const RID = '11'.repeat(32);
-const REQUEST_BLOCK = 120, REQUEST_ACTION = 4400, EFFECTIVE_TIME = 1770000120;
+const REQUEST_BLOCK = 152000, REQUEST_ACTION = 4400, EFFECTIVE_TIME = 1770000120;
 const BODY = 'the agreed body', META = '200', PROVIDER = 'http_get';
 const IDENTITIES = ['01', '02', '03', '04'].map(b => new ValidatorIdentity(b.repeat(32)));
 const pk = (id) => id.getPubkeyHex().toLowerCase();
@@ -47,7 +47,7 @@ function canonical(){
         responseHash: crypto.createHash('sha256').update(Buffer.from(BODY, 'utf8')).digest('hex'),
         status: 'ok', meta: META, effectiveTime: EFFECTIVE_TIME
     });
-    if(eq.isEquivHeaderActive(REQUEST_BLOCK, 'regtest'))
+    if(eq.isEquivHeaderActive(REQUEST_BLOCK, 'testnet'))
         raw = eq.buildEquivCanonical(eq.ENGINE_TAGS.ATTEST, RID, 0, raw);
     return raw;
 }
@@ -55,13 +55,27 @@ function canonical(){
 function payload(signers, canon){
     let sigs = signers.map(id => ({ pubkey: pk(id), sig: id.sign(canon || canonical()) }));
     return {
-        network: 'regtest', request_id: RID, request_action_index: REQUEST_ACTION,
+        network: 'testnet', request_id: RID, request_action_index: REQUEST_ACTION,
         request_block_index: REQUEST_BLOCK, provider_id: PROVIDER, status: 'ok',
         response_payload: BODY,
         response_hash: crypto.createHash('sha256').update(Buffer.from(BODY, 'utf8')).digest('hex'),
         meta: META, effective_time: EFFECTIVE_TIME,
         signer_pubkeys: JSON.stringify(sigs.map(s => s.pubkey)), signatures: JSON.stringify(sigs), widen: 0
     };
+}
+
+function finalizedEvent(signers){
+    let sigs = signers.map(id => ({ pubkey: pk(id), sig: id.sign(canonical()) }));
+    return {
+        requestId: RID,
+        request: { block_index: REQUEST_BLOCK, action_index: REQUEST_ACTION, redundancy: 2 },
+        providerId: PROVIDER, responseBody: Buffer.from(BODY, 'utf8'), meta: META, status: 'ok',
+        signatures: sigs, effectiveTime: EFFECTIVE_TIME, widen: 0
+    };
+}
+
+function settle(){
+    return new Promise(resolve => setImmediate(resolve));
 }
 
 function makeDb(){
@@ -94,13 +108,16 @@ function makeDb(){
     };
 }
 
-function makeMirror(){
+function makeMirror(options){
+    options = options || {};
+    let redundancy = options.redundancy || 2;
+    let responsible = options.responsible || [A, B, C];
     let consensus = Object.create(AttestationConsensus.prototype);
     let round = Object.create(AttestationRound.prototype);
-    round.computeResponsibleSet = () => [A, B, C].map(id => ({ pubkey: pk(id) }));
+    round.computeResponsibleSet = () => responsible.map(id => ({ pubkey: pk(id) }));
     let validators = IDENTITIES.map((id, i) => ({ pubkey: pk(id), source: 's' + i, weight: '100000' }));
     let hub = {
-        network: 'regtest', db: makeDb(),
+        network: 'testnet', db: makeDb(),
         hubDbBroadcaster: { broadcastRow: sinon.stub() },
         peerManager: Object.assign(new EventEmitter(), { broadcast: sinon.stub() }),
         attestationConsensus: consensus, attestationRound: round,
@@ -113,9 +130,9 @@ function makeMirror(){
         resolveBtcIndexerUrl: async () => 'http://indexer.invalid/api'
     };
     consensus.hub = hub;
-    sinon.stub(axios, 'post').resolves({ data: { result: { latest_block_index: 130, count: 1, requests: [{
+    sinon.stub(axios, 'post').resolves({ data: { result: { latest_block_index: 152010, count: 1, requests: [{
         request_id: RID, block_index: REQUEST_BLOCK, action_index: REQUEST_ACTION,
-        deadline_block: 200, redundancy: 2, provider_id: PROVIDER, request_status: 'pending' }] } } });
+        deadline_block: 152100, redundancy, provider_id: PROVIDER, request_status: 'pending' }] } } });
     return { hub, mirror: new AttestationResponseMirror(hub) };
 }
 
@@ -145,6 +162,77 @@ describe('AttestationResponseMirror: signer set convergence', function(){
         expect(held(first.hub)).to.deep.equal([pk(A), pk(B)]);
         expect(held(second.hub)).to.deep.equal([pk(A), pk(B)]);
     });
+});
+
+describe('AttestationResponseMirror: duplicate-path signer convergence', function(){
+    afterEach(() => sinon.restore());
+
+    it('converges two hubs on the ranked trio through opposite duplicate-path orders', async function(){
+        let options = { redundancy: 3, responsible: [A, B, C, D] };
+        let first = makeMirror(options);
+        sinon.stub(first.mirror, 'heldRow').resolves(null);
+        await first.mirror.ingestGossipRow(first.mirror.parseGossipRow(payload([A, B, C])), false);
+        await first.mirror.ingestGossipRow(first.mirror.parseGossipRow(payload([B, C, D])), false);
+        sinon.restore();
+        let second = makeMirror(options);
+        sinon.stub(second.mirror, 'heldRow').resolves(null);
+        await second.mirror.ingestGossipRow(second.mirror.parseGossipRow(payload([B, C, D])), false);
+        await second.mirror.ingestGossipRow(second.mirror.parseGossipRow(payload([A, B, C])), false);
+        expect(held(first.hub)).to.deep.equal([pk(A), pk(B), pk(C)]);
+        expect(held(second.hub)).to.deep.equal([pk(A), pk(B), pk(C)]);
+    });
+
+    it('leaves an already converged trio unchanged on a late duplicate-path delivery', async function(){
+        let { hub, mirror } = makeMirror({ redundancy: 3, responsible: [A, B, C, D] });
+        sinon.stub(mirror, 'heldRow').resolves(null);
+        await mirror.ingestGossipRow(mirror.parseGossipRow(payload([A, B, C])), false);
+        await mirror.ingestGossipRow(mirror.parseGossipRow(payload([B, C, D])), false);
+        expect(held(hub)).to.deep.equal([pk(A), pk(B), pk(C)]);
+        expect(hub.db.updates).to.have.length(0);
+    });
+});
+
+describe('AttestationResponseMirror: producer duplicate-path convergence', function(){
+    afterEach(() => sinon.restore());
+
+    it('converges a duplicate delivered through the on-chain batch path', async function(){
+        let { hub, mirror } = makeMirror();
+        await mirror.ingestGossipRow(mirror.parseGossipRow(payload([B, C])), false);
+        sinon.stub(mirror, 'linkBatchAction').resolves(false);
+
+        let tally = await mirror.absorbBatchRows({ rows: [payload([A, C])] }, 8801);
+
+        expect(tally).to.deep.equal({ stored: 0, duplicates: 1, linked: 0, skipped: 0, writeFailures: 0 });
+        expect(held(hub)).to.deep.equal([pk(A), pk(C)]);
+    });
+
+    it('treats a duplicate batch row as held when convergence cannot load a snapshot', async function(){
+        let { hub, mirror } = makeMirror();
+        await mirror.ingestGossipRow(mirror.parseGossipRow(payload([B, C])), false);
+        hub.capabilitySnapshot.getWeightSnapshot.rejects(new Error('snapshot unavailable'));
+        hub.capabilitySnapshot.getSnapshot.rejects(new Error('snapshot unavailable'));
+        sinon.stub(mirror, 'linkBatchAction').resolves(false);
+
+        let tally = await mirror.absorbBatchRows({ rows: [payload([A, C])] }, 8802);
+
+        expect(tally).to.deep.equal({ stored: 0, duplicates: 1, linked: 0, skipped: 0, writeFailures: 0 });
+        expect(held(hub)).to.deep.equal([pk(B), pk(C)]);
+    });
+
+    it('converges a duplicate produced by local finalization without gossiping it', async function(){
+        let { hub, mirror } = makeMirror();
+        await mirror.ingestGossipRow(mirror.parseGossipRow(payload([B, C])), false);
+
+        mirror.handleFinalized(finalizedEvent([A, C]));
+        await settle();
+
+        expect(held(hub)).to.deep.equal([pk(A), pk(C)]);
+        expect(hub.peerManager.broadcast.callCount).to.equal(0);
+    });
+});
+
+describe('AttestationResponseMirror: signer set rank checks', function(){
+    afterEach(() => sinon.restore());
 
     it('keeps the held set when the incoming one ranks worse', async function(){
         let { hub, mirror } = makeMirror();

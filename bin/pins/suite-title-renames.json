@@ -7,6 +7,9 @@
   "test/unit/anchor/publisher/archive/archive_coverage_selector_scope.test.js": "test/unit/anchor/publisher/archive/coverage/archive_coverage_selector_scope.test.js",
   "note": "Title renames that ride a commit ahead of the deferred at1-suite-titles.json re-pin. Each entry is old title to new title, keyed by the file's current path.",
   "titles": {
+    "test/unit/anchor/publisher/archive/binding/body_digest.test.js": {
+      "archive body digest registers mainnet and regtest at zero and leaves testnet unarmed": "archive body digest registers mainnet at BTC 981500, regtest at zero and leaves testnet unarmed"
+    },
     "test/unit/anchor/reward_tracker.test.js": {
       "RewardTracker recordAnchorReward() swallows an INSERT failure (idempotent retries)": "RewardTracker recordAnchorReward() rejects on an INSERT failure instead of logging the credit as recorded"
     },
@@ -27,6 +30,13 @@
     "test/unit/oracle/publisher/oracle_publisher_lifecycle.test.js": {
       "_enqueue()": "enqueue()"
     },
+    "test/unit/activations/oracle_clamp_reference_activation.test.js": {
+      "oracle_clamp_reference_activation: the per-network table reads off on unratified mainnet at every height": "oracle_clamp_reference_activation: the per-network table flips on mainnet at the reviewed 1.0.2 height"
+    },
+    "test/unit/oracle/consensus/clamp/oracle_consensus_clamp_reference.test.js": {
+      "OracleConsensus: the clamp reference is aligned to the round being judged keeps the stale timer-only reference on unratified mainnet at any height": "OracleConsensus: the clamp reference is aligned to the round being judged keeps the stale timer-only reference on mainnet one block below the height",
+      "OracleConsensus: the propose-side clamp reference honours the same height does not touch the reference on unratified mainnet": "OracleConsensus: the propose-side clamp reference honours the same height does not touch the reference on mainnet one block below the height"
+    },
     "test/unit/api/feed_rpc_allowlist.test.js": {
       "hub public-port rpc allowlist (P2P feed) admits every indexer push method on the public port": "hub public-port rpc allowlist (P2P feed) admits every indexer feed method on the public port"
     },
@@ -42,7 +52,8 @@
     },
     "test/unit/consensus/rules_digest/consensus_rules_digest_active_gates.test.js": {
       "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 47 entries, and contains the gates the last trains append": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 49 entries, and contains the gates the last trains append",
-      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a null (unratified) entry at any height": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a synthetic null entry at any height"
+      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a null (unratified) entry at any height": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) excludes a synthetic null entry at any height",
+      "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 49 entries, and contains the gates the last trains append": "consensus_rules_digest: knownGateKeys() and activeGatesAt() (D88) is sorted, has 51 entries, and contains the gates the last trains append"
     },
     "test/unit/cross_chain/bridge/cross_chain_bridge_activation_resolve.test.js": {
       "cross-chain bridge engine activation resolution names all three gates by their registry keys, and each has a row": "cross-chain bridge engine activation resolution names all four gates by their registry keys, and each has a row",
@@ -149,7 +160,9 @@
     },
     "test/unit/attestation/publisher/attestation_publisher_mirror_gate.test.js": {
       "AttestationPublisher: mirror-activation gate (D58) mainnet (activation entry null, unratified): NOT gated, legacy path runs even at a high block": "AttestationPublisher: mirror-activation gate (D58) mainnet follows its registry entry at a high block",
-      "AttestationPublisher: mirror-activation gate (D58) the SAME event: gated on regtest, not gated on mainnet (direct contrast)": "AttestationPublisher: mirror-activation gate (D58) the same event is gated according to each network registry entry"
+      "AttestationPublisher: mirror-activation gate (D58) the SAME event: gated on regtest, not gated on mainnet (direct contrast)": "AttestationPublisher: mirror-activation gate (D58) the same event is gated according to each network registry entry",
+      "AttestationPublisher: mirror-activation gate (D58) regtest, request block at the activation height (0): no queue append, no broadcast": "AttestationPublisher: mirror-activation gate (D58) regtest, request block at chain activation: broadcasts v7 instead of mirroring",
+      "AttestationPublisher: mirror-activation gate (D58) regtest, request block well above the activation height: still gated": "AttestationPublisher: mirror-activation gate (D58) regtest, request block well above chain activation: still broadcasts v7"
     },
     "test/unit/attestation/publisher/batch/window/attestation_batch_publisher_000_the_window.test.js": {
       "AttestationBatchPublisher the window schedules nothing on a network whose mirror activation entry is null": "AttestationBatchPublisher the window schedules mainnet according to its mirror registry entry"
@@ -238,6 +251,39 @@
     },
     "test/unit/api/hub_db_snapshot_concurrency.test.js": {
       "hub DB snapshot concurrency bound releases the slot when the handler errors and when the client aborts": "hub DB snapshot concurrency bound releases after handler errors but holds an aborted request until its query settles"
+    },
+    "test/unit/coins/coins_consensus_pin.test.js": {
+      "coins registry consensus config pin mainnet is null (pin armed only in the Phase 6 coordinated release)": "coins registry consensus config pin mainnet pins cover every shipped coin",
+      "coins registry consensus config pin verifyConsensusPin passes for armed networks and skips mainnet": "coins registry consensus config pin verifyConsensusPin passes for every shipped network"
+    },
+    "bin/test/consensus_identity.test.js": {
+      "bin/consensus-identity.js records mainnet as a deliberate skip rather than as a missing pin": "bin/consensus-identity.js records mainnet as an armed pin with no skipped networks"
+    },
+    "test/unit/attestation/response_mirror/attestation_response_era_partition.test.js": {
+      "ATTEST response era partition: publisher XOR mirror, never both, never neither above the activation height: the mirror writes, the publisher stays silent": "ATTEST response era partition: publisher XOR mirror, never both, never neither above chain activation: the publisher writes v7 and the mirror stays silent"
+    },
+    "test/unit/attestation/response_mirror_era.test.js": {
+      "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on mainnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on mainnet at the chain-response gate",
+      "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on testnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on testnet at the chain-response gate",
+      "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on regtest: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on regtest at the chain-response gate"
+    },
+    "test/unit/consensus/pbft/propose_stale_view.test.js": {
+      "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166100 on testnet": "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166300 on testnet"
+    },
+    "test/unit/consensus/gate_registry/release_gate_arming.test.js": {
+      "release gate arming registers PBFT certified-view admission armed on testnet at BTC 166100": "release gate arming registers PBFT certified-view admission armed on testnet at 166300"
+    },
+    "test/unit/consensus/pbft/consensus_future_view_propose.test.js": {
+      "Consensus certified future-view proposals arms mainnet and regtest at zero and testnet at BTC 166100": "Consensus certified future-view proposals arms mainnet and regtest at zero and testnet at 166300"
+    },
+    "test/unit/hub/config_blob_schema.test.js": {
+      "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at BTC 166100": "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at 166300"
+    },
+    "test/unit/oracle/price/price_capability_derivation_topology.test.js": {
+      "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability is untouched writes nothing and disarms itself when all four writers run here": "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability derives only the coverage pair derives only the coverage pair, and stays armed, when all four writers run here",
+      "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability is untouched disarms on a hub whose identity is reachable only through getIdentity()": "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability derives only the coverage pair leaves the consensus-only pair alone on a hub whose identity is reachable only through getIdentity()",
+      "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `price` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `price` beside its writer, and the other three",
+      "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `attestation` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `attestation` beside its writer, and the other three"
     }
   }
 }

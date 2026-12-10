@@ -181,7 +181,7 @@ module.exports = {
                 continue;
             }
             try {
-                let v = await this.verifyFinalizedArchiveOnChain(d, entry.sender);
+                let v = await this.verifyFinalizedArchiveBackfill(d, entry.sender);
                 if(v === 'verified'){
                     // A content mismatch is a decided rejection and drops the entry; a
                     // thrown read or write keeps it for the next pass. A retry is safe:

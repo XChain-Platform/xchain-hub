@@ -260,8 +260,8 @@ function registerLostRoundRecoveryTest() {
         leader.engine = newEngine(leader, opts);
         await leader.engine.start();
         await leader.engine.tick();
-        await waitUntil(() => follower.engine._seqDoubleSignRefusals === 1,
-            { label: 'the follower to refuse the second payload at that sequence' });
+        await waitUntil(() => leader.engine._seqDoubleSignRefusals === 1,
+            { label: 'the restarted leader to refuse its durable second payload at that sequence' });
 
         expect(signs.length, 'no second signature left the follower').to.equal(1);
         expect(bus.nodes.every(nd => nd.db.checkpoints.length === 0),

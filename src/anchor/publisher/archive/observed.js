@@ -104,6 +104,7 @@ module.exports = {
             this._observedArchiveCheckpoints.delete(oldest);
             this._observedArchiveContents.delete(oldest);
             if(this._observedV1ArchiveKeys) this._observedV1ArchiveKeys.delete(oldest);
+            if(this._observedBackfillArchiveKeys) this._observedBackfillArchiveKeys.delete(oldest);
             if(this._observedFoldArchiveKeys) this._observedFoldArchiveKeys.delete(oldest);
         }
     },
@@ -303,7 +304,10 @@ module.exports = {
     },
 
     async v1ArchiveContentBindingActive(batchSeq){
-        const id = this.observedArchiveCheckpoint(batchSeq);
+        return this.archiveIdentityContentBindingActive(this.observedArchiveCheckpoint(batchSeq));
+    },
+
+    async archiveIdentityContentBindingActive(id){
         if(!id) return false;
         const rows = await this.db.getStateCheckpointByChain(
             id.chain, id.network, Number(id.block_index), Number(id.checkpoint_seq));
@@ -312,7 +316,10 @@ module.exports = {
     },
 
     async verifyObservedV1ArchiveHead(d, sender){
-        const key = this.observedV1ArchiveKey(Number(d.batch_seq), sender);
+        return this.verifyV1ArchiveHeadForKey(d, this.observedV1ArchiveKey(Number(d.batch_seq), sender));
+    },
+
+    async verifyV1ArchiveHeadForKey(d, key){
         if(!key) return 'rejected:unbound-v1';
         const ix = this.indexers && this.indexers.DOGE;
         if(!ix || !ix.url) return 'no-indexer';
@@ -342,8 +349,13 @@ module.exports = {
             return this.verifyObservedV1ArchiveHead(d, sender);
         }
         if(legacy !== 'absent' && legacy !== 'absent:other-anchor') return legacy;
-        const fold = this.observedFoldArchiveKey(batchSeq, sender);
-        const id = fold ? fold.cp : this.observedArchiveCheckpoint(batchSeq);
+        return this.verifyFoldedArchiveOnChain(d, sender, this.observedArchiveCheckpoint(batchSeq), legacy);
+    },
+
+    // Verify a folded v3 head after the v1 probe missed, wrapping `fallbackId` without a fold key.
+    async verifyFoldedArchiveOnChain(d, sender, fallbackId, legacy){
+        const fold = this.observedFoldArchiveKey(Number(d.batch_seq), sender);
+        const id = fold ? fold.cp : fallbackId;
         if(!id) return legacy;
         const wrapper = await this.verifyArchiveIdentityOnChain(id, String(d.txid), { version: 3 });
         if(wrapper !== 'verified') return wrapper;

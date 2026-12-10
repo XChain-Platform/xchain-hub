@@ -17,6 +17,7 @@
 // The mesh harness lives in test/helpers/anchor_mesh.js.
 
 const { expect }            = require('chai');
+const BODY_SHA256 = 'a'.repeat(64);
 const ValidatorIdentity     = require('../../../../src/validators/identity');
 const { CP_ROW, buildMesh, archiveLeader, registerMeshHooks } = require('../../../helpers/anchor_mesh.js');
 
@@ -41,10 +42,10 @@ function registerLeaderBindingCases() {
         // A SIGN_REQ that passes the election/rank check (valid sender + election_block)
         // but carries no usable archive (empty archive_b64) still binds the leader,
         // because the bind happens before the co-sign eligibility + archive checks.
-        let canonical = follower.pub.archiveCanonical(cp, batchSeq, 1, 'deadbeef', 1);
+        let canonical = follower.pub.archiveCanonical(cp, batchSeq, 1, 'deadbeef', 1, BODY_SHA256);
         await follower.pub.handleSignReq({ data: {
             checkpoint: cp, election_block: 100, batch_seq: batchSeq,
-            match_count: 1, batch_crc32: 'deadbeef', total_chunks: 1, archive_b64: '',
+            match_count: 1, batch_crc32: 'deadbeef', total_chunks: 1, body_sha256: BODY_SHA256, archive_b64: '',
             sig_pubkey: leader.pubkey, sig: leader.identity.sign(canonical)
         }});
         expect(follower.pub.isObservedArchiveLeader(batchSeq, leader.pubkey),
@@ -73,7 +74,7 @@ function registerLeaderBindingCases() {
 
         let mkReq = (electionBlock) => ({ data: {
             checkpoint: Object.assign({}, CP_ROW), election_block: electionBlock, batch_seq: 0,
-            match_count: 1, batch_crc32: '0', total_chunks: 1, sig_pubkey: leader.pubkey, sig: 'deadbeef'
+            match_count: 1, batch_crc32: '0', total_chunks: 1, body_sha256: BODY_SHA256, sig_pubkey: leader.pubkey, sig: 'deadbeef'
         }});
 
         // election_block well outside tolerance → bail at the stale-tip guard, no election lookup.
@@ -151,10 +152,10 @@ function registerNonMemberFollowerCase() {
         // A GENUINE leader signature over the archive canonical: with the verify ahead
         // of the membership gate, a bogus one would stop BOTH cases before the gate and
         // the control below would prove nothing.
-        let reqCanonical = leader.pub.archiveCanonical(cp, 0, 1, '0', 1);
+        let reqCanonical = leader.pub.archiveCanonical(cp, 0, 1, '0', 1, BODY_SHA256);
         let mkReq = () => ({ data: {
             checkpoint: cp, election_block: 500, batch_seq: 0, match_count: 1, batch_crc32: '0',
-            total_chunks: 1, sig_pubkey: leader.pubkey, sig: leader.identity.sign(reqCanonical)
+            total_chunks: 1, body_sha256: BODY_SHA256, sig_pubkey: leader.pubkey, sig: leader.identity.sign(reqCanonical)
         }});
 
         // The election set must RESOLVE for either case to reach the membership gate at
@@ -198,7 +199,7 @@ function registerUnsignedRequestCase() {
 
         let mkReq = (sig) => ({ data: {
             checkpoint: cp, election_block: 500, batch_seq: SEQ, match_count: 1, batch_crc32: '0',
-            total_chunks: 1, sig_pubkey: leader.pubkey, sig: sig
+            total_chunks: 1, body_sha256: BODY_SHA256, sig_pubkey: leader.pubkey, sig: sig
         }});
 
         // Spoof: the leader's pubkey with a signature its key never produced.
@@ -212,7 +213,7 @@ function registerUnsignedRequestCase() {
 
         // CONTROL: the same REQ carrying the leader's real signature still records, so
         // the guard is the signature and not some other gate.
-        let canonical = leader.pub.archiveCanonical(cp, SEQ, 1, '0', 1);
+        let canonical = leader.pub.archiveCanonical(cp, SEQ, 1, '0', 1, BODY_SHA256);
         await follower.pub.handleSignReq(mkReq(leader.identity.sign(canonical)));
         expect(follower.pub.isObservedArchiveLeader(SEQ, leader.pubkey)).to.equal(true);
         expect(follower.pub.observedArchiveCheckpoint(SEQ).checkpoint_seq).to.equal(Number(cp.checkpoint_seq));
@@ -238,7 +239,7 @@ function registerUnresolvedSetCase() {
 
         let mkReq = () => ({ data: {
             checkpoint: cp, election_block: 500, batch_seq: 0, match_count: 1, batch_crc32: '0',
-            total_chunks: 1, sig_pubkey: outsider, sig: 'deadbeef'
+            total_chunks: 1, body_sha256: BODY_SHA256, sig_pubkey: outsider, sig: 'deadbeef'
         }});
 
         // (1) Election set UNRESOLVED while this follower IS in the snapshot_block signing

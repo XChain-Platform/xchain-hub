@@ -48,6 +48,10 @@ const PUBLISHED_RETENTION_DEADLINE_SAFETY = 4;
 // skips rather than building a pathological statement.
 const PUBLISHED_RETENTION_QUEUE_MAX = 5000;
 
+// Re-publishes one process may spend on one chain-era request after reorgs strand
+// its v7. Each one already needs a fresh on-chain proof; this bounds a proof that misfires.
+const CHAIN_ERA_REPUBLISH_MAX = 3;
+
 module.exports = {
     APPROX_BTC_BLOCK_MS,
     DEFAULT_FAILOVER_WINDOW_BLOCKS,
@@ -57,5 +61,6 @@ module.exports = {
     ATTEST_WIRE_MAX_BYTES,
     DEFAULT_PUBLISHED_RETENTION_MS,
     PUBLISHED_RETENTION_DEADLINE_SAFETY,
-    PUBLISHED_RETENTION_QUEUE_MAX
+    PUBLISHED_RETENTION_QUEUE_MAX,
+    CHAIN_ERA_REPUBLISH_MAX
 };

@@ -21,7 +21,9 @@
  *   - The finalized payload is written to a durable, fsync'd write-ahead log
  *     (`attestation-queue.jsonl`) BEFORE any broadcast attempt, by every node
  *     in the request's responsible set, not just the leader.
- *   - The leader broadcasts immediately and drops its queue entry on success.
+ *   - The leader broadcasts immediately. Legacy entries leave the queue on
+ *     success; chain-era entries remain until the request is no longer pending,
+ *     so the signed wire survives a BTC reorg.
  *   - A periodic sweep (processQueue, also run once on startup, re-broadcasts
  *     any entry whose request is still pending on the indexer:
  *       * the leader's own entry is retried if the live broadcast failed or the
@@ -81,6 +83,7 @@ const markers     = require('./publisher/markers.js');
 const retention   = require('./publisher/retention.js');
 const responsible = require('./publisher/responsible.js');
 const sweep       = require('./publisher/sweep.js');
+const republish   = require('./publisher/chain_era_republish.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
 const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
@@ -97,7 +100,9 @@ class AttestationPublisher {
         this.identity = hub.getIdentity ? hub.getIdentity() : null;
 
         let cfg = hub.p2pConfig || {};
-        this.queuePath = hubConfig.ATTESTATION_QUEUE_PATH || cfg.ATTESTATION_QUEUE_PATH || './data/attestation-queue.jsonl';
+        const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../data');
+        this.queuePath = hubConfig.ATTESTATION_QUEUE_PATH || cfg.ATTESTATION_QUEUE_PATH ||
+                         path.join(dataDir, 'attestation-queue.jsonl');
 
         // Construction in named steps, in the order the fields were assigned before the
         // split (src/attestation/publisher/options.js).
@@ -268,6 +273,6 @@ function installParts(target, parts){
     }
 }
 
-installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep]);
+installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep, republish]);
 
 module.exports = AttestationPublisher;

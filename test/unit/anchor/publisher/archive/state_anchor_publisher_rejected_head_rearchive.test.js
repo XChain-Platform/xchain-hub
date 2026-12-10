@@ -14,6 +14,7 @@ const { expect } = require('chai');
 const finalized = require('../../../../../src/anchor/publisher/archive/finalized.js');
 const finalizedApply = require('../../../../../src/anchor/publisher/archive/finalized_apply.js');
 const observed = require('../../../../../src/anchor/publisher/archive/observed.js');
+const backfillIdentity = require('../../../../../src/anchor/publisher/archive/backfill_identity.js');
 
 const TXID = 'cd'.repeat(32);
 
@@ -22,7 +23,7 @@ function quorumRows(){
 }
 
 function publisher(verdict){
-    const pub = Object.assign({}, finalized, observed);
+    const pub = Object.assign({}, finalized, observed, backfillIdentity);
     pub.record = { verifyArgs: [], applied: 0, backfilled: 0, deferred: 0 };
     pub.verifyFinalizedArchiveOnChain = async (...args) => {
         pub.record.verifyArgs.push(args);
@@ -288,7 +289,7 @@ function registerDeferredFoldTest(){
         pub._deferredFinalized.set('fold', {
             d, sender: 'aa', calls: [], rewards: [], quorumRows: quorumRows(), at: Date.now()
         });
-        pub.verifyFinalizedArchiveOnChain = async (...args) => {
+        pub.verifyFinalizedArchiveBackfill = async (...args) => {
             pub.verifyArgs = args;
             return 'verified';
         };
@@ -310,7 +311,7 @@ function registerDeferredFoldTest(){
             d: { batch_seq: 7, txid: TXID }, sender: 'aa', calls: [], rewards: [],
             quorumRows: quorumRows(), at: Date.now()
         });
-        pub.verifyFinalizedArchiveOnChain = async () => 'incomplete:chunks';
+        pub.verifyFinalizedArchiveBackfill = async () => 'incomplete:chunks';
 
         await pub.runFinalizedDrain();
 

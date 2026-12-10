@@ -5,14 +5,15 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The BTC chain identity (the hash of block 1 on the chain this hub's BTC indexer follows)
-// learned from that indexer directly. The indexer pushes the same value with its chain tip,
-// but only to one hub; every other hub never stored it, so every capability set it wrote
-// carried btc_chain_id NULL, the uncheckpointed-snapshot scan (which joins on the id) found
-// nothing due, and the hub never led its own checkpoint slots. Reading it here gives every
-// hub with a BTC indexer the id the pushed hub has, whether or not anything pushes to it.
+// The BTC chain identity (the hash of block 1, else of the network's consensus first block,
+// on the chain this hub's BTC indexer follows) learned from that indexer directly. The indexer
+// pushes the same value with its chain tip, but only to one hub; every other hub never
+// stored it, so every capability set it wrote carried btc_chain_id NULL, the uncheckpointed-
+// snapshot scan (which joins on the id) found nothing due, and the hub never led its own
+// checkpoint slots. Reading it here gives every hub with a BTC indexer the id the pushed hub has.
 
 const nodeUtil = require('node:util');
+const coins = require('../../coins');
 const { getLogger } = require('../../observability');
 
 const logger = getLogger();
@@ -21,21 +22,64 @@ const HEX_64 = /^[0-9a-f]{64}$/;
 // keeps a stuck or absent indexer to one call a minute however often the engine ticks.
 const REREAD_MS = 60000;
 
-// The id the indexer reports for block 1, lowercased, or null on any fault or on a reply
-// for another block, coin or network (an indexer that does not hold block 1 answers with
-// an error object, which also lands here as null).
-async function readIndexerChainId(engine) {
-    let block;
-    try {
-        block = await engine.indexerCall('getblockhashes', { block_index: 1 });
-    } catch (_) {
-        return null;
-    }
-    if (!block || typeof block !== 'object' || Number(block.block_index) !== 1) return null;
+// A getblockhashes read yields the lowercased hash, ABSENT when the indexer names the
+// height as not indexed, or null on any fault or a reply for another block or chain.
+const ABSENT = 'absent';
+const NOT_INDEXED = /^block not indexed\b/;
+// The most getblockhashes reads one identity read makes: block 1, then the block below
+// the consensus first block and the first block itself. Reconcile budgets against it.
+const CHAIN_IDENTITY_READS = 3;
+
+function blockHashFromReply(engine, block, height) {
+    if (!block || typeof block !== 'object') return null;
+    if (typeof block.error === 'string') return NOT_INDEXED.test(block.error) ? ABSENT : null;
+    if (Number(block.block_index) !== height) return null;
     if (block.coin && String(block.coin).toUpperCase() !== 'BTC') return null;
     if (block.network && block.network !== engine.network) return null;
     const hash = typeof block.block_hash === 'string' ? block.block_hash.toLowerCase() : '';
     return HEX_64.test(hash) ? hash : null;
+}
+
+async function readBlockHash(engine, height) {
+    try {
+        const block = await engine.indexerCall('getblockhashes', { block_index: height });
+        return blockHashFromReply(engine, block, height);
+    } catch (_) {
+        return null;
+    }
+}
+
+// The bundled consensus height BTC indexing starts at on this network, the block the
+// decoder begins at and the indexer takes its own pushed identity from. Null when the
+// network is unknown or the chain starts at genesis, as regtest does.
+function consensusFirstBlock(network) {
+    let first;
+    try {
+        first = coins.consensusSubset('BTC', network).firstBlock;
+    } catch (_) {
+        return null;
+    }
+    return Number.isSafeInteger(first) && first > 1 ? first : null;
+}
+
+// The consensus first block's hash, accepted only when the block below it is not indexed,
+// so the identity rests on consensus alone, never on gaps in this indexer. An indexer that
+// starts lower or higher, an empty one, or any fault yields null and nothing is stored.
+async function readFirstBlockChainId(engine) {
+    const first = consensusFirstBlock(engine.network);
+    if (first === null) return null;
+    if (await readBlockHash(engine, first - 1) !== ABSENT) return null;
+    const hash = await readBlockHash(engine, first);
+    return hash === ABSENT ? null : hash;
+}
+
+// Block 1's hash, or the consensus first block's when block 1 is not indexed (public
+// chains start above genesis); block 1 stays first so a genesis-start chain keeps its
+// identity. Null on any fault or on a reply for another block, coin or network.
+async function readIndexerChainId(engine) {
+    const hash = await readBlockHash(engine, 1);
+    if (hash !== ABSENT) return hash;
+    return readFirstBlockChainId(engine);
 }
 
 // A regtest chain re-genesised under the same network name leaves the dead chain's rows
@@ -130,4 +174,6 @@ async function learnBtcChainId(engine) {
     }
 }
 
-module.exports = { learnBtcChainId, readIndexerChainId, resolveBtcChainId, REREAD_MS };
+module.exports = {
+    learnBtcChainId, readIndexerChainId, resolveBtcChainId, REREAD_MS, CHAIN_IDENTITY_READS,
+};

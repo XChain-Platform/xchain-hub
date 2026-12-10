@@ -38,6 +38,27 @@
 
 const { addGate, UNARMED, UNPINNED } = require('./shared_rows.js');
 
+// Arms the config blob schema check from genesis on mainnet and regtest, and at height 166300 on testnet.
+// The reader passes no coin, so it reads the bare testnet key.
+addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: 166300,
+    regtest: 0,
+});
+
+// Mainnet arms at BTC 981500 for 1.0.2, in step with the indexer mirror's revive row.
+addGate('db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION', 'height', {
+    mainnet: 981500,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 // validators/governance/rules
 // R2-M2: snapshot-lock the electorate onto each proposal. Below the activation
 // height a hub still ATTACHES and PERSISTS a validator_snapshot (harmless,
@@ -51,48 +72,30 @@ const { addGate, UNARMED, UNPINNED } = require('./shared_rows.js');
 // BTC-height cohort now carries; deploy every hub before this era.
 addGate('validators/governance/rules.GOV_SNAPSHOT_ACTIVATION', 'height', { mainnet: 963000, testnet: 0, regtest: 0 });
 
-// Ranked tally failover: at/above the height a lower-ranked validator may tally
-// a proposal the leader left in voting. Regtest is armed from genesis and
-// testnet from its cut height; mainnet stays unpinned until ratified.
+// Activates ranked tally failover from genesis on mainnet and regtest.
+// Activates it at height 156230 on testnet.
 addGate('validators/governance/rules.GOV_TALLY_FAILOVER_ACTIVATION', 'height', { mainnet: 0, testnet: 156230, regtest: 0 });
 
 addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_PROOF_READY_SNAPSHOT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
 
-// Height on a DOGE or LTC source leg's own block_index. From it a lock of a bare token native
-// to that chain is stamped one below the snapshot_block of the first finalized origin
-// checkpoint covering it, and held until one exists, so the destination indexer's escrow
-// cross-check (BRIDGE_ESCROW_ANCHOR_MATCH_ACTIVATION, first checkpoint strictly above the
-// stamp) finds it at once instead of stalling a block for the next round. Arm it at or before
-// that indexer row: a stamp ahead of the indexer's flag day is refused there exactly as a tip
-// stamp is, while an armed indexer facing tip stamps waits up to a cadence on every such lock.
-// Unarmed live; regtest from genesis, as the indexer row.
+// Stamps DOGE and LTC locks from finalized origin checkpoints at or above each configured source height.
+// Arms mainnet and regtest from genesis, uses per-chain testnet cuts, and leaves generic testnet unarmed.
 addGate('cross_chain/bridge/proof_ready_snapshot.BRIDGE_ANCHOR_PROOF_READY_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157235, 'LTC:testnet': 4930600, 'DOGE:testnet': 68012800, testnet: UNARMED, regtest: 0 });
 
-// peers/hub_db/landing_watermark
-// Landed-from-clear-frontier: at/above the activation, in the landing indexer's
-// block height, the hub publishes landed[chain] from the indexer's
-// price_landing_clear reading whenever it is ahead of hub_push_delivered. Below
-// it, only hub_push_delivered feeds the watermark. Armed on regtest and on each
-// testnet chain; mainnet stays dark until the operator names its height.
+// Publishes the indexer's clear frontier when it leads delivered pushes at or above the gate.
+// Arms mainnet and regtest from genesis, uses per-chain testnet cuts, and leaves generic testnet unarmed.
 addGate('peers/hub_db/landing_watermark.LANDING_CLEAR_FRONTIER_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: UNARMED, regtest: 0 });
 
-// anchor/reorg_handler/snapshot_lock
-// Reorg rollback rounds stamp a BTC height and derive membership and quorum from
-// its federation snapshot. The wire fields stay dark on mainnet until a
-// coordinated release; testnet carries them from its cut height and regtest
-// exercises them from genesis.
+// Stamps reorg rollback rounds with a BTC height and derives membership and quorum from its snapshot.
+// Arms mainnet and regtest from genesis and testnet at height 156230.
 addGate('anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION', 'height', { mainnet: 0, testnet: 156230, regtest: 0 });
 
-// Reorg digest v2 keeps the stamped round bound to its replacement hash and
-// BTC snapshot height without binding it to a reporter-specific orphan hash.
-// Regtest exercises the form from genesis; public networks wait for a
-// coordinated activation.
+// Binds each stamped reorg round to its replacement hash and BTC snapshot height, not its reporter orphan hash.
+// Arms mainnet and regtest from genesis and testnet from the configured cut heights.
 addGate('anchor/reorg_handler/snapshot_round.REORG_DIGEST_V2_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
-// Effective allow/block-list enforcement: armed on testnet, inert on mainnet
-// and regtest until coordinated activation. A regtest venue arms it at read
-// time from XC_OFFER_LIST_REGTEST_ACTIVATION (the entry, gate_registry.js,
-// carries that overlay because this part is data only).
+// Enforces effective offer allowlists and blocklists from genesis on mainnet and at testnet cut heights.
+// Leaves registry regtest unarmed and applies its configured activation through the read-time overlay.
 addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_OFFER_LIST_ENFORCEMENT', 'height', {
     mainnet: 0,
     'BTC:testnet': 156230,
@@ -108,10 +111,20 @@ addGate('cross_chain/dex/offer_lists.CROSS_CHAIN_LIST_SOURCE_ACTIVATION', 'time'
     regtest: 0,
 });
 
-// consensus/federation
 // Extends federation detection beyond live quorum at the anchor height.
-// Armed on regtest and testnet; mainnet waits on coordinated activation.
+// Arms mainnet and regtest from genesis and testnet from the configured cut heights.
 addGate('consensus/federation.FEDERATED_HUB_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 156230, 'LTC:testnet': 4912984, 'DOGE:testnet': 67989993, testnet: 156230, regtest: 0 });
+
+// A proposal opens a new PBFT height at view zero. Elect its leader at that
+// reset view instead of inheriting a stale view from an earlier round.
+addGate('consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: 166300,
+    regtest: 0,
+});
 
 // oracle/consensus/commit
 // Count-mode quorum uses the verified signer set at and above this BTC height.
@@ -161,6 +174,17 @@ addGate('anchor/publisher/reward/row_binding_gate.REWARD_ROW_BINDING_ACTIVATION'
     regtest: 0,
 });
 
+// Mainnet arms at BTC 981500 for 1.0.2, the boundary at which indexers admit
+// BODY_SHA256; a digest published earlier would be refused by every indexer.
+addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_DIGEST_ACTIVATION', 'height', {
+    mainnet: 981500,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
 addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
@@ -184,5 +208,16 @@ addGate('revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION', 'heig
     'LTC:testnet': 5155700,
     'DOGE:testnet': 68153400,
     testnet: 165450,
+    regtest: 0,
+});
+
+// The view-change half turns on as soon as an armed build boots, not at the testnet height.
+// Flip the whole testnet hub fleet in one window.
+addGate('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION', 'height', {
+    mainnet: 0,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: 166300,
     regtest: 0,
 });

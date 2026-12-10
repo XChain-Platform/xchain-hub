@@ -156,6 +156,7 @@ class HubDbBroadcaster {
         this._admissionHub   = null;
         this._admissionTimer = null;
         this._admissionFloorLoaded = false;
+        this._capTipRefresh  = null;
     }
 
     broadcastWatermark() {
@@ -185,7 +186,8 @@ class HubDbBroadcaster {
         // `ts` is the stream watermark, a wall clock; `heights` is the height watermark, a
         // block height per chain per table. Separate fields on one carrier, because the
         // stream-stall detector and the liveness stamp both read `ts` and neither changes.
-        let message = JSON.stringify({ type: 'watermark', ts: ts, heights: this.admissionHeights(nowMs), landed: this.landedMap() });
+        let message = JSON.stringify({ type: 'watermark', ts: ts, heights: this.admissionHeights(nowMs), landed: this.landedMap(), ...this.capabilityCoverageFields() });
+        this.refreshCapabilityTip();
         let delivered = 0;
         for (let ws of this.subscribers) {
             if (this.send(ws, message)) delivered++;

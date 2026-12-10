@@ -46,6 +46,7 @@ const { DB_METHODS }            = require('../../../helpers/mockHub.js');
 // through the registry module object, which is where the sweep moves the height.
 const gateRegistry = require('../../../../src/consensus/gate_registry');
 const MIRROR_KEY = 'attest_response_mirror_activation.ATTEST_RESPONSE_MIRROR_ACTIVATION';
+const CHAIN_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION';
 
 const PUB = 'aa'.repeat(32);
 
@@ -150,12 +151,12 @@ async function fireAndClassify(consensus, pub, mirror, rid, blockIndex) {
 const heightSandbox = sinon.createSandbox();
 
 function registerResponseEraSweepTests() {
-it('above the activation height: the mirror writes, the publisher stays silent', async function () {
+it('above chain activation: the publisher writes v7 and the mirror stays silent', async function () {
         let { consensus, pub, mirror } = buildEngines();
         await pub.start(); await mirror.start();
         let { queued, mirrored } = await fireAndClassify(consensus, pub, mirror, '33'.repeat(32), 250);
-        expect(queued).to.equal(false);
-        expect(mirrored).to.equal(true);
+        expect(queued).to.equal(true);
+        expect(mirrored).to.equal(false);
         fs.unlinkSync(pub.queuePath);
     });
 
@@ -204,6 +205,10 @@ describe('ATTEST response era partition: publisher XOR mirror, never both, never
     before(function () {
         const real = gateRegistry.activeAt;
         heightSandbox.stub(gateRegistry, 'activeAt').callsFake((key, net, coin, height, time) => {
+            if (net === 'regtest' && key === CHAIN_KEY) {
+                const h = parseInt(height);
+                return Number.isFinite(h) && h >= 200;
+            }
             if (key !== MIRROR_KEY || net !== 'regtest') return real(key, net, coin, height, time);
             const h = parseInt(height);
             return Number.isFinite(h) && h >= 100;
@@ -221,4 +226,12 @@ describe('ATTEST response era partition: publisher XOR mirror, never both, never
     registerResponseEraBoundaryTests();
 
     registerResponseEraSweepTests();
+
+    it('gossips no mirror row whose request block is chain era', function () {
+        let { mirror } = buildEngines();
+        let broadcast = sinon.stub();
+        sinon.stub(mirror, 'hubPeerManager').returns({ broadcast });
+        mirror.gossipRow({ request_block_index: 250 });
+        expect(broadcast.called).to.equal(false);
+    });
 });

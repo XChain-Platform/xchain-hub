@@ -28,6 +28,7 @@ const os    = require('os');
 const path  = require('path');
 const sinon = require('sinon');
 const nock  = require('nock').default;
+const { spawnSync } = require('child_process');
 const { expect } = require('chai');
 const AttestationPublisher = require('../../../../src/attestation/publisher');
 const { waitUntil } = require('../../../helpers/waitUntil');
@@ -43,7 +44,7 @@ function makeHub(myPub, overrides) {
     overrides = overrides || {};
     return Object.assign({
         getIdentity: () => ({ getPubkeyHex: () => myPub }),
-        p2pConfig: {},
+        p2pConfig: { HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'attest-pub-data-')) },
         attestationConsensus: null,
         capabilitySnapshot: {
             getSnapshot: async () => ({ validators: [{ pubkey: myPub }, { pubkey: LEADER_PUB }] })
@@ -126,6 +127,111 @@ describe('AttestationPublisher: constructor', function () { afterEach(hookAt2846
         expect(pub.approxBlockMs).to.equal(120000);
         expect(pub.queuePath).to.equal('/tmp/test-queue.jsonl');
     }); });
+
+function runForeignCwdProbe(cwd, dataDir, rootPath, env) {
+        const modulePath = path.join(rootPath, 'src/attestation/publisher.js');
+        const script = [
+            'const path = require(\'path\');',
+            'const Publisher = require(' + JSON.stringify(modulePath) + ');',
+            'const hubConfig = require(' + JSON.stringify(path.join(rootPath, 'src/config.js')) + ');',
+            'const anchorOptions = require(' + JSON.stringify(path.join(rootPath, 'src/anchor/publisher/options.js')) + ');',
+            'const batchOptions = require(' + JSON.stringify(path.join(rootPath, 'src/attestation/batch_publisher/options.js')) + ');',
+            'const relayOptions = require(' + JSON.stringify(path.join(rootPath, 'src/attestation/relay/options.js')) + ');',
+            'const oracleOptions = require(' + JSON.stringify(path.join(rootPath, 'src/oracle/publisher/options.js')) + ');',
+            'const SpendGuard = require(' + JSON.stringify(path.join(rootPath, 'src/lib/spend_guard.js')) + ');',
+            'const SpendAudit = require(' + JSON.stringify(path.join(rootPath, 'src/providers/llm/spend.js')) + ');',
+            'const RollcallRound = require(' + JSON.stringify(path.join(rootPath, 'src/rollcall/round.js')) + ');',
+            'const refusalPath = ' + JSON.stringify(path.join(rootPath, 'src/peers/hub_db/refusal_memo.js')) + ';',
+            'const makeHub = (cfg) => ({ p2pConfig: cfg, attestationConsensus: null });',
+            'const defaultPub = new Publisher(makeHub({}));',
+            'const anchorDefault = {}; anchorOptions.initRetryWindows.call(anchorDefault, {});',
+            'const batchDefault = {}; batchOptions.initBatchFiles(batchDefault, {});',
+            'const relayDefault = {}; relayOptions.initRelayAtMostOnce(relayDefault, {});',
+            'const oracleDefault = {}; oracleOptions.initQueueState.call(oracleDefault, {});',
+            "const guardDefault = new SpendGuard('FOREIGN_PATH', {}, 'ForeignPath');",
+            'const auditDefault = new SpendAudit({ hubConfig, logger: console });',
+            'const llmDefaultPath = auditDefault.spendLogPath();',
+            "const rollDefault = new RollcallRound({ network: 'regtest', p2pConfig: {} });",
+            'const refusalDefault = require(refusalPath).DEFAULT_REFUSAL_MEMO_PATH;',
+            'process.env.HUB_DATA_DIR = ' + JSON.stringify(dataDir) + ';',
+            'const pub = new Publisher(makeHub({ HUB_DATA_DIR: ' + JSON.stringify(dataDir) + ' }));',
+            'const anchor = {}; anchorOptions.initRetryWindows.call(anchor, {});',
+            'const batch = {}; batchOptions.initBatchFiles(batch, {});',
+            'const relay = {}; relayOptions.initRelayAtMostOnce(relay, {});',
+            'const oracle = {}; oracleOptions.initQueueState.call(oracle, {});',
+            "const guard = new SpendGuard('FOREIGN_PATH_2', {}, 'ForeignPath');",
+            'const audit = new SpendAudit({ hubConfig, logger: console });',
+            "const roll = new RollcallRound({ network: 'regtest', p2pConfig: {} });",
+            'delete require.cache[require.resolve(refusalPath)];',
+            'const refusal = require(refusalPath).DEFAULT_REFUSAL_MEMO_PATH;',
+            "if (!pub.enqueue({ requestId: 'rid', wire: 'wire' })) process.exit(3);",
+            "pub.recordSpend('rid', 'txid', 'live');",
+            'process.stdout.write(JSON.stringify({',
+            ' defaults: { queue: defaultPub.queuePath, anchor: anchorDefault.anchorDeadLetterPath,',
+            ' batch: batchDefault.bufferPath, relay: relayDefault.walPath, oracle: oracleDefault.queuePath,',
+            ' guard: guardDefault.statePath, llm: llmDefaultPath,',
+            ' rollSpend: rollDefault.spendLogPath, rollSign: rollDefault.signLogPath, refusal: refusalDefault },',
+            ' configured: { queue: pub.queuePath, spend: pub.spendLogPath, anchor: anchor.anchorDeadLetterPath,',
+            ' batch: batch.bufferPath, relay: relay.walPath, oracle: oracle.queuePath, guard: guard.statePath,',
+            ' llm: audit.spendLogPath(), rollSpend: roll.spendLogPath, rollSign: roll.signLogPath, refusal }',
+            '}));'
+        ].join('\n');
+
+        return spawnSync(process.execPath, ['-e', script], { cwd, env, encoding: 'utf8' });
+}
+
+function assertDefaultForeignCwdPaths(paths, rootPath) {
+    expect(paths).to.deep.equal({
+        queue: path.join(rootPath, 'data/attestation-queue.jsonl'),
+        anchor: path.join(rootPath, 'data/anchor-publish.deadletter.jsonl'),
+        batch: path.join(rootPath, 'data/attest-batch-buffer.jsonl'),
+        relay: path.join(rootPath, 'data/attest-relay-queue.jsonl'),
+        oracle: path.join(rootPath, 'data/publisher-queue.jsonl'),
+        guard: path.join(rootPath, 'data/spend-state/ForeignPath.json'),
+        llm: path.join(rootPath, 'data/llm-spend.jsonl'),
+        rollSpend: path.join(rootPath, 'data/rollcall-publish.spend.jsonl'),
+        rollSign: path.join(rootPath, 'data/rollcall-signatures.jsonl'),
+        refusal: path.join(rootPath, 'data/peer-catchup-refusals.json')
+    });
+}
+
+function assertConfiguredForeignCwdPaths(paths, dataDir) {
+    expect(paths).to.deep.equal({
+        queue: path.join(dataDir, 'attestation-queue.jsonl'),
+        spend: path.join(dataDir, 'attestation-queue.spend.jsonl'),
+        anchor: path.join(dataDir, 'anchor-publish.deadletter.jsonl'),
+        batch: path.join(dataDir, 'attest-batch-buffer.jsonl'),
+        relay: path.join(dataDir, 'attest-relay-queue.jsonl'),
+        oracle: path.join(dataDir, 'publisher-queue.jsonl'),
+        guard: path.join(dataDir, 'spend-state/ForeignPath.json'),
+        llm: path.join(dataDir, 'llm-spend.jsonl'),
+        rollSpend: path.join(dataDir, 'rollcall-publish.spend.jsonl'),
+        rollSign: path.join(dataDir, 'rollcall-signatures.jsonl'),
+        refusal: path.join(dataDir, 'peer-catchup-refusals.json')
+    });
+}
+
+function testForeignCwdPaths() {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'attest-foreign-cwd-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'attest-data-'));
+    const rootPath = path.resolve(__dirname, '../../../..');
+    const env = Object.assign({}, process.env);
+    delete env.HUB_DATA_DIR;
+    delete env.ATTESTATION_QUEUE_PATH;
+    const result = runForeignCwdProbe(cwd, dataDir, rootPath, env);
+    expect(result.status, result.stdout + result.stderr).to.equal(0);
+    const paths = JSON.parse(result.stdout);
+    assertDefaultForeignCwdPaths(paths.defaults, rootPath);
+    assertConfiguredForeignCwdPaths(paths.configured, dataDir);
+    expect(fs.existsSync(paths.configured.queue)).to.equal(true);
+    expect(fs.existsSync(paths.configured.spend)).to.equal(true);
+    expect(fs.existsSync(path.join(cwd, 'data'))).to.equal(false);
+}
+
+describe('AttestationPublisher: constructor', function () {
+    afterEach(hookAt2846);
+    it('keeps queue and spend writes out of a foreign cwd', testForeignCwdPaths);
+});
 
 describe('AttestationPublisher: constructor', function () { afterEach(hookAt2846); it('falls back to env vars for tuning', function () {
         process.env.ATTESTATION_FAILOVER_WINDOW_BLOCKS = '7';

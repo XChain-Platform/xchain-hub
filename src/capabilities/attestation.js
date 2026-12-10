@@ -33,8 +33,8 @@
 // Providers this self-test knows how to probe. Each module must export
 // `healthCheck() -> { ok, error? }`. http_get is always probed; llm is
 // only probed when ANY supported credential path resolves for ANY vendor
-// (CLAUDE_CONFIG_DIR, CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY,
-// OPENAI_API_KEY, or the default isolated dir), so a stack that hasn't opted
+// (Claude or Codex login directories, OAuth tokens, Claude or OpenAI API
+// keys, or a default CLI login directory), so a stack that hasn't opted
 // in to LLM doesn't flag the capability as unhealthy. Whether the resolved
 // credentials actually cover the approved model chain (primary vendor
 // required; ALL vendors when governance sets require_all_vendors) is the llm

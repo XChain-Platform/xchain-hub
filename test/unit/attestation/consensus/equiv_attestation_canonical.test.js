@@ -19,6 +19,9 @@ const { expect } = require('chai');
 const crypto = require('crypto');
 const eq  = require('../../../../src/consensus/equivocation_header.js');
 const AttestationConsensus = require('../../../../src/attestation/consensus.js');
+const sinon = require('sinon');
+const gateRegistry = require('../../../../src/consensus/gate_registry');
+const CHAIN_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION';
 
 function mockHub(network){
     return { network: network, getPeerManager: () => ({}), db: {}, getIdentity: () => null, p2pConfig: {} };
@@ -31,6 +34,17 @@ function rawStr(){
 }
 
 describe('EQUIV attestation canonical (WI-2 bump 2)', function () {
+
+    // Pin the v7 chain gate off on regtest: these stamp-free fixtures test the EQUIV wrapper, not v7.
+    const gateSandbox = sinon.createSandbox();
+    before(function () {
+        const real = gateRegistry.activeAt;
+        gateSandbox.stub(gateRegistry, 'activeAt').callsFake((key, net, coin, height, time) =>
+            (key === CHAIN_KEY && net === 'regtest') ? false : real(key, net, coin, height, time));
+    });
+    after(function () {
+        gateSandbox.restore();
+    });
 
     it('below the flag-day (mainnet) → bare bytes (regression-safe)', function () {
         const c = new AttestationConsensus(mockHub('mainnet'));

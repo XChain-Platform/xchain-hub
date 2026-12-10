@@ -37,6 +37,7 @@
  ********************************************************************/
 
 const axios = require('axios');
+const { rpcErrorDetail, postWith429Retry } = require('./capability_snapshot/request_helpers.js');
 // Consensus-input fetches fail closed but used to fail SILENTLY for
 // every reason except auth and echo mismatch. The monitor counts every outcome,
 // owns the log throttle, and raises the alert that /health reports.
@@ -49,6 +50,8 @@ const minStakeMethods    = require('./capability_snapshot/min_stake.js');
 const quorumMethods      = require('./capability_snapshot/quorum.js');
 const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
+const cacheMethods       = require('./capability_snapshot/cache.js');
+const rollcallGates = require('../consensus/gates/rollcall_gates_gate.js');
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
 // same way in a log no matter which one tripped.
@@ -59,30 +62,20 @@ const MALFORMED_DETAIL  = 'The response carried no `validators` array. Refusing 
 const WEIGHTLESS_DETAIL = 'A row in the source-keyed weight snapshot carried no usable `weight`. Refusing the whole ' +
     'snapshot: a missing weight read as 0 keeps the source in the dedupe map with no stake, shrinking the ' +
     'denominator S and LOWERING the two-thirds bar it is measured against.';
-// The indexer answered but the JSON-RPC body is unusable. Keep the reported
-// error text short: it lands in a log line, and the useful part is which of the
-// two cases happened (no result at all vs. an explicit error).
-function rpcErrorDetail(result) {
-    if (!result) return 'The indexer returned no JSON-RPC result (empty or non-JSON body).';
-    let msg = result.error && (result.error.message || result.error);
-    return 'The indexer returned a JSON-RPC error: ' + String(msg).slice(0, 200) + '.';
-}
-async function postWith429Retry(url, body, config) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-        try { return await axios.post(url, body, config); }
-        catch (err) {
-            if (!err || !err.response || err.response.status !== 429 || attempt === 2) throw err;
-            await new Promise(resolve => setTimeout(resolve, 50 * Math.pow(2, attempt)));
-        }
-    }
+function weightSnapshotParams(capability, blockIndex, minStake, rulesFiltered) {
+    let params = { capability: capability, block_index: blockIndex };
+    if (minStake !== null) params.min_stake = minStake;
+    if (rulesFiltered) params.rules_filtered = true;
+    return params;
 }
 class CapabilitySnapshot {
     constructor(hub) {
         this.hub = hub;
-        // Keys: net:cap:buried:minStake (count), w:net:cap:buried:minStake (weight), *:net:buried and wa:net:buried
+        // Keys: net:cap:buried:minStake (count), w:/wr:net:cap:buried:minStake (raw/filtered weight), *:net:buried and wa:net:buried
         // (whole federation), buried = buriedBlockIndex(). net and minStake must stay in the key (min_stake.js) and
-        // flushCapability deletes by the first two prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
+        // flushCapability deletes by the first three prefixes. Values: { capability, blockIndex, count, truncated, validators, expiresAt }.
         this.cache = new Map();
+        this.weightSnapshotObservations = new Map();
         this.advisorySnapshotTail = Promise.resolve();
         // How long to keep a snapshot. 60s default, enough to span a PBFT round.
         this.cacheTtlMs = 60 * 1000;
@@ -114,12 +107,12 @@ class CapabilitySnapshot {
     }
 
     async postSnapshotRequest(url, body, config, advisory) {
-        if (!advisory) return postWith429Retry(url, body, config);
+        if (!advisory) return postWith429Retry(axios, url, body, config);
         const previous = this.advisorySnapshotTail;
         let release;
         this.advisorySnapshotTail = new Promise(resolve => { release = resolve; });
         await previous;
-        try { return await postWith429Retry(url, body, config); }
+        try { return await postWith429Retry(axios, url, body, config); }
         finally { release(); }
     }
 
@@ -185,7 +178,10 @@ class CapabilitySnapshot {
     // each row carries { pubkey, source, weight } (the staking address + its
     // aggregate stake), so the quorum tally can dedupe by source. Cache key is
     // disjoint from the count snapshot ('w:' prefix). Returns null on indexer error.
-    async getWeightSnapshot(capability, blockIndex, advisory) {
+    // Responsibility reads opt into rolled-gate filtering at the request height.
+    // Raw quorum tallies and pre-activation reads retain their existing contract.
+    async getWeightSnapshot(capability, blockIndex, advisory, responsible) {
+        const rulesFiltered = responsible === true && rollcallGates.isRollcallGatesActive(blockIndex, this.netKey());
         blockIndex = this.buriedBlockIndex(blockIndex);
         if (blockIndex === null) return null;
 
@@ -196,7 +192,8 @@ class CapabilitySnapshot {
         // min_stake rides in the cache key for the same reason as getSnapshot:
         // it determines the qualifying set, so a governance threshold change must
         // force a fresh fetch rather than serve a snapshot keyed to the old one.
-        let key = 'w:' + this.netKey() + ':' + capability + ':' + blockIndex + ':' + (minStake === null ? '' : minStake);
+        let key = (rulesFiltered ? 'wr:' : 'w:') + this.netKey() + ':' + capability + ':' + blockIndex + ':' +
+            (minStake === null ? '' : minStake);
         let cached = this.cache.get(key);
         let now = Date.now();
         if (cached && cached.expiresAt > now) return cached;
@@ -205,8 +202,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getstakeweightsbycapability', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
 
-            let params = { capability: capability, block_index: blockIndex };
-            if (minStake !== null) params.min_stake = minStake;
+            let params = weightSnapshotParams(capability, blockIndex, minStake, rulesFiltered);
 
             try {
                 let res = await this.postSnapshotRequest(url, {
@@ -222,6 +218,9 @@ class CapabilitySnapshot {
                     Array.isArray(result.validators) ? WEIGHTLESS_DETAIL : MALFORMED_DETAIL);
                 if (!this.blockEchoOk('getstakeweightsbycapability', result, blockIndex)) return null;
                 if (!this.capabilityEchoOk('getstakeweightsbycapability', result, capability)) return null;
+                if (rulesFiltered && result.rules_filtered !== true)
+                    return this.fail('getstakeweightsbycapability', REASONS.ECHO_MISMATCH,
+                        'The indexer did not echo rules_filtered=true for an active responsible-set read.');
                 this.monitor.recordSuccess('getstakeweightsbycapability');
                 let snapshot = {
                     capability:  result.capability,
@@ -232,6 +231,7 @@ class CapabilitySnapshot {
                     validators:  validators,                   // [{pubkey, source, weight}]
                     expiresAt:   now + this.cacheTtlMs
                 };
+                this.recordWeightSnapshotSafely(capability, blockIndex, minStake, snapshot, now);
                 this.cache.set(key, snapshot);
                 this.prune(now);
                 return snapshot;
@@ -257,7 +257,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getactivevalidators', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
             try {
-                let res = await postWith429Retry(url, {
+                let res = await postWith429Retry(axios, url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getactivevalidators',
@@ -303,7 +303,7 @@ class CapabilitySnapshot {
             let url = await this.hub.resolveBtcIndexerUrl();
             if (!url) return this.fail('getactivestakeweights', REASONS.NO_INDEXER, NO_INDEXER_DETAIL);
             try {
-                let res = await postWith429Retry(url, {
+                let res = await postWith429Retry(axios, url, {
                     jsonrpc: '2.0',
                     id:      now,
                     method:  'getactivestakeweights',
@@ -334,8 +334,7 @@ class CapabilitySnapshot {
         });
     }
 
-    // Drop every cached snapshot for a capability: both the count-keyed
-    // (net:capability:...) and the weight-keyed (w:net:capability:...) entries.
+    // Drop every cached snapshot for a capability: count, raw weight and filtered weight.
     // Called when a governance MIN_STAKE change lands so the next consensus read
     // re-queries the indexer under the new threshold. With min_stake folded into
     // the cache key the stale entries are already unreachable; this reclaims them
@@ -346,7 +345,8 @@ class CapabilitySnapshot {
     flushCapability(capability) {
         if (!capability) return 0;
         let net = this.netKey();
-        let prefixes = [net + ':' + capability + ':', 'w:' + net + ':' + capability + ':'];
+        let prefixes = [net + ':' + capability + ':', 'w:' + net + ':' + capability + ':',
+            'wr:' + net + ':' + capability + ':'];
         let removed = 0;
         for (let k of this.cache.keys()) {
             for (let p of prefixes) {
@@ -393,6 +393,6 @@ function installParts(target, parts) {
 }
 
 installParts(CapabilitySnapshot.prototype,
-    [fetchGuardMethods, minStakeMethods, quorumMethods, bootSettingMethods, singleFlightMethods]);
+    [fetchGuardMethods, minStakeMethods, quorumMethods, bootSettingMethods, singleFlightMethods, cacheMethods]);
 
 module.exports = CapabilitySnapshot;

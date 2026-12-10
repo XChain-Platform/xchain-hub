@@ -21,6 +21,7 @@
 
 'use strict';
 
+const crypto            = require('crypto');
 const canonicalForms    = require('./canonical_forms.js');
 const { replayWindowFor, supersedeFieldsFor, supersedeGateRefusal } = require('./supersede_fill.js');
 const { checkpointProposalDecline } = require('./replay_hold.js');
@@ -32,17 +33,18 @@ const { XCHK_SIGN_REQ, XCHK_FINALIZED } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
-// How many (chain, network, checkpoint_seq) signing commitments the engine holds. One
-// entry per chain per cadence round, so a few hundred spans many cadences on every
-// configured chain. Evicting the oldest is safe: the co-sign replay guard refuses a
-// sequence at or below the highest one already seated, so an evicted sequence is fenced
-// by the DB as soon as any later checkpoint finalizes.
+// Cache this many durable sequence claims; keep consensus_state as the first-writer fence.
 const CHECKPOINT_SIGNED_SEQ_MEMORY = 512;
 // Re-leads of one timed-out round at its snapshot block before the cadence moves on.
 const CHECKPOINT_ROUND_RETRIES = 3;
 // Ticks a failed leader self-accept is re-run on, and how many distinct ones are held.
 const CHECKPOINT_SELF_ACCEPT_RETRIES = 30;
 const CHECKPOINT_SELF_ACCEPT_MEMORY  = 64;
+const CHECKPOINT_SEQ_SLOT_PREFIX = 'xchk_seq:';
+
+function sha256Hex(text){
+    return crypto.createHash('sha256').update(String(text)).digest('hex');
+}
 
 function checkpointQuorumContext(validators, snapshotBlock, network) {
     let snapCount = validators.length;
@@ -55,14 +57,8 @@ module.exports = {
 
     // `retry` ({ attempt, blockIndex }) marks a re-lead of a round that timed out unfinalized.
     async runRound(chain, snapshotBlock, validators, retry){
-        let bh = await this.roundTargetBlock(chain);
-
-        // A retry re-proposes the SAME payload. If the tip moved the target off the timed-out
-        // block, a re-lead would be a second payload at the sequence (refused, and logged as
-        // equivocation); drop it, the signatures on the first payload cannot be reused anyway.
-        // A round that threw before proposing has no block yet (blockIndex null) and signed
-        // nothing, so its retry proposes whatever the indexer serves now.
-        if(retry && retry.blockIndex != null && Number(bh.block_index) !== Number(retry.blockIndex)) return;
+        let bh = await this.roundTargetForRetry(chain, retry);
+        if(!bh) return;
 
         let network = String(bh.network || '');
         if(!network) throw new Error(chain + ' indexer returned no network (refusing a network-agnostic checkpoint)');
@@ -98,8 +94,10 @@ module.exports = {
         if(declineTruncated) return this.noteLeaderDecline('truncated_snapshot', cp);
         // One payload per sequence (first of the two call sites, with co-sign), ahead of
         // the signature so a refused proposal never produces one.
-        if(!this.claimSeqSignature(cp, canonical))
+        if(!(await this.claimSeqSignature(cp, canonical)))
             return this.noteLeaderDecline('seq_second_payload', cp);
+        if(this.pending.has(id)) return;
+        if(this.declinesOwnRound(cp)) return this.noteLeaderDecline('off_cadence', cp);
         this.noteRoundSignature(snapshotBlock);
         let mySig    = this.identity.sign(canonical);
         let quorum    = bftQuorumOrSingle(snapCount, 1);   // majority-floored BFT quorum
@@ -107,11 +105,21 @@ module.exports = {
         // Single-node self-sign fast path. Below SWQ this is snapCount<=1 (one row).
         let soleSelf = this.isSoleSelfFederation(validators, myPubkey);
         if(snapCount <= 1 || (weighted && soleSelf)){
-            await this.acceptSoleSelf(cp, [{ pubkey: myPubkey, sig: mySig }], quorum);
+            await this.acceptSoleSelf(cp, [{ pubkey: myPubkey, sig: mySig }], quorum,
+                { weighted, validators });
             return;
         }
 
         this.openLeaderRound({ id, cp, canonical, quorum, weighted, validators, myPubkey, mySig, attempt: retry ? retry.attempt : 0 });
+    },
+
+    // A retry re-proposes the same payload. A round that threw before proposing has no
+    // block yet, so its retry may use whatever block the indexer serves now.
+    async roundTargetForRetry(chain, retry){
+        const bh = await this.roundTargetBlock(chain);
+        if(retry && retry.blockIndex != null &&
+           Number(bh.block_index) !== Number(retry.blockIndex)) return null;
+        return bh;
     },
 
     async leaderProposalDecline(chain, network, cp, bh){
@@ -136,9 +144,9 @@ module.exports = {
 
     // No peer holds a sole-self checkpoint, so a failed write is queued for retry and still
     // thrown, which meters the round failure for this chain.
-    async acceptSoleSelf(cp, sigs, quorum){
-        try { await this.acceptFinalized(cp, sigs, quorum, true); }
-        catch(e){ this.queueSelfAccept(cp, sigs, quorum, e); throw e; }
+    async acceptSoleSelf(cp, sigs, quorum, quorumContext){
+        try { await this.acceptFinalized(cp, sigs, quorum, true, quorumContext); }
+        catch(e){ this.queueSelfAccept(cp, sigs, quorum, e, quorumContext); throw e; }
     },
 
     // The checkpoint record a leader proposes from its own indexer's block hashes `bh` at
@@ -282,19 +290,21 @@ module.exports = {
         let sigs = [];
         for(let [pk, sg] of pending.signatures) sigs.push({ pubkey: pk, sig: sg });
         this.peerManager.broadcast(XCHK_FINALIZED, { checkpoint: pending.cp, signatures: sigs });
-        this.acceptFinalized(pending.cp, sigs, pending.quorum, true)
-            .catch(e => this.queueSelfAccept(pending.cp, sigs, pending.quorum, e));
+        const quorumContext = { weighted: pending.weighted, validators: pending.validators };
+        this.acceptFinalized(pending.cp, sigs, pending.quorum, true, quorumContext)
+            .catch(e => this.queueSelfAccept(pending.cp, sigs, pending.quorum, e, quorumContext));
     },
 
     // Hold a leader self-accept that failed after quorum (a DB blip on the snapshot or the
     // checkpoint write) so the next tick writes the row again. Peers persist it from the
     // FINALIZED broadcast; without this the leader alone would lack it until a restart.
-    queueSelfAccept(cp, sigs, quorum, err){
+    queueSelfAccept(cp, sigs, quorum, err, quorumContext){
         if(!this._selfAcceptRetries) this._selfAcceptRetries = new Map();
         this._selfAcceptFailures = (this._selfAcceptFailures || 0) + 1;
         let id   = this.roundId(cp);
         let held = this._selfAcceptRetries.get(id);
-        this._selfAcceptRetries.set(id, { cp: cp, sigs: sigs, quorum: quorum, attempts: held ? held.attempts : 0 });
+        this._selfAcceptRetries.set(id, { cp: cp, sigs: sigs, quorum: quorum,
+            quorumContext: quorumContext, attempts: held ? held.attempts : 0 });
         while(this._selfAcceptRetries.size > CHECKPOINT_SELF_ACCEPT_MEMORY){
             this._selfAcceptRetries.delete(this._selfAcceptRetries.keys().next().value);
             this._selfAcceptsAbandoned = (this._selfAcceptsAbandoned || 0) + 1;
@@ -308,7 +318,7 @@ module.exports = {
         if(!this._selfAcceptRetries || this._selfAcceptRetries.size === 0) return;
         for(let [id, held] of [...this._selfAcceptRetries]){
             try {
-                await this.acceptFinalized(held.cp, held.sigs, held.quorum, true);
+                await this.acceptFinalized(held.cp, held.sigs, held.quorum, true, held.quorumContext);
                 this._selfAcceptRetries.delete(id);
                 this.clearRoundFailure(held.cp.chain);
             } catch(e){
@@ -340,10 +350,11 @@ module.exports = {
     // peer, and the signatures already collected on the first payload can still be
     // assembled by anyone. The cost is that one round; the next block's cadence leader
     // retries the interval, since only a FINALIZED checkpoint moves the latch.
-    claimSeqSignature(cp, canonical){
+    async claimSeqSignature(cp, canonical){
         let key  = cp.chain + '|' + cp.network + '|' + Number(cp.checkpoint_seq);
+        let digest = sha256Hex(canonical);
         let held = this._signedAtSeq.get(key);
-        if(held !== undefined && held !== canonical){
+        if(held && held.digest !== digest){
             this._seqDoubleSignRefusals++;
             logger.error('StateCheckpointEngine: SECOND PAYLOAD at ' + cp.chain + '/' + cp.network +
                           ' seq ' + cp.checkpoint_seq + ': this hub signed a different payload at that ' +
@@ -352,12 +363,38 @@ module.exports = {
                           'quorum-signed checkpoints from existing there; the proposer put two on the wire.');
             return false;
         }
-        if(held === undefined){
-            this._signedAtSeq.set(key, canonical);
-            while(this._signedAtSeq.size > CHECKPOINT_SIGNED_SEQ_MEMORY)
-                this._signedAtSeq.delete(this._signedAtSeq.keys().next().value);
+        if(held) return (await held.stored) === digest;
+
+        let entry = { digest, stored: null };
+        entry.stored = this.persistSeqSignature(key, digest);
+        this._signedAtSeq.set(key, entry);
+        while(this._signedAtSeq.size > CHECKPOINT_SIGNED_SEQ_MEMORY)
+            this._signedAtSeq.delete(this._signedAtSeq.keys().next().value);
+        let stored = await entry.stored;
+        if(stored === digest) return true;
+        if(this._signedAtSeq.get(key) === entry) this._signedAtSeq.delete(key);
+        if(stored === null) return false;
+        this._signedAtSeq.set(key, { digest: stored, stored: Promise.resolve(stored) });
+        this._seqDoubleSignRefusals++;
+        logger.error('StateCheckpointEngine: SECOND PAYLOAD at ' + cp.chain + '/' + cp.network +
+                     ' seq ' + cp.checkpoint_seq + ': durable state records a different payload; ' +
+                     'refusing block ' + Number(cp.block_index) + '.');
+        return false;
+    },
+
+    async persistSeqSignature(slot, digest){
+        let key = CHECKPOINT_SEQ_SLOT_PREFIX + sha256Hex(slot).slice(0, 48);
+        try {
+            await this.db.createConsensusStateIfAbsent(key, digest);
+            let rows = await this.db.findConsensusState(key);
+            let stored = rows && rows.length ? String(rows[0].value || '') : '';
+            if(!stored) throw new Error('consensus_state row ' + key + ' absent after insert');
+            return stored;
+        } catch(e){
+            logger.error('StateCheckpointEngine: cannot record checkpoint signature slot ' + slot +
+                         ' (' + (e && e.message) + '); not signing it until the record succeeds');
+            return null;
         }
-        return true;
     }
 
 };

@@ -24,6 +24,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { archiveBodyDigestFields, archiveBodyDigestAdmitted } = require('./archive/content_binding/body_digest_gate.js');
 const checkpointForms = require('../checkpoint_engine/canonical_forms.js');
 const { hasSupersedeFields } = require('../checkpoint_engine/supersede_suffix.js');
 const eq = require('../../consensus/equivocation_header.js');
@@ -62,7 +63,7 @@ function isCheckpointAnchorRow(row){
            String(row.checkpoint_chain) !== '';
 }
 
-function foldArchiveCanonical(checkpoint, batchSeq, count, crc, totalChunks){
+function foldArchiveCanonical(checkpoint, batchSeq, count, crc, totalChunks, bodySha256){
     // Refuse a supersession marker as the wrapper: the fold canonical has no SUPERSEDE
     // segment, so its bytes would differ from what the light client rebuilds for that row.
     if(hasSupersedeFields(checkpoint))
@@ -70,7 +71,8 @@ function foldArchiveCanonical(checkpoint, batchSeq, count, crc, totalChunks){
                         checkpoint.checkpoint_seq + ' carries supersession fields; the fold canonical has no SUPERSEDE segment');
     let raw = checkpointForms.rawCanonicalCheckpoint(checkpoint) +
               checkpointForms.checkpointRootSuffix(checkpoint) + foldArchiveSuffix({
-                  MATCH_BATCH_SEQ: batchSeq, MATCH_COUNT: count, BATCH_CRC32: crc, TOTAL_CHUNKS: totalChunks });
+                  MATCH_BATCH_SEQ: batchSeq, MATCH_COUNT: count, BATCH_CRC32: crc, TOTAL_CHUNKS: totalChunks,
+                  BODY_SHA256: bodySha256 });
     if(eq.isEquivHeaderActive(checkpoint.snapshot_block, checkpoint.network))
         return eq.buildEquivCanonical(eq.ENGINE_TAGS.CHECKPOINT,
             checkpointForms.archiveRoundId(checkpoint, batchSeq), 0, raw);
@@ -80,6 +82,7 @@ function foldArchiveResult(ctx, cp, batchSeq, archive, wire, splitter, wrapperSe
                            signatures, canonical, signingSet, rows, rewardRows){
     return {
         cp, batchSeq, count: archive.count, crc: wire.crc, b64: wire.b64, chunks: wire.chunks,
+        ...(wire.body_sha256 != null ? { body_sha256: wire.body_sha256 } : {}),
         headChars: splitter.headChars,
         wrapperSectionIndex, signatures, canonical, validators: signingSet,
         weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
@@ -134,8 +137,8 @@ const foldPublisherMethods = {
             this, network, batchSeq, rows, cp.snapshot_block, rewardRows, splitter);
         if(!archive) return null;
         if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
-        let wire = this.archiveWire(archive.json, splitter);
-        let canonical = foldArchiveCanonical(wrapper, batchSeq, archive.count, wire.crc, wire.chunks.length);
+        let wire = Object.assign(this.archiveWire(archive.json, splitter), archiveBodyDigestFields(archive.json, cp));
+        let canonical = foldArchiveCanonical(wrapper, batchSeq, archive.count, wire.crc, wire.chunks.length, wire.body_sha256);
         return foldArchiveResult(this, cp, batchSeq, archive, wire, splitter, wrapperSectionIndex,
                                  [], canonical, signingSet, rows, rewardRows);
     },
@@ -151,6 +154,7 @@ const foldPublisherMethods = {
     foldArchiveRequest(round){
         if(!this.archiveWrapperSlotHeld(round.canonical)) return null;
         return {
+            ...(round.body_sha256 != null ? { body_sha256: round.body_sha256 } : {}),
             checkpoint: round.cp, wrapper_section_index: round.wrapperSectionIndex,
             batch_seq: round.batchSeq, match_count: round.count,
             batch_crc32: round.crc, total_chunks: round.chunks.length,
@@ -190,8 +194,9 @@ const foldPublisherMethods = {
         if(!mine || !Number.isSafeInteger(batchSeq)) return null;
         let nextSeq = Number(await this.getNextBatchSeq());
         if(batchSeq < nextSeq) return null;
+        if(!archiveBodyDigestAdmitted(a, mine)) return null;
         let canonical = foldArchiveCanonical(local[0], batchSeq, Number(a.match_count),
-                                             String(a.batch_crc32), Number(a.total_chunks));
+                                             String(a.batch_crc32), Number(a.total_chunks), a.body_sha256);
         if(!ValidatorIdentity.verify(canonical, String(a.sig || ''), sender)) return null;
         // Await admission before signing-set and body verification because this
         // observation also serves hubs that cannot co-sign or reject the body bytes.

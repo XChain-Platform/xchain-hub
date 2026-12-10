@@ -22,11 +22,11 @@ function buildPublisher(options){
     options = options || {};
     const rows = options.rows || [{
         chain: 'BTC', network: 'regtest', block_index: 900,
-        checkpoint_seq: 100, txid: OWN_TXID, sent_doge_height: 100
+        checkpoint_seq: 100, txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 1
     }];
     const checkpoint = {
         chain: 'BTC', network: 'regtest', block_index: 900,
-        checkpoint_seq: 100, anchor_txid: OWN_TXID
+        checkpoint_seq: 100, anchor_txid: options.initialStamp || OWN_TXID
     };
     const calls = { bounds: [], statuses: [], clears: [], settles: [], queries: [] };
     const settledTxids = new Set();
@@ -121,7 +121,9 @@ describe('StateAnchorPublisher anchor stamp sweep', function () {
         ]);
         expect(checkpoint.anchor_txid).to.equal(PEER_TXID);
     });
+});
 
+describe('StateAnchorPublisher anchor stamp sweep', function () {
     it('clears an own stamp when the transaction is unknown at the exact burial boundary', async function () {
         const { pub, calls } = buildPublisher();
 
@@ -129,6 +131,48 @@ describe('StateAnchorPublisher anchor stamp sweep', function () {
         expect(calls.clears).to.deep.equal([{
             txid: OWN_TXID, chain: 'BTC', network: 'regtest', blockIndex: 900, checkpointSeq: 100
         }]);
+    });
+
+    it('settles a lost-race marker when the transaction is unknown without clearing the peer stamp', async function () {
+        const rows = [{
+            chain: 'BTC', network: 'regtest', block_index: 900, checkpoint_seq: 100,
+            txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 0
+        }];
+        const { pub, calls, checkpoint } = buildPublisher({ rows, initialStamp: PEER_TXID });
+
+        expect(await pub.sweepAnchorStamps()).to.equal(0);
+        expect(calls.statuses).to.deep.equal([OWN_TXID]);
+        expect(calls.clears).to.deep.equal([]);
+        expect(calls.settles).to.deep.equal([OWN_TXID]);
+        expect(checkpoint.anchor_txid).to.equal(PEER_TXID);
+    });
+
+    it('settles a partial lost race after clearing only sections still owned by the vanished transaction', async function () {
+        const rows = [
+            { chain: 'BTC', network: 'regtest', block_index: 900, checkpoint_seq: 100,
+              txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 1 },
+            { chain: 'ETH', network: 'regtest', block_index: 901, checkpoint_seq: 101,
+              txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 0 }
+        ];
+        const { pub, calls } = buildPublisher({ rows });
+
+        expect(await pub.sweepAnchorStamps()).to.equal(1);
+        expect(calls.clears.map(row => row.checkpointSeq)).to.deep.equal([100]);
+        expect(calls.settles).to.deep.equal([OWN_TXID]);
+    });
+
+    it('keeps a partial lost-race marker unsettled when an owned section cannot be cleared', async function () {
+        const rows = [
+            { chain: 'BTC', network: 'regtest', block_index: 900, checkpoint_seq: 100,
+              txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 1 },
+            { chain: 'ETH', network: 'regtest', block_index: 901, checkpoint_seq: 101,
+              txid: OWN_TXID, sent_doge_height: 100, stamp_owned: 0 }
+        ];
+        const { pub, calls } = buildPublisher({ rows, replaceStampAfterRead: PEER_TXID });
+
+        expect(await pub.sweepAnchorStamps()).to.equal(0);
+        expect(calls.clears.map(row => row.checkpointSeq)).to.deep.equal([100]);
+        expect(calls.settles).to.deep.equal([]);
     });
 });
 
@@ -139,7 +183,8 @@ function stampRows(count, sectionsPerTxid){
         const txid = String(i).padStart(2, '0').repeat(32);
         for(let s = 0; s < (sectionsPerTxid || 1); s++){
             rows.push({ chain: 'BTC', network: 'regtest', block_index: 900 + s,
-                        checkpoint_seq: 100 + i * 10 + s, txid, sent_doge_height: 100 });
+                        checkpoint_seq: 100 + i * 10 + s, txid, sent_doge_height: 100,
+                        stamp_owned: 1 });
         }
     }
     return rows;

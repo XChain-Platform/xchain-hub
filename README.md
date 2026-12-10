@@ -4,8 +4,8 @@
 # XChain Platform Hub
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version">
-  <img src="https://img.shields.io/badge/tests-11%2C947%2B%20passing-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/version-1.0.2-blue" alt="Version">
+  <img src="https://img.shields.io/badge/tests-12%2C326%2B%20passing-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/node-%3E%3D22-green" alt="Node">
   <img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License">
 </p>
@@ -174,7 +174,11 @@ The `full_node` capability requires a reachable BTC RPC endpoint (`FULLNODE.BTC_
 | `BTC_ENCODER_API_KEY` | (none) | API key for the BTC encoder |
 | `BTC_ADDRESS` | (none) | BTC address that pays the on-chain ATTEST v1 (response) broadcast fee |
 | `BTC_PUBKEY_HEX` | (none) | Pubkey hex for the BTC_ADDRESS (encoder needs both for PSBT construction) |
-| `ANTHROPIC_API_KEY` | (none) | One of the credentials that can serve the `llm` provider. The hub takes the first of `HUB_CLAUDE_CONFIG_DIR`, `HUB_CLAUDE_CODE_OAUTH_TOKEN`, `HUB_ANTHROPIC_API_KEY`, then the ambient `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` (see `src/lib/hub_credentials.js`). With none set, the LLM probe in `selfTest('attestation')` is skipped and the validator silently opts out of LLM requests. |
+| `HUB_LLM_AUTH_PREFERENCE` | (unset) | Set to `api` or `cli` to prefer that transport for both vendors. Unset preserves the legacy hub-scoped-first Claude order. Any other value stops startup with an actionable error. |
+| `HUB_CLAUDE_CONFIG_DIR`, `HUB_CLAUDE_CODE_OAUTH_TOKEN` | (none) | Hub-scoped Claude CLI login. Ambient `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_OAUTH_TOKEN` are also accepted. |
+| `HUB_ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY` | (none) | Claude direct API key. If a selected Claude CLI login fails authentication, this key is used as the fallback. |
+| `HUB_CODEX_HOME`, `CODEX_HOME` | (none) | Codex CLI login directory containing `auth.json`. The default `~/.codex` login is also detected; `HUB_CODEX_DEFAULT_HOME` overrides that location. |
+| `HUB_OPENAI_API_KEY`, `OPENAI_API_KEY` | (none) | OpenAI direct API key. If a selected Codex CLI login fails authentication, this key is used as the fallback. With no credential for either vendor, the LLM probe in `selfTest('attestation')` is skipped. |
 
 The LLM fetch and judge models come from block-anchored provider configuration, not environment variables. The judge model falls back to `claude-haiku-4-5` when no pinned value is available.
 
@@ -216,7 +220,7 @@ neither source sets one, so these defaults hold on an unconfigured box:
 |---|---|
 | `npm run api` | Start the hub API server |
 | `bin/run-db-tiers.sh` | Run the DB-backed tiers against a throwaway MariaDB it starts and drops |
-| `npm test` | Run unit tests (~11,031 tests) |
+| `npm test` | Run unit tests (~11,410 tests) |
 | `npm run test:integration` | Integration tests (~149 tests, requires MariaDB) |
 | `npm run test:e2e` | End-to-end tests (~70 tests, requires full stack) |
 | `npm run test:fuzz` | Fuzz tests (property-based via fast-check, 91 tests) |
@@ -228,7 +232,7 @@ neither source sets one, so these defaults hold on an unconfigured box:
 | `npm run test:perf` | All performance tests (50 tests) |
 | `npm run test:mutate` | Mutation tests (Stryker) |
 | `npm run test:mutate:pilot` | Pilot mutation tests (phase 1) |
-| `npm run test:all` | Complete test suite (11,947 tests) |
+| `npm run test:all` | Complete test suite (12,326 tests) |
 
 ### Running the DB-backed tiers
 

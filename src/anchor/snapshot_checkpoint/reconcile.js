@@ -16,7 +16,9 @@
 
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
-const { learnBtcChainId, readIndexerChainId } = require('./chain_identity.js');
+const {
+    learnBtcChainId, readIndexerChainId, CHAIN_IDENTITY_READS,
+} = require('./chain_identity.js');
 const { snapshotCheckpointFromBlockHashes } = require('./payload.js');
 
 const logger = getLogger();
@@ -25,7 +27,9 @@ const RECONCILE_PAGE_SIZE = 50;
 const RECONCILE_FAILURE_LIMIT = 3;
 const RECONCILE_INVALIDATION_LIMIT = 3;
 const RECONCILE_PENDING_LIMIT = RECONCILE_INVALIDATION_LIMIT + 1;
-const RECONCILE_RPC_LIMIT = 1 + RECONCILE_WINDOW + RECONCILE_PENDING_LIMIT;
+// A pass makes up to two identity reads (a learn read that fails is read again before the
+// identity check), then the window and the pending confirmations.
+const RECONCILE_RPC_LIMIT = 2 * CHAIN_IDENTITY_READS + RECONCILE_WINDOW + RECONCILE_PENDING_LIMIT;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
 function checkpointPayloadMatches(left, right) {

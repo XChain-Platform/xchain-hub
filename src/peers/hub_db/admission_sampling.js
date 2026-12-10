@@ -193,6 +193,73 @@ class HubDbAdmissionSampling {
         return true;
     }
 
+    // The capability coverage entry: the aggregator's coverage mark, the height through
+    // which this hub holds every `attestation` and `price` snapshot. -1 (no entry) when
+    // no aggregator can say, which withholds the entry rather than guessing one.
+    sampleCapabilityCoverage(hub, w) {
+        let agg = hub.priceAggregator;
+        let covered = (agg && typeof agg.capabilityCoverageHeight === 'function')
+            ? agg.capabilityCoverageHeight() : -1;
+        w.setTableCap('capability_snapshots', 'BTC', Number.isSafeInteger(covered) ? covered : -1);
+    }
+
+    // Refresh the hub's own BTC tip for the frames from the fresh pushed tip, the source a
+    // batch publisher prefers for its anchor. It is a DB read that touches no consensus-input
+    // monitor, so sampling it every heartbeat cannot hasten that monitor's alert. A failed,
+    // stale or null read keeps the last good tip, which holds less, never more; on a hub
+    // with no pushed tip the derivation pass supplies it.
+    async sampleCapabilityTip(hub) {
+        let agg = hub.priceAggregator;
+        if (!agg || typeof agg.noteCapabilityBtcTip !== 'function' || typeof hub.resolveFreshPushedBtcTip !== 'function') return;
+        let tip = null;
+        try { tip = await hub.resolveFreshPushedBtcTip(); }
+        catch (e) { return; }
+        let n = Number(tip && tip.blockHeight);
+        if (Number.isSafeInteger(n) && n > 0) agg.noteCapabilityBtcTip(n);
+    }
+
+    // Refresh the tip off each heartbeat, single-flight, so the next heartbeat carries a
+    // tip at most one heartbeat interval old rather than one admission sample old.
+    refreshCapabilityTip() {
+        let hub = this._admissionHub;
+        if (!hub || this._capTipRefresh || !this.capabilityCoverageAdvertised()) return;
+        this._capTipRefresh = this.sampleCapabilityTip(hub).finally(() => { this._capTipRefresh = null; });
+    }
+
+    // A ready frame sent before the first sample finishes still carries a tip: resolve it once here.
+    async ensureCapabilityTip() {
+        let hub = this._admissionHub;
+        let agg = hub && hub.priceAggregator;
+        if (agg && typeof agg.capabilityBtcTip === 'function' && agg.capabilityBtcTip() === null
+            && this.capabilityCoverageAdvertised()) await this.sampleCapabilityTip(hub);
+    }
+
+    // The frame fields that carry the capability coverage advertisement: `capability_coverage: 1`
+    // plus the hub's BTC tip as `btc_tip`. Both ride the ready frame and EVERY heartbeat, so
+    // a heartbeat without the flag withdraws the advertisement on a live connection. An
+    // empty object when not advertised.
+    capabilityCoverageFields() {
+        if (!this.capabilityCoverageAdvertised()) return {};
+        let fields = { capability_coverage: 1 };
+        let tip = this._admissionHub.priceAggregator.capabilityBtcTip();
+        if (tip !== null) fields.btc_tip = tip;
+        return fields;
+    }
+
+    // Whether the frames advertise capability coverage, which tells an indexer to
+    // hold a stake-checked batch anchored above heights.capability_snapshots.BTC, or while
+    // that entry is absent. A relay mints no coverage of its own and its upstream's
+    // advertisement does not reach it, so it never advertises and its indexers keep
+    // today's verdict path.
+    capabilityCoverageAdvertised() {
+        let w = this.admissionWatermark;
+        let agg = this._admissionHub && this._admissionHub.priceAggregator;
+        if (!w || w.relay || !agg || typeof agg.capabilityCoverageAdvertised !== 'function') return false;
+        // A throw here would drop the whole ready frame inside its catch, so it reads as no.
+        try { return agg.capabilityCoverageAdvertised() === true; }
+        catch (e) { return false; }
+    }
+
     // One sampling pass: the durable floor once, then this hub's own tip observations, the
     // anchor queue-drain cap, and the floor written back.
     //
@@ -224,6 +291,7 @@ class HubDbAdmissionSampling {
         }
 
         await this.sampleLanding(hub);
+        await this.sampleCapabilityTip(hub);
 
         // The anchor-attest queue-drain rule. A queued entry at snapshot S means
         // the row for S is not written yet, so the entry may not pass S - 1. An empty queue
@@ -232,6 +300,8 @@ class HubDbAdmissionSampling {
         let floor = (pub && typeof pub.deferredRewardAttestFloor === 'function')
             ? pub.deferredRewardAttestFloor() : null;
         w.setTableCap('anchor_reward_attestations', 'BTC', (floor === null) ? null : floor - 1);
+
+        this.sampleCapabilityCoverage(hub, w);
 
         if (this.db && typeof this.db.saveAdmissionWatermarkFloor === 'function') {
             try {

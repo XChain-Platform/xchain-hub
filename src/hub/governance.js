@@ -45,9 +45,9 @@ class Governance {
         return await this.reorgHandler.reportReorg(chain, reorgHeight, timestamp, oldHash, newHash);
     }
 
-    async getReorgHistory(limit){
+    async getReorgHistory(filters){
         if(!this.reorgHandler) return [];
-        return await this.reorgHandler.getReorgHistory(limit);
+        return await this.reorgHandler.getReorgHistory(filters);
     }
 
     async startGovernance(){
@@ -86,9 +86,9 @@ class Governance {
         return await this.governance.vote(proposalId, voteChoice);
     }
 
-    async getProposals(status, parameter, limit){
+    async getProposals(status, parameter, limit, proposalId){
         if(!this.governance) return [];
-        return await this.governance.getProposals(status, parameter, limit);
+        return await this.governance.getProposals(status, parameter, limit, proposalId);
     }
 
     async getProposal(proposalId){

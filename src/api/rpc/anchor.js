@@ -156,11 +156,20 @@ function reorgReportRpc(ctx) {
             }
         },
 
-        async getreorghistory({limit}){
+        async getreorghistory({chain, status, reorg_height, limit}){
             let limErr = validateLimit(limit);
             if (limErr) return limErr;
+            if(chain !== undefined && chain !== null && typeof chain !== 'string')
+                return {error: "chain must be a string"};
+            if(status !== undefined && status !== null && typeof status !== 'string')
+                return {error: "status must be a string"};
+            if(reorg_height !== undefined && reorg_height !== null &&
+                (!Number.isSafeInteger(reorg_height) || reorg_height < 0))
+                return {error: "reorg_height must be a non-negative safe integer"};
             try {
-                return await hub.getReorgHistory(limit);
+                return await hub.getReorgHistory({
+                    chain, status, reorgHeight: reorg_height, limit
+                });
             } catch (err) {
                 return {error: "error fetching reorg history"};
             }

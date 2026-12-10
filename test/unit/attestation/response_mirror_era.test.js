@@ -28,7 +28,8 @@ const path = require('path');
 const { expect } = require('chai');
 
 const gateRegistry = require('../../../src/consensus/gate_registry');
-const { ATTEST_RESPONSE_MIRROR_KEY, isMirrorEraRequest } = require('../../../src/attestation/response_mirror_era.js');
+const { ATTEST_RESPONSE_MIRROR_KEY, ATTEST_CHAIN_RESPONSE_KEY,
+        isChainEraRequest, isMirrorEraRequest } = require('../../../src/attestation/response_mirror_era.js');
 const AttestationPublisher      = require('../../../src/attestation/publisher');
 const AttestationResponseMirror = require('../../../src/attestation/response_mirror');
 const AttestationConsensus      = require('../../../src/attestation/consensus');
@@ -49,38 +50,57 @@ function heightsFor(network){
     return hs;
 }
 
+// The per-network boundary and agreement checks, one pair of tests per network.
+function registerNetworkEraTests(network){
+    it(`bounds the mirror interval on ${network} at the chain-response gate`, () => {
+        let t = threshold(network);
+        if (typeof t !== 'number') {
+            for (const h of heightsFor(network)) expect(isMirrorEraRequest(network, h), `h=${h}`).to.equal(false);
+            return;
+        }
+        let chain = gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY);
+        let c = chain['BTC:' + network] === undefined ? chain[network] : chain['BTC:' + network];
+        expect(isMirrorEraRequest(network, t)).to.equal(t < c);
+        expect(isMirrorEraRequest(network, t + 1)).to.equal(t + 1 < c);
+        if (t > 0) expect(isMirrorEraRequest(network, t - 1)).to.equal(false);
+        expect(isChainEraRequest(network, c)).to.equal(true);
+        expect(isMirrorEraRequest(network, c)).to.equal(false);
+        if(c > 0) expect(isChainEraRequest(network, c - 1)).to.equal(false);
+    });
+
+    it(`gives the mirror, consensus and the publisher the same answer on ${network} at every height`, () => {
+        let self = { hub: { network } };
+        for (const h of heightsFor(network)) {
+            let want = isMirrorEraRequest(network, h);
+            expect(AttestationResponseMirror.prototype.isMirrorEra.call(self, h), `mirror h=${h}`).to.equal(want);
+            expect(AttestationConsensus.prototype.isMirrorEra.call(self, h), `consensus h=${h}`).to.equal(want);
+            // The publisher converts block_index with Number() before it asks, so compare on that value.
+            let skipped = AttestationPublisher.prototype.finalizedEventSkipped.call(
+                { enabled: true, hub: { network } },
+                { requestId: 'ab'.repeat(32), request: { block_index: h } });
+            expect(skipped, `publisher h=${h}`).to.equal(isMirrorEraRequest(network, Number(h)));
+        }
+    });
+}
+
 describe('ATTEST response mirror era: one predicate for publisher, mirror and consensus', () => {
 
     it('reads the activation row by the same key the registry carries', () => {
         expect(gateRegistry.has(ATTEST_RESPONSE_MIRROR_KEY)).to.equal(true);
     });
 
-    for (const network of NETWORKS) {
-        it(`follows the registry row on ${network}: on at and above the height, off below it and on an unarmed network`, () => {
-            let t = threshold(network);
-            if (typeof t !== 'number') {
-                for (const h of heightsFor(network)) expect(isMirrorEraRequest(network, h), `h=${h}`).to.equal(false);
-                return;
-            }
-            expect(isMirrorEraRequest(network, t)).to.equal(true);
-            expect(isMirrorEraRequest(network, t + 1)).to.equal(true);
-            if (t > 0) expect(isMirrorEraRequest(network, t - 1)).to.equal(false);
-        });
+    for (const network of NETWORKS) registerNetworkEraTests(network);
 
-        it(`gives the mirror, consensus and the publisher the same answer on ${network} at every height`, () => {
-            let self = { hub: { network } };
-            for (const h of heightsFor(network)) {
-                let want = isMirrorEraRequest(network, h);
-                expect(AttestationResponseMirror.prototype.isMirrorEra.call(self, h), `mirror h=${h}`).to.equal(want);
-                expect(AttestationConsensus.prototype.isMirrorEra.call(self, h), `consensus h=${h}`).to.equal(want);
-                // The publisher converts block_index with Number() before it asks, so compare on that value.
-                let skipped = AttestationPublisher.prototype.finalizedEventSkipped.call(
-                    { enabled: true, hub: { network } },
-                    { requestId: 'ab'.repeat(32), request: { block_index: h } });
-                expect(skipped, `publisher h=${h}`).to.equal(isMirrorEraRequest(network, Number(h)));
-            }
-        });
-    }
+    it('reads chain era with coin BTC while bare mainnet and testnet stay unarmed', () => {
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).mainnet).to.equal(9999999999);
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).testnet).to.equal(9999999999);
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY)['BTC:mainnet']).to.equal(981500);
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY)['BTC:testnet']).to.equal(166300);
+        expect(isChainEraRequest('mainnet', 981499)).to.equal(false);
+        expect(isChainEraRequest('mainnet', 981500)).to.equal(true);
+        expect(isChainEraRequest('testnet', 166299)).to.equal(false);
+        expect(isChainEraRequest('testnet', 166300)).to.equal(true);
+    });
 
     it('leaves no reader that asks the registry for the mirror row directly', () => {
         for (const rel of ['response_mirror.js', 'consensus/effective_time.js', 'publisher/on_finalized.js']) {

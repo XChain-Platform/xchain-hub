@@ -225,7 +225,7 @@ module.exports = {
             // config is durable but lastAppliedSeq is not advanced and the seq row
             // is never persisted. The comment at ~565 ("the proposal is NOT marked
             // applied") was the intent; this matches the code to that intent.
-            this.applyConfig(proposal.config)
+            this.applyConfig(proposal.config, proposal.btcBlockHeight)
                 .then(() => persistAppliedRound(this, proposal, seq))
                 .catch((err) => unlockFailedApply(this, proposal, seq, err));
         }

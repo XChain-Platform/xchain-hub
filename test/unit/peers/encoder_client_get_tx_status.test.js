@@ -92,3 +92,33 @@ describe('EncoderClient getTxStatus', function () {
     registerValidationTests();
     registerRpcErrorTest();
 });
+
+describe('EncoderClient getTxBlock', function () {
+    registerSetup();
+
+    it('sends get_tx_block with the txid and returns the block unchanged', async function () {
+        const txid = 'cd'.repeat(32);
+        const block = { block_hash: '0f'.repeat(32), block_height: 100, sync: { committed_height: 101 } };
+        axiosStub.post.resolves({ data: { result: block, error: null } });
+
+        const returned = await new EncoderClient('http://enc/rpc', 'key').getTxBlock(txid);
+
+        expect(returned).to.equal(block);
+        expect(axiosStub.post.firstCall.args[1]).to.deep.equal({
+            jsonrpc: '2.0', method: 'get_tx_block', params: { txid: txid }, id: 1
+        });
+    });
+
+    it('refuses a non-canonical txid before making an RPC', async function () {
+        let caught = null;
+        try {
+            await new EncoderClient('http://enc/rpc', 'key').getTxBlock('AB'.repeat(32));
+        } catch (err) {
+            caught = err;
+        }
+
+        expect(caught).to.be.an('error');
+        expect(caught.message).to.include('64-character lowercase hex');
+        expect(axiosStub.post.notCalled).to.be.true;
+    });
+});

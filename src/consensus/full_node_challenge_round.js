@@ -68,6 +68,7 @@ const options = require('./full_node_challenge_round/options.js');
 const epochPart     = require('./full_node_challenge_round/epoch.js');
 const verifiersPart = require('./full_node_challenge_round/verifiers.js');
 const finalizePart  = require('./full_node_challenge_round/finalize.js');
+const gossipPart    = require('./full_node_challenge_round/gossip.js');
 
 // PASS-list byte comparator. The sorted list is joined into the signed verdict
 // preimage, so its order is consensus, and a bare .sort() is a total order here
@@ -212,10 +213,14 @@ class FullNodeChallengeRound {
                 // Self-sign, then request peer signatures.
                 let sig = this.identity.sign(this.verdictCanonical(state.challengeId, epoch, pass));
                 state.sigs.set(myPubkey, sig);
-                this.peerManager && this.peerManager.broadcast(XNODE_SIGN_REQ, {
-                    epoch, challengeId: state.challengeId, target: state.target, passList: pass,
+                // Kept whole: resendSignReq repeats this exact object, so a repeat is
+                // the same bytes and never a second proposal for the epoch.
+                let payload = Object.freeze({
+                    epoch, challengeId: state.challengeId, target: state.target, passList: Object.freeze(pass.slice()),
                     sig_pubkey: myPubkey
                 });
+                state.signReq = { payload, sent: 0, at: Date.now() };
+                this.peerManager && this.peerManager.broadcast(XNODE_SIGN_REQ, payload);
                 await this.maybeFinalize(epoch);
             }
         }
@@ -232,66 +237,47 @@ class FullNodeChallengeRound {
     }
 
     onAnswer(d){
+        let reason = this.answerDropReason(d);
+        if(reason) return this.noteDrop('XNODE_ANSWER', reason, d);
         let state = this.rounds.get(Number(d.epoch));
-        if(!state || state.finalized) return;
+        // R2-FN2: the stored value is the pubkey-bound digest, validated against this
+        // hub's own recomputation at compare time (closeCollection / onSignReq), so a
+        // copied digest from ANOTHER claimant can never match this sender's expected one.
+        let pk = String(d.sig_pubkey).toLowerCase();
+        if(!state.answers.has(pk)) state.answers.set(pk, String(d.answer_digest).toLowerCase());
+    }
+
+    // Why an XNODE_ANSWER does not count, or null when it does. The 64-hex shape
+    // gates keep junk out of the answers map. claimantSet admits only 64-hex keys, so
+    // bad-pubkey-shape is a backstop for a claimant set built some other way.
+    answerDropReason(d){
+        let state = this.rounds.get(Number(d.epoch));
+        if(!state) return 'no-round';
+        if(state.finalized) return 'round-finalized';
         let pk = String(d.sig_pubkey || '').toLowerCase();
-        if(!pk || !state.claimants.has(pk)) return;            // only staked claimants count
-        if(!/^[0-9a-fA-F]{64}$/.test(pk)) return;
-        if(String(d.challengeId) !== state.challengeId) return;
-        // R2-FN2: the wire carries a pubkey-bound digest, not the answer. A
-        // 64-hex shape gate keeps junk out of the map; the digest itself is
-        // validated against this hub's own recomputation at compare time
-        // (closeCollection / onSignReq), so a copied digest from ANOTHER
-        // claimant can never match this sender's expected digest.
+        if(!pk || !state.claimants.has(pk)) return 'not-staked-claimant';
+        if(!/^[0-9a-fA-F]{64}$/.test(pk)) return 'bad-pubkey-shape';
+        if(String(d.challengeId) !== state.challengeId) return 'challenge-mismatch';
         let digest = String(d.answer_digest || '').toLowerCase();
-        if(!/^[0-9a-f]{64}$/.test(digest)) return;
-        if(!ValidatorIdentity.verify(this.answerCanonical(state.challengeId, digest), String(d.sig || ''), pk)) return;
-        if(!state.answers.has(pk)) state.answers.set(pk, digest);
+        if(!/^[0-9a-f]{64}$/.test(digest)) return 'bad-digest-shape';
+        if(!ValidatorIdentity.verify(this.answerCanonical(state.challengeId, digest), String(d.sig || ''), pk)) return 'bad-signature';
+        return null;
     }
 
     async onSignReq(d){
         let state = this.rounds.get(Number(d.epoch));
-        if(!state || state.finalized) return;
         let myPubkey = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
-        if(!myPubkey || !state.eligible.has(myPubkey)) return;  // only eligible verifiers sign
-        if(String(d.challengeId) !== state.challengeId) return;
-        let leader = String(d.sig_pubkey || '').toLowerCase();
-        if(!state.eligible.has(leader)) return;
-
-        // Verify the sender is the currently-elected leader before locking the
-        // passList. An eligible non-leader that broadcasts XNODE_SIGN_REQ first
-        // could lock in a censoring pass list before the elected leader's proposal
-        // arrives. Buffer non-leader messages by ignoring them here; the true
-        // leader's SIGN_REQ will arrive and be accepted normally.
-        let electedLeader = this.electedLeader(state);
-        if(leader !== electedLeader) return;
+        let gate = this.signReqGateReason(state, d, myPubkey);
+        if(gate) return this.noteDrop('XNODE_SIGN_REQ', gate, d);
 
         let pass = Array.isArray(d.passList) ? d.passList.map(p => String(p).toLowerCase()) : [];
         // We must INDEPENDENTLY confirm every listed claimant against our OWN node.
-        if(!this.coinRpcUrl) return;
         if(state.myAnswer == null){
             try { state.myAnswer = await this.computeAnswer(state.target, state.seed); }
-            catch(e){ return; }
+            catch(e){ return this.noteDrop('XNODE_SIGN_REQ', 'own-answer-failed', d); }
         }
-        let passSet = new Set(pass);
-        for(let pk of pass){
-            if(!state.claimants.has(pk)) return;                // outsider in the list
-            let a = state.answers.get(pk);
-            // R2-FN2: confirm the claimant's pubkey-bound digest against the one
-            // derived from OUR OWN node's answer. A digest copied from another
-            // claimant hashes over the wrong pubkey and never matches.
-            if(a === undefined || a !== this.answerDigest(state.challengeId, pk, state.myAnswer)) return; // can't confirm: refuse to sign
-        }
-        // Completeness (R2-FN3): the leader could silently DROP an honest claimant
-        // from the pass list (the loop above only validates listed entries, not
-        // omissions). Refuse to sign unless the list is a superset of every
-        // claimant we have INDEPENDENTLY confirmed correct against our own node,
-        // so a censoring leader cannot exclude an honest full node with our
-        // signature. (Answers still in flight are simply not yet in our set, so
-        // this never forces a premature refusal; the round re-signs as they land.)
-        for(let [pk, a] of state.answers){
-            if(state.claimants.has(pk) && a === this.answerDigest(state.challengeId, pk, state.myAnswer) && !passSet.has(pk)) return;
-        }
+        let refusal = this.passRefusalReason(state, pass);
+        if(refusal) return this.noteDrop('XNODE_SIGN_REQ', refusal, d);
         let sorted = pass.slice().sort(PASS_CMP);
         let sig = this.identity.sign(this.verdictCanonical(state.challengeId, state.epoch, sorted));
         if(!state.passList) state.passList = sorted;
@@ -390,7 +376,7 @@ function installParts(target, parts) {
     }
 }
 
-installParts(FullNodeChallengeRound.prototype, [epochPart, verifiersPart, finalizePart]);
+installParts(FullNodeChallengeRound.prototype, [epochPart, verifiersPart, finalizePart, gossipPart]);
 
 module.exports = Object.assign(FullNodeChallengeRound, {
     XNODE_ANSWER,

@@ -265,8 +265,8 @@ function registerRateLimitingTests() {
                 expect(received).to.be.at.most(25, 'rate limiter should cap messages');
                 expect(received).to.be.at.least(15, 'should receive at least some messages');
             } finally {
-                // Always release the listener (P2P_PORT falls back to 10001): a
-                // failed assertion must not leak the port into the next test.
+                // Always release the ephemeral listener so a failed assertion
+                // does not leave a socket open for the next test.
                 if (peerWs) peerWs.close();
                 await pm.stop();
             }

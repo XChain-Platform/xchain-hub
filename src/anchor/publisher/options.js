@@ -22,6 +22,7 @@
 
 'use strict';
 
+const path = require('path');
 const EncoderClient = require('../../peers/encoder_client.js');
 const SpendGuard = require('../../lib/spend_guard.js');
 const { resolveCheckpointCadence,
@@ -60,8 +61,9 @@ module.exports = {
         // Append-only record of a send a signer hook failed after funding, with the
         // signed reveal an operator rebroadcasts (send_failure.js). An unset or empty
         // ANCHOR_DEADLETTER_PATH falls through to the default, so a record is always written.
+        const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../../data');
         this.anchorDeadLetterPath = hubConfig.ANCHOR_DEADLETTER_PATH || cfg.ANCHOR_DEADLETTER_PATH ||
-                                    './data/anchor-publish.deadletter.jsonl';
+                                    path.join(dataDir, 'anchor-publish.deadletter.jsonl');
     },
 
     initFailoverLadder(cfg){

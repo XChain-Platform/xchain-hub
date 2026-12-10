@@ -8,7 +8,6 @@ const cors = require('cors');
 const express = require('express');
 const helmet = require('helmet');
 const http = require('http');
-const net = require('net');
 const rateLimit = require('express-rate-limit');
 const { buildHubsRpc } = require('../../../../src/api/rpc/hubs.js');
 const { authGate } = require('../../../../src/api/auth_gate.js');
@@ -34,17 +33,6 @@ function requestThrough(middleware, key) {
     let nexted = false;
     middleware(req, res, () => { nexted = true; });
     return { req, res, nexted };
-}
-
-function freePort() {
-    return new Promise((resolve, reject) => {
-        const probe = net.createServer();
-        probe.on('error', reject);
-        probe.listen(0, '127.0.0.1', () => {
-            const port = probe.address().port;
-            probe.close(() => resolve(port));
-        });
-    });
 }
 
 function postRpc(port, key) {
@@ -79,9 +67,8 @@ function appContext(hub) {
 }
 
 async function startFeed(hubs) {
-    const port = await freePort();
     const manager = new PeerManager({
-        P2P_VALIDATOR_ADDR: 'validator-self', P2P_PORT: port, P2P_HOST: '127.0.0.1',
+        P2P_VALIDATOR_ADDR: 'validator-self', P2P_PORT: 0, P2P_HOST: '127.0.0.1',
         HUB_NETWORK: 'regtest', SEED_NODES: [], REQUIRE_SIGNATURES: false,
         P2P_HEARTBEAT_INTERVAL: 3600000, P2P_WS_PING_INTERVAL: 3600000,
         P2P_DEDUP_PRUNE_INTERVAL: 3600000
@@ -91,7 +78,7 @@ async function startFeed(hubs) {
     const { app } = createApp(appContext(hub));
     manager.setFeedHandlers(app, () => {});
     await manager.start();
-    return { manager, port };
+    return { manager, port: manager.httpServer.address().port };
 }
 
 describe('gethubs feed read', function () {

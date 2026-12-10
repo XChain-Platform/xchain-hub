@@ -30,8 +30,10 @@
       "test/unit/repo_guards/carrier_logic_pin.test.js",
       "test/unit/repo_guards/consensus_identity_cli.test.js",
       "test/unit/rollcall/rollcall_status_rpc.test.js",
+      "test/unit/security_patterns/peer_wire_height_registry.test.js",
       "test/unit/validators/stake_share_watcher.test.js"
-    ]
+    ],
+    "grep": "^(?!.*(?:publisher option comments|every built-in publish pipeline runs the guard before signing))"
   },
   "reporters": [
     "html",

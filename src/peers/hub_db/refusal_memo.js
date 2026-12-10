@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const hubConfig = require('../../config');
 const { rewriteFileAtomically } = require('../../lib/fs/durable_file.js');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version.js');
 const HUB_VERSION = require('../../../package.json').version;
@@ -31,8 +32,10 @@ function contentHash(row) {
     return crypto.createHash('sha256').update(body).digest('hex');
 }
 
-// Beside the hub's other ./data queue files, which already survive a container restart.
-const DEFAULT_REFUSAL_MEMO_PATH = path.join('./data', 'peer-catchup-refusals.json');
+// Beside the hub's other data queue files, which already survive a container restart.
+const DEFAULT_REFUSAL_MEMO_PATH = path.join(
+    hubConfig.HUB_DATA_DIR || path.resolve(__dirname, '../../../data'),
+    'peer-catchup-refusals.json');
 
 // A JSON file store; a missing file reads as no stored memo.
 function createFileRefusalStore(filePath, fsImpl = fs) {

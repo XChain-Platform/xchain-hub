@@ -15,6 +15,9 @@ const crypto       = require('crypto');
 const { expect }   = require('chai');
 const proxyquire   = require('proxyquire');
 const EventEmitter = require('events');
+const fs           = require('fs');
+const os           = require('os');
+const path         = require('path');
 
 const V1 = 'a'.repeat(64);
 const V2 = 'b'.repeat(64);
@@ -64,6 +67,7 @@ function makeHub(overrides) {
         },
         network: 'regtest',
         p2pConfig: {
+            HUB_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'fullnode-data-')),
             FULLNODE: fullnodeCfg(overrides.fullnode),
             cross_chain: { chains: { BTC: { rpc: 'http://coin' } } },
             BTC_INDEXER_URL: 'http://ix',
@@ -117,12 +121,6 @@ function installSuiteHooks3() {
     afterEach(() => clock.restore());
 }
 
-const fs   = require('fs');
-
-const os   = require('os');
-
-const path = require('path');
-
 let dir;
 
 function writeLog(records) {
@@ -142,7 +140,6 @@ async function restartWith(logPath) {
 
 function installSuiteHooks4() {
     beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fnc-replay-')); });
-    afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 }
 
 describe('FullNodeChallengeRound', function () {
@@ -166,7 +163,6 @@ it('writes a real fsynced line to the configured spend log', async function () {
             expect(lines[0].effector).to.equal('FULLNODE_VERDICT');
             expect(lines[0].challengeId).to.equal(st.challengeId);
             expect(lines[0].ts).to.be.a('number');
-            fs.rmSync(dir, { recursive: true, force: true });
         });
 it('a non-leader does not broadcast a verdict', async function () {
             // identity V2 is eligible (we add it to genesis) but rank may not be 0;

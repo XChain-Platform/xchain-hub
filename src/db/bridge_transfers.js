@@ -26,6 +26,8 @@
  *
  ********************************************************************/
 
+const gateRegistry = require('../consensus/gate_registry');
+
 module.exports = {
 
     // Persist one quorum-signed transfer record. Returns true ONLY when a row was
@@ -52,12 +54,17 @@ module.exports = {
             cols.map(() => '?').join(', ') + ')',
             cols.map(c => row[c]));
         if(res && Number(res.affectedRows) > 0) return true;
+        const admissionCols = gateRegistry.activeAt(
+            'db/bridge_transfers.BRIDGE_REVIVE_ADMISSION_ACTIVATION',
+            row.network, 'BTC', row.snapshot_block, null)
+            ? cols.filter(c => c.startsWith('admit_block_')) : [];
         let revive = await this.doQuery(
             "UPDATE bridge_transfers SET status = 'finalized', validator_signatures = ?, " +
             'finalizing_view = ?, effective_time = ?, snapshot_block = ?, push_generation = ?, ' +
-            "btc_chain_id = ? WHERE transfer_id = ? AND status = 'retracted'",
+            'btc_chain_id = ?' + admissionCols.map(c => ', ' + c + ' = ?').join('') +
+            " WHERE transfer_id = ? AND status = 'retracted'",
             [row.validator_signatures, row.finalizing_view, row.effective_time, row.snapshot_block,
-             row.push_generation, row.btc_chain_id, row.transfer_id]);
+             row.push_generation, row.btc_chain_id, ...admissionCols.map(c => row[c]), row.transfer_id]);
         return !!(revive && Number(revive.affectedRows) > 0);
     },
 

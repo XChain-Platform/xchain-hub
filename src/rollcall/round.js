@@ -81,6 +81,7 @@
 'use strict';
 
 const axios = require('axios');
+const path = require('path');
 
 const EncoderClient              = require('../peers/encoder_client.js');
 const SpendGuard                 = require('../lib/spend_guard.js');
@@ -321,15 +322,16 @@ function initPublishRail(self, cfg){
     // hub effector uses. The intent line is written and fsync'd BEFORE the
     // money moves and the broadcast is gated on it, so a crash mid-flight
     // still leaves a recoverable trace that DOGE may have been spent.
+    const dataDir = hubConfig.HUB_DATA_DIR || cfg.HUB_DATA_DIR || path.resolve(__dirname, '../../data');
     self.spendLogPath = hubConfig.ROLLCALL_SPEND_LOG_PATH || cfg.ROLLCALL_SPEND_LOG_PATH ||
-                        './data/rollcall-publish.spend.jsonl';
+                        path.join(dataDir, 'rollcall-publish.spend.jsonl');
     // Durable signature store. A restart inside the accept window must
     // re-emit the SAME signature rather than mint a second one: the epoch's
     // ledger_hash is fixed, so a fresh signature would be redundant gossip,
     // and a hub whose indexer has gone dark since would otherwise fall silent
     // for an epoch it had already answered.
     self.signLogPath = hubConfig.ROLLCALL_SIGN_LOG_PATH || cfg.ROLLCALL_SIGN_LOG_PATH ||
-                       './data/rollcall-signatures.jsonl';
+                       path.join(dataDir, 'rollcall-signatures.jsonl');
 }
 
 // The empty round state a fresh engine starts from, and the one gossip handler

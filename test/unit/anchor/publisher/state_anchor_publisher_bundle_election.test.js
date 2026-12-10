@@ -57,9 +57,9 @@ function registerMeshElectionCase() {
         expect(v1Nodes.length).to.equal(1);
         expect(v1Nodes[0]).to.equal(leader);
         let v1 = leader.published.find(p => p.split('|')[1] === '1').split('|');
-        let sigCount = Number(v1[16]);
+        const sigCount = Number(v1[16]);
         expect(sigCount).to.be.at.least(3);                            // quorum 2f+1 = 3
-        let canonical = leader.pub.archiveCanonical(leader.pub.cpFromRow(leader.db.checkpoints[0]), 0, 1, v1[13], 1);
+        const canonical = leader.pub.archiveCanonical(leader.pub.cpFromRow(leader.db.checkpoints[0]), 0, 1, v1[13], 1);
         for (let i = 0; i < sigCount; i++)
             expect(ValidatorIdentity.verify(canonical, v1[18 + 2 * i], v1[17 + 2 * i])).to.be.true;
 

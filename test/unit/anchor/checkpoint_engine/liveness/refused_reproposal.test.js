@@ -40,8 +40,11 @@ describe('checkpoint cadence: a refused re-proposal after a leader restart', fun
         bus.drop = null;
         bus.chainTip = 501;                     // the indexer moved: L re-proposes a second payload at seq 106
         for (let k = 0; k < 4; k++) { await L.engine.tick(); await sleep(bus.roundWaitMs); }
+        expect(L.engine._seqDoubleSignRefusals,
+            'the restarted leader refuses its own second payload from durable state').to.be.at.least(1);
         for (const nd of bus.nodes.filter(x => x !== L))
-            expect(nd.engine._seqDoubleSignRefusals, 'hub ' + nd.i + ' refused the second payload').to.be.at.least(1);
+            expect(nd.engine._seqDoubleSignRefusals,
+                'hub ' + nd.i + ' never receives the locally refused second payload').to.equal(0);
         for (const nd of bus.nodes) expect(bus.snapshots(nd), 'hub ' + nd.i + ' holds nothing at 106').to.deep.equal([100]);
 
         await walk(bus, 107, 107);

@@ -1076,7 +1076,7 @@
     },
     {
       "name": "getproposals",
-      "summary": "List governance proposals, optionally filtered by status and/or parameter name.",
+      "summary": "List governance proposals, optionally filtered by status, parameter name and/or proposal ID.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -1092,6 +1092,17 @@
         },
         {
           "name": "parameter",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "number",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "proposal_id",
           "required": false,
           "schema": {
             "type": [
@@ -1437,9 +1448,42 @@
     },
     {
       "name": "getreorghistory",
-      "summary": "Recent reorg attestations.",
+      "summary": "Recent reorg attestations, optionally filtered by source chain, status and/or reorg height.",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "chain",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "number",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "number",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "reorg_height",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "number",
+              "object"
+            ]
+          }
+        },
         {
           "name": "limit",
           "required": false,

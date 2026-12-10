@@ -35,7 +35,7 @@ const BODY      = Buffer.from('the-agreed-body');
 const META      = 'tag=1';
 const PROVIDER  = 'http_get';
 const NOW       = 1780000000;
-const BLK       = 500;                                  // regtest: mirror era
+const BLK       = 152000;                               // testnet: mirror era
 const EXPECTED  = NOW + ATTEST_RESPONSE_FORWARD_S;      // what an honest leader stamps
 const LOW_EDGE  = EXPECTED - 60;
 const HIGH_EDGE = EXPECTED + 3600;
@@ -49,7 +49,7 @@ function makeFollower() {
     let leader   = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
     let third    = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
     let hub = {
-        network:        'regtest',
+        network:        'testnet',
         db:             { doQuery: async () => [] },
         p2pConfig:      {},
         getPeerManager: () => ({ on: () => {}, removeListener: () => {}, broadcast: () => {} }),
@@ -81,7 +81,7 @@ async function openRound(f) {
         pinnedMaxResponseBytes:  65536
     });
     let pending = f.engine.pending.get(RID);
-    expect(pending.mirrorEra, 'regtest at block 500 is the mirror era').to.equal(true);
+    expect(pending.mirrorEra, 'testnet at block 152000 is the mirror era').to.equal(true);
     expect(pending.winner, 'the round must still be open').to.equal(null);
     return pending;
 }

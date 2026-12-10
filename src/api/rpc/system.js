@@ -25,7 +25,11 @@ const configRedaction = require('../config_redaction.js');
 const { resolveRoundCadence } = require('../../oracle/round_cadence.js');
 const { makeAdmissionTipProbe, raceTimeout } = require('./health_probes.js');
 const { validateChain } = require('../validate');
+const swq = require('../../consensus/stake_weighted_quorum.js');
 const carrierLogicPin = require('../../../bin/lib/carrier_logic_pin.js');
+
+const HEALTH_SNAPSHOT_MAX_ROUNDS = 2;
+const HEALTH_SNAPSHOT_HEIGHT_DISTANCE = 2;
 
 // sha256 over the shipped bin/pins/carrier-logic.json, read once at load since
 // the pin is static for a deployed image. Published in /health so an operator
@@ -177,7 +181,7 @@ function healthRpc(ctx) {
             // Surface the age of the most recent finalized round so probes can
             // detect staleness without the heavier diagnostics RPC. Only evaluated
             // on oracle-running (P2P-enabled) hubs; a config-only hub mints no rounds.
-            let { oracleAgeS, oracleStale, oracleThresholdS } =
+            let { oracleAgeS, oracleStale, oracleState, oracleThresholdS } =
                 await probeOracleFreshness(hub, hubConfig, dbOk, p2pConfig, DB_PROBE_TIMEOUT_MS);
             if (oracleStale) healthy = false;
 
@@ -208,7 +212,7 @@ function healthRpc(ctx) {
 
             if(!healthy) res.status(503);
             return healthBody(hub, configFetchCounters, published, {
-                healthy, dbOk, dbCircuit, oracleAgeS, oracleStale, oracleThresholdS,
+                healthy, dbOk, dbCircuit, oracleAgeS, oracleStale, oracleState, oracleThresholdS,
                 consensusInput, admissionTips
             });
         },
@@ -232,6 +236,7 @@ async function probeDatabase(hub, DB_PROBE_TIMEOUT_MS) {
 async function probeOracleFreshness(hub, hubConfig, dbOk, p2pConfig, DB_PROBE_TIMEOUT_MS) {
     let oracleAgeS     = null;
     let oracleStale    = false;
+    let oracleState    = null;
     let oracleThresholdS = null;
     if (dbOk && p2pConfig) {
         try {
@@ -246,12 +251,28 @@ async function probeOracleFreshness(hub, hubConfig, dbOk, p2pConfig, DB_PROBE_TI
             if (rows && rows.length && rows[0].age_s != null) {
                 oracleAgeS  = Number(rows[0].age_s);
                 oracleStale = oracleAgeS > oracleThresholdS;
+                oracleState = oracleStale ? 'stale' : 'fresh';
+                if (oracleStale && hasNoStakedPriceValidators(hub, roundIntervalMs))
+                    oracleState = 'no_staked_validators';
             }
         } catch (err) {
             // Non-fatal: DB health is still reported if the oracle probe fails
         }
     }
-    return { oracleAgeS, oracleStale, oracleThresholdS };
+    return { oracleAgeS, oracleStale, oracleState, oracleThresholdS };
+}
+
+// Read only a recent observation recorded by consensus near the current round anchor.
+function hasNoStakedPriceValidators(hub, roundIntervalMs) {
+    let anchor = hub.oracle && Number(hub.oracle.currentBtcBlockHeight);
+    let snapshots = hub.capabilitySnapshot;
+    if (!Number.isSafeInteger(anchor) || anchor <= 0 ||
+        hub.oracle.chainTipFallbackActive === true ||
+        !swq.isStakeWeightedQuorumActive(anchor, hub.network) ||
+        !snapshots || typeof snapshots.getCachedWeightSnapshot !== 'function') return false;
+    let snapshot = snapshots.getCachedWeightSnapshot('price', anchor,
+        roundIntervalMs * HEALTH_SNAPSHOT_MAX_ROUNDS, HEALTH_SNAPSHOT_HEIGHT_DISTANCE);
+    return !!snapshot && Array.isArray(snapshot.validators) && snapshot.validators.length === 0;
 }
 
 // The anchor, attestation, batch and relay stats, read before the status code is set.
@@ -273,7 +294,7 @@ function publisherStats(hub) {
 
 // The /health response body; every section past config_fetch is telemetry only.
 function healthBody(hub, configFetchCounters, { anchorStats, attestStats, batchStats, relayStats },
-                    { healthy, dbOk, dbCircuit, oracleAgeS, oracleStale, oracleThresholdS,
+                    { healthy, dbOk, dbCircuit, oracleAgeS, oracleStale, oracleState, oracleThresholdS,
                       consensusInput, admissionTips }) {
     let healthResult = {
         status:    healthy ? "healthy" : "degraded",
@@ -282,6 +303,7 @@ function healthBody(hub, configFetchCounters, { anchorStats, attestStats, batchS
         carrier_logic_digest: CARRIER_LOGIC_DIGEST,
         oracle_last_finalized_age_s:  oracleAgeS,
         oracle_stale:                 oracleStale,
+        oracle_state:                 oracleState,
         oracle_staleness_threshold_s: oracleThresholdS,
         config_fetch: {
             served: configFetchCounters.served,

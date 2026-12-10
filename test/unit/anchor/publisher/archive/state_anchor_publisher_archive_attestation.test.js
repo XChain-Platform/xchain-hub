@@ -114,8 +114,8 @@ function registerArchiveCanonicalCases() {
         let parts = v6.split('|');
         expect(parts[11], 'MATCH_BATCH_SEQ').to.equal('0');
         expect(parts[14], 'TOTAL_CHUNKS').to.equal('1');
-        let sigCount = Number(parts[16]);                              // wrapper SIG_COUNT (v1 sigBase)
-        let pubBase  = 17 + 2 * sigCount;
+        let sigCount = Number(parts[17]);                              // wrapper SIG_COUNT (v1 sigBase)
+        let pubBase  = 18 + 2 * sigCount;
         expect(parts[pubBase], 'PUBLISHER').to.equal(nd.pubkey);
         expect(Number(parts[pubBase + 1]), 'ATTEST_SIG_COUNT').to.equal(1);
         let aPub = parts[pubBase + 2], aSig = parts[pubBase + 3];
@@ -123,9 +123,9 @@ function registerArchiveCanonicalCases() {
         let cp = nd.pub.cpFromRow(nd.db.checkpoints[0]);
         expect(ValidatorIdentity.verify(archiveRewardCanonical(cp, 0, nd.pubkey), aSig, aPub)).to.be.true;
 
-        // The wrapper signature still verifies over the UNCHANGED v1 archive canonical.
-        let canonical = nd.pub.archiveCanonical(cp, 0, 1, parts[13], 1);
-        expect(ValidatorIdentity.verify(canonical, parts[18], parts[17])).to.be.true;
+        // The wrapper signature verifies over the digest-bound archive canonical.
+        let canonical = nd.pub.archiveCanonical(cp, 0, 1, parts[13], 1, parts[15]);
+        expect(ValidatorIdentity.verify(canonical, parts[19], parts[18])).to.be.true;
 
         // The archive lands, rows back-fill, and the anchor_archive reward is recorded.
         expect(nd.db.matches[0].batch_seq).to.equal(0);
@@ -147,8 +147,8 @@ function registerArchiveQuorumCase() {
         let leader = bus.nodes.find(nd => nd.published.some(p => p.split('|')[1] === '1'));
         expect(leader, 'an elected leader emitted a v1').to.exist;
         let parts = leader.published.find(p => p.split('|')[1] === '1').split('|');
-        let sigCount = Number(parts[16]);
-        let pubBase  = 17 + 2 * sigCount;
+        let sigCount = Number(parts[17]);
+        let pubBase  = 18 + 2 * sigCount;
         expect(parts[pubBase], 'PUBLISHER is the leader').to.equal(leader.pubkey);
         let attestCount = Number(parts[pubBase + 1]);
         expect(attestCount, '2f+1 attestation quorum').to.be.at.least(3);
@@ -200,8 +200,8 @@ function registerDegradedRoundCase() {
         // the indexer parses the same v1 layout on the degraded and the attested round.
         for (let head of archiveHeads) {
             let parts    = head.split('|');
-            let sigCount = Number(parts[16]);                       // wrapper SIG_COUNT
-            let pubBase  = 17 + 2 * sigCount;
+            let sigCount = Number(parts[17]);                       // wrapper SIG_COUNT
+            let pubBase  = 18 + 2 * sigCount;
             expect(parts[pubBase], 'PUBLISHER is still appended on a degraded round')
                 .to.match(/^[0-9a-f]{64}$/);
             expect(parts[pubBase + 1], 'ATTEST_SIG_COUNT is the literal 0').to.equal('0');
@@ -231,8 +231,8 @@ function registerPreFlagDayCase() {
         await waitUntil(() => nd.published.some(p => p.split('|')[1] === '1'), { label: 'the pre-flag-day archive head' });
 
         let parts    = nd.published.find(p => p.split('|')[1] === '1').split('|');
-        let sigCount = Number(parts[16]);
-        let pubBase  = 17 + 2 * sigCount;
+        const sigCount = Number(parts[16]);
+        const pubBase  = 17 + 2 * sigCount;
         expect(parts[1], 'still a v1, not a second tail-less wire').to.equal('1');
         expect(parts[pubBase], 'PUBLISHER').to.equal(nd.pubkey);
         expect(parts[pubBase + 1], 'ATTEST_SIG_COUNT').to.equal('0');

@@ -10,6 +10,7 @@
 'use strict';
 
 const ar = require('../../../consensus/gates/anchor_reward_gate.js');
+const { archiveBodyDigestActive } = require('../archive/content_binding/body_digest_gate.js');
 const { ANCHOR_BUNDLE_MAX_BYTES } = require('../constants.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
@@ -84,6 +85,9 @@ async function foldArchiveSplitter(ctx, group, network, batchSeq, wrapperSection
         chunks: [''],
         signatures: fixedSignatures(signingSet.length)
     };
+    const wrapper = group[wrapperSectionIndex];
+    if(wrapper && archiveBodyDigestActive(Number(wrapper.snapshot_block), wrapper.network))
+        archive.body_sha256 = '0'.repeat(64);
     const payload = ctx.buildV3Payload({ network, snapshot_block: snapshotBlock }, group,
         archive, publisher, fixedSignatures(attestCount));
     const baseBytes = Buffer.byteLength(payload, 'utf8');

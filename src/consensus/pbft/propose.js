@@ -28,9 +28,14 @@
 const { PBFT_PRE_PREPARE } = require('./message_types.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
 const { isSoleSelfFederation } = require('../federation.js');
+const gateRegistry = require('../gate_registry.js');
 const { hasNodeLocalParams } = require('../../hub/config_scope.js');
+const { validateConfigBlobs } = require('../../hub/config_blob_schema.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+
+const NEW_PROPOSAL_VIEW_RESET_GATE =
+    'consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION';
 
 // Refuse to broadcast hosts, ports or credentials: they describe this hub's own
 // services, and a PRE_PREPARE carries its config to every peer verbatim.
@@ -147,6 +152,42 @@ function buildLeaderProposal(self, ctx, resolve, reject) {
     };
 }
 
+// Elect the leader from the same population that sized the round's quorum, and
+// consume this hub's next proposal slot whether or not it owns that slot.
+function claimLeaderProposalSlot(self, snapshot, requestedBlockIndex) {
+    let memberPubkeys = self.memberPubkeySet(snapshot);
+    // The proposal slot. Two rules keep the rotation live:
+    //  1. Start past lastAppliedSeq, not just this.seq. Rounds applied as
+    //     a follower advance lastAppliedSeq only, so a hub that has mostly
+    //     followed would otherwise propose a seq every peer rejects as
+    //     stale, with a leader resolved from that dead slot.
+    //  2. Consume the slot even when the leader check refuses (the
+    //     `this.seq = nextSeq` in BOTH branches below). If a refusal left
+    //     this.seq untouched, every retry would resolve the SAME
+    //     (seq, view) and elect the SAME leader: a hub that is not the
+    //     rotation leader for that one slot could never propose again, no
+    //     matter how often it tried (a permanent livelock, armed the moment
+    //     the federation set becomes non-trivial). Consuming the slot moves
+    //     each attempt one rotation step forward, so within |members|
+    //     attempts the rotation reaches this hub. Skipped seqs are safe:
+    //     followers accept any seq above lastAppliedSeq, and the follower
+    //     identity guard evaluates the rotation at the CLAIMED seq.
+    let nextSeq = Math.max(self.seq, self.lastAppliedSeq) + 1;
+    const resetViewActive = gateRegistry.activeAt(NEW_PROPOSAL_VIEW_RESET_GATE,
+        self.hub && self.hub.network, 'BTC', requestedBlockIndex, null);
+    const leader = resetViewActive
+        ? self.leaderAt(nextSeq, 0, memberPubkeys)
+        : self.getLeader(nextSeq, memberPubkeys);
+    if (leader && !self.isLeaderIdentity(leader, self.peerManager.validatorAddr, self.selfPubkey())) {
+        self.seq = nextSeq;
+        throw new Error('Not the leader for seq ' + nextSeq + ' (leader: ' +
+            (leader.addr || leader.pubkey) + ')');
+    }
+
+    self.seq = nextSeq;
+    return memberPubkeys;
+}
+
 module.exports = {
 
     // Propose a config change. Returns a Promise that resolves when consensus is reached.
@@ -158,51 +199,18 @@ module.exports = {
         // deterministic snapshot only a non-federated hub falls back to getQuorum().
         assertNoNodeLocalParams(config);
         let { snapshot, weighted, requestedBlockIndex } = await this.lockSnapshot();
+        validateConfigBlobs(config, this.hub.network, requestedBlockIndex);
         let round = proposeRoundQuorum(this, snapshot, weighted);
         if (round.applyDirect) {
-            await this.applyConfig(config);
+            await this.applyConfig(config, requestedBlockIndex);
             return true;
         }
         let quorum = round.quorum;
         weighted = round.weighted;
 
-        // Elect the leader from the SAME population this round's quorum
-        // was sized from. Everything below the quorum line is snapshot-pinned
-        // (getQuorum(snapshot), proposal.validators, the weighted tally), and
-        // leader election is too: indexing the LIVE validatorSet lets a hub whose
-        // local peer set has drifted from the block-locked staker set elect a
-        // different leader for the same seq and reject the legitimate
-        // PRE_PREPARE. Same shape as the already-hardened
-        // OracleConsensus.getLeader: sorted member pubkeys, index by
-        // rotation, resolve the addr locally. Null memberPubkeys (no usable
-        // snapshot, i.e. the single-node / graceful-degradation path) keeps the
-        // legacy live-set rotation.
-        let memberPubkeys = this.memberPubkeySet(snapshot);
-        // The proposal slot. Two rules keep the rotation live:
-        //  1. Start past lastAppliedSeq, not just this.seq. Rounds applied as
-        //     a follower advance lastAppliedSeq only, so a hub that has mostly
-        //     followed would otherwise propose a seq every peer rejects as
-        //     stale, with a leader resolved from that dead slot.
-        //  2. Consume the slot even when the leader check refuses (the
-        //     `this.seq = nextSeq` in BOTH branches below). If a refusal left
-        //     this.seq untouched, every retry would resolve the SAME
-        //     (seq, view) and elect the SAME leader: a hub that is not the
-        //     rotation leader for that one slot could never propose again, no
-        //     matter how often it tried (a permanent livelock, armed the moment
-        //     the federation set becomes non-trivial). Consuming the slot moves
-        //     each attempt one rotation step forward, so within |members|
-        //     attempts the rotation reaches this hub. Skipped seqs are safe:
-        //     followers accept any seq above lastAppliedSeq, and the follower
-        //     identity guard evaluates the rotation at the CLAIMED seq.
-        let nextSeq = Math.max(this.seq, this.lastAppliedSeq) + 1;
-        let leader = this.getLeader(nextSeq, memberPubkeys);
-        if (leader && !this.isLeaderIdentity(leader, this.peerManager.validatorAddr, this.selfPubkey())) {
-            this.seq = nextSeq;
-            throw new Error('Not the leader for seq ' + nextSeq + ' (leader: ' +
-                (leader.addr || leader.pubkey) + ')');
-        }
-
-        this.seq = nextSeq;
+        // Elect from the snapshot-pinned quorum population; a null set keeps
+        // the legacy live-set rotation used by graceful degradation.
+        let memberPubkeys = claimLeaderProposalSlot(this, snapshot, requestedBlockIndex);
         let seq = this.seq;
         this.view = 0; // Reset view on new proposal
         let digest = this.digest(config);

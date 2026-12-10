@@ -183,7 +183,7 @@ function registerReArchiveCases() {
         expect(v1s.length).to.equal(2);
         let last = v1s[1].split('|');
         expect(Number(last[11])).to.equal(1);                          // new batch_seq
-        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(last[15], 'base64url')).toString('utf8'));
+        const archive = JSON.parse(zlib.gunzipSync(Buffer.from(last[15], 'base64url')).toString('utf8'));
         expect(archive.matches[0].status).to.equal('retracted');
         expect(nd.db.matches[0].batch_seq).to.equal(1);
         expect(nd.db.matches[0].archived_status).to.equal('retracted');
@@ -199,7 +199,7 @@ function registerReArchiveCases() {
         let v1s = nd.published.filter(p => p.split('|')[1] === '1');
         expect(v1s.length).to.equal(1);
         let f = v1s[0].split('|');
-        let archive = JSON.parse(zlib.gunzipSync(Buffer.from(f[15], 'base64url')).toString('utf8'));
+        const archive = JSON.parse(zlib.gunzipSync(Buffer.from(f[15], 'base64url')).toString('utf8'));
         // Fixed-key-order call records, both phases, alongside the match.
         expect(archive.matches.length).to.equal(1);
         expect(archive.calls.length).to.equal(2);
