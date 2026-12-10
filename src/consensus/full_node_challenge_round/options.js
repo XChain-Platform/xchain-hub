@@ -108,6 +108,11 @@ function resolveOperationalKnobs(self, cfg){
     self.enabled       = String(hubConfig.FULLNODE_ENABLED || fn.ENABLED || 'true') !== 'false';
     self.pollMs        = parseInt(hubConfig.FULLNODE_POLL_MS    || fn.POLL_MS    || '30000');
     self.collectMs     = parseInt(hubConfig.FULLNODE_COLLECT_MS || fn.COLLECT_MS || '20000');
+    // A lost SIGN_REQ costs the verdict, so the leader repeats it a fixed number of
+    // times, spaced out, and stops there. Local timing only: it changes when bytes
+    // are sent, never which bytes, so it is not a consensus input.
+    self.signReqResendMax = 3;
+    self.signReqResendMs  = 60000;
 }
 
 // The genesis verifier set, from the same pinned registry block as the params.
