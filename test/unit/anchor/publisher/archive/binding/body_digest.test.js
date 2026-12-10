@@ -19,7 +19,7 @@ const sha = json => crypto.createHash('sha256').update(json, 'utf8').digest('hex
 // A BTC snapshot height just past the mainnet activation, so mainnet runs the armed path.
 // Testnet uses the height just below its own activation, so it runs the legacy path.
 const SNAP = 981540;
-const TESTNET_BELOW = 166099;
+const TESTNET_BELOW = 166299;
 const snapFor = network => network === 'testnet' ? TESTNET_BELOW : SNAP;
 const cp = network => ({ chain: 'BTC', network, block_index: 42, block_hash: 'b',
     ledger_hash: 'l', actions_hash: 'a', contract_hash: 'c', checkpoint_seq: 7, snapshot_block: snapFor(network) });
@@ -102,9 +102,9 @@ function registerCanonicalTests(){
     it('registers mainnet at BTC 981500, regtest at zero and testnet at its per-chain heights', function(){
         expect(registry.get(KEY)).to.deep.equal({
             mainnet: 981500,
-            'BTC:testnet': 166100,
+            'BTC:testnet': 166300,
             'LTC:testnet': 5162100,
-            'DOGE:testnet': 68162700,
+            'DOGE:testnet': 68166900,
             testnet: 9999999999,
             regtest: 0
         });
@@ -112,8 +112,8 @@ function registerCanonicalTests(){
         expect(registry.activeAt(KEY, 'mainnet', 'BTC', 981499, null)).to.equal(false);
         expect(registry.activeAt(KEY, 'mainnet', 'BTC', 981500, null)).to.equal(true);
         expect(registry.activeAt(KEY, 'regtest', 'BTC', 0, null)).to.equal(true);
-        expect(registry.activeAt(KEY, 'testnet', 'BTC', 166099, null)).to.equal(false);
-        expect(registry.activeAt(KEY, 'testnet', 'BTC', 166100, null)).to.equal(true);
+        expect(registry.activeAt(KEY, 'testnet', 'BTC', 166299, null)).to.equal(false);
+        expect(registry.activeAt(KEY, 'testnet', 'BTC', 166300, null)).to.equal(true);
         expect(registry.activeAt(KEY, 'testnet', null, 9999999998, null)).to.equal(false);
     });
 

@@ -47,20 +47,20 @@ const badValues = [
 ];
 
 function registerSchemaShapeTests() {
-    it('pins mainnet and regtest activation at zero and arms testnet at BTC 166100', function () {
+    it('pins mainnet and regtest activation at zero and arms testnet at 166300', function () {
         assert.deepEqual(gates.get('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION'), {
             mainnet: 0,
-            'BTC:testnet': 166100,
+            'BTC:testnet': 166300,
             'LTC:testnet': 5162100,
-            'DOGE:testnet': 68162700,
-            testnet: 166100,
+            'DOGE:testnet': 68166900,
+            testnet: 166300,
             regtest: 0
         });
         for (const network of ['mainnet', 'regtest']) {
             for (const height of [0, null, -1, NaN, 'invalid']) assert.equal(schemaActive(network, height), true);
         }
-        assert.equal(schemaActive('testnet', 166099), false);
-        assert.equal(schemaActive('testnet', 166100), true);
+        assert.equal(schemaActive('testnet', 166299), false);
+        assert.equal(schemaActive('testnet', 166300), true);
         assert.equal(schemaActive('testnet', 1000000), true);
     });
 
@@ -93,7 +93,7 @@ function registerApplyScopeTests() {
     it('preserves legacy peer apply on testnet below its activation while RPC input is validated', async function () {
         const { hub, rpc } = fixture(false, 'testnet');
         const config = document('GAS_SCHEDULE', 'not JSON', 'testnet');
-        await hub.applyConfig(config, 166099);
+        await hub.applyConfig(config, 166299);
         assert.equal(hub.db.setParams.callCount, 1);
         hub.db.setParams.resetHistory();
         assert.ok((await rpc.updateconfig({ config })).error);
@@ -103,7 +103,7 @@ function registerApplyScopeTests() {
     it('validates peer apply on testnet at and above its activation', async function () {
         const { hub } = fixture(false, 'testnet');
         const config = document('GAS_SCHEDULE', 'not JSON', 'testnet');
-        await assert.rejects(hub.applyConfig(config, 166100));
+        await assert.rejects(hub.applyConfig(config, 166300));
         assert.equal(hub.db.setParams.callCount, 0);
     });
 

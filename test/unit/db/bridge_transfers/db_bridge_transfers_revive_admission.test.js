@@ -87,7 +87,7 @@ describe('bridge revive admission persistence', function(){
     });
 
     it('stores every fresh admission column on testnet at its activation', async function(){
-        const row = transfer('testnet', 166100);
+        const row = transfer('testnet', 166300);
         const db = rowDb({ ...row, status: 'retracted', admit_block_btc: 10,
             admit_block_ltc: 20, admit_block_doge: 68024131 });
         assert.equal(await db.insertBridgeTransfer(row), true);
@@ -96,7 +96,7 @@ describe('bridge revive admission persistence', function(){
     });
 
     it('keeps testnet UPDATE SQL and parameters byte-identical below its activation', async function(){
-        const row = transfer('testnet', 166099);
+        const row = transfer('testnet', 166299);
         row.validator_signatures = '[]';
         const db = rowDb({ ...row, status: 'retracted', admit_block_doge: 68024131 });
         assert.equal(await db.insertBridgeTransfer(row), true);
@@ -121,17 +121,17 @@ describe('bridge revive admission registry row', function(){
     it('registers the network thresholds and activates at the snapshot boundary', function(){
         assert.deepEqual(gates.get(KEY), {
             mainnet: 981500,
-            'BTC:testnet': 166100,
+            'BTC:testnet': 166300,
             'LTC:testnet': 5162100,
-            'DOGE:testnet': 68162700,
+            'DOGE:testnet': 68166900,
             testnet: 9999999999,
             regtest: 0
         });
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 0, null), false);
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981499, null), false);
         assert.equal(gates.activeAt(KEY, 'mainnet', 'BTC', 981500, null), true);
-        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166099, null), false);
-        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166100, null), true);
+        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166299, null), false);
+        assert.equal(gates.activeAt(KEY, 'testnet', 'BTC', 166300, null), true);
         assert.equal(gates.activeAt(KEY, 'testnet', null, 9999999998, null), false);
         assert.equal(gates.activeAt(KEY, 'testnet', null, 9999999999, null), true);
     });

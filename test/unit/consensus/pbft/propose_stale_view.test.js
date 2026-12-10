@@ -52,11 +52,11 @@ describe('propose after a view change', function () {
             VALIDATORS_4[3].addr + ' -> no PRE_PREPARE'
         ];
         expect(await proposalAttempts('testnet')).to.deep.equal(expected);
-        expect(await proposalAttempts('testnet', 166100)).to.deep.equal(expected);
+        expect(await proposalAttempts('testnet', 166300)).to.deep.equal(expected);
     });
 
     it('retains stale-view election on testnet below the reset activation', async function () {
-        expect(await proposalAttempts('testnet', 166099)).to.deep.equal([
+        expect(await proposalAttempts('testnet', 166299)).to.deep.equal([
             VALIDATORS_4[0].addr + ' -> no PRE_PREPARE',
             VALIDATORS_4[1].addr + ' -> no PRE_PREPARE',
             VALIDATORS_4[2].addr + ' -> no PRE_PREPARE',
@@ -67,18 +67,18 @@ describe('propose after a view change', function () {
 });
 
 describe('propose reset rule registry row', function () {
-    it('ships the reset rule armed on mainnet and regtest and at BTC 166100 on testnet', function () {
+    it('ships the reset rule armed on mainnet and regtest and at BTC 166300 on testnet', function () {
         expect(gateRegistry.get(GATE)).to.deep.equal({
             mainnet: 0,
-            'BTC:testnet': 166100,
+            'BTC:testnet': 166300,
             'LTC:testnet': 5162100,
-            'DOGE:testnet': 68162700,
-            testnet: 166100,
+            'DOGE:testnet': 68166900,
+            testnet: 166300,
             regtest: 0
         });
         expect(gateRegistry.activeAt(GATE, 'mainnet', 'BTC', 0, null)).to.equal(true);
         expect(gateRegistry.activeAt(GATE, 'regtest', 'BTC', 0, null)).to.equal(true);
-        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166099, null)).to.equal(false);
-        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166100, null)).to.equal(true);
+        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166299, null)).to.equal(false);
+        expect(gateRegistry.activeAt(GATE, 'testnet', 'BTC', 166300, null)).to.equal(true);
     });
 });

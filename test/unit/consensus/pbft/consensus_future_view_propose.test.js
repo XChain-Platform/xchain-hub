@@ -362,16 +362,16 @@ function registerRegistryRowCases() {
         expect(consensus.quorumViews.get(SEQ).view).to.equal(1);
     });
 
-    it('arms mainnet and regtest at zero and testnet at BTC 166100', async function () {
+    it('arms mainnet and regtest at zero and testnet at 166300', async function () {
         const registry = require('../../../../src/consensus/gate_registry');
         const key = 'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
         const PBFT_CERTIFIED_VIEW_ACTIVATION = registry.get(key);
         expect(PBFT_CERTIFIED_VIEW_ACTIVATION).to.deep.equal({
-            mainnet: 0, 'BTC:testnet': 166100, 'LTC:testnet': 5162100, 'DOGE:testnet': 68162700, testnet: 166100, regtest: 0
+            mainnet: 0, 'BTC:testnet': 166300, 'LTC:testnet': 5162100, 'DOGE:testnet': 68166900, testnet: 166300, regtest: 0
         });
         expect(registry.activeAt(key, 'mainnet', null, 0, null)).to.equal(true);
-        expect(registry.activeAt(key, 'testnet', null, 166099, null)).to.equal(false);
-        expect(registry.activeAt(key, 'testnet', null, 166100, null)).to.equal(true);
+        expect(registry.activeAt(key, 'testnet', null, 166299, null)).to.equal(false);
+        expect(registry.activeAt(key, 'testnet', null, 166300, null)).to.equal(true);
         expect(registry.activeAt(key, 'mainnet', null, null, null)).to.equal(false);
         expect(registry.activeAt(key, 'unknown', null, BLOCK, null)).to.equal(false);
         hub.network = 'regtest';

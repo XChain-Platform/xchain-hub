@@ -266,6 +266,18 @@
       "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on mainnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on mainnet at the chain-response gate",
       "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on testnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on testnet at the chain-response gate",
       "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on regtest: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on regtest at the chain-response gate"
+    },
+    "test/unit/consensus/pbft/propose_stale_view.test.js": {
+      "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166100 on testnet": "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166300 on testnet"
+    },
+    "test/unit/consensus/gate_registry/release_gate_arming.test.js": {
+      "release gate arming registers PBFT certified-view admission armed on testnet at BTC 166100": "release gate arming registers PBFT certified-view admission armed on testnet at 166300"
+    },
+    "test/unit/consensus/pbft/consensus_future_view_propose.test.js": {
+      "Consensus certified future-view proposals arms mainnet and regtest at zero and testnet at BTC 166100": "Consensus certified future-view proposals arms mainnet and regtest at zero and testnet at 166300"
+    },
+    "test/unit/hub/config_blob_schema.test.js": {
+      "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at BTC 166100": "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at 166300"
     }
   }
 }
