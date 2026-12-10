@@ -148,19 +148,23 @@ function makeValidator(targetHub) {
     targetHub.attestationBatchPublisher = { /* attestation, v5 ATTEST head */ };
 }
 
+// The pair every hub derives for its capability coverage mark, a validator included.
+const COVERAGE = ['price', 'attestation'];
+
 function registerValidatorTests() {
-    it('writes nothing and disarms itself when all four writers run here', async function () {
+    it('derives only the coverage pair, and stays armed, when all four writers run here', async function () {
         makeValidator(hub);
         agg.startPriceCapabilityDerivation();
-        expect(agg._priceCapDeriveTimer).to.not.equal(null);
         const res = await agg.runPriceCapabilityDerivation();
-        expect(res.ran).to.be.false;
-        expect(res.reason).to.equal('hub runs consensus for every derived capability');
-        expect(hub.resolveBtcLatestBlock.called).to.be.false;
-        expect(db.store.size).to.equal(0);
-        expect(agg._priceCapDeriveTimer).to.equal(null);
+        expect(res.ran).to.be.true;
+        expect(res.capabilities).to.deep.equal(COVERAGE);
+        for (const capability of CAPS) {
+            expect(indexerReadsWeights(db, capability, ANCHOR))
+                .to.have.lengthOf(COVERAGE.includes(capability) ? SET.length : 0);
+        }
+        expect(agg._priceCapDeriveTimer).to.not.equal(null);
     });
-    it('disarms on a hub whose identity is reachable only through getIdentity()', async function () {
+    it('leaves the consensus-only pair alone on a hub whose identity is reachable only through getIdentity()', async function () {
         // startP2P assigns `identity` directly, but every hub double in this repo
         // exposes it through the accessor, and reading only the field would make a
         // validator double derive rows its own writers own.
@@ -168,8 +172,7 @@ function registerValidatorTests() {
         delete hub.identity;
         hub.getIdentity = sinon.stub().returns({ getPubkeyHex: () => 'aa'.repeat(32) });
         const res = await agg.runPriceCapabilityDerivation();
-        expect(res.reason).to.equal('hub runs consensus for every derived capability');
-        expect(hub.resolveBtcLatestBlock.called).to.be.false;
+        expect(res.capabilities).to.deep.equal(COVERAGE);
     });
 }
 
@@ -218,22 +221,26 @@ function registerOwnedCapabilityTests() {
     for (const owned of CAPS) {
         const engine = { price: 'oracleConsensus', oracle_publish: 'stateCheckpoints',
                        cross_chain: 'crossChainCalls', attestation: 'attestationBatchPublisher' }[owned];
-        it('skips `' + owned + '` (its writer runs here) and derives the other three', async function () {
+        // A coverage-pair writer running here skips nothing: the pass derives that pair
+        // on every hub, with rows byte-identical to the writer's own.
+        const skipped = COVERAGE.includes(owned) ? [] : [owned];
+        it((skipped.length ? 'skips `' + owned + '` (its writer runs here) and derives the other three'
+            : 'still derives `' + owned + '` beside its writer, and the other three'), async function () {
             hub.identity = { getPubkeyHex: () => 'aa'.repeat(32) };
             hub[engine]  = { /* the only consensus writer this hub holds */ };
             const res = await agg.runPriceCapabilityDerivation();
             expect(res.ran).to.be.true;
-            expect(res.capabilities).to.deep.equal(CAPS.filter(capability => capability !== owned));
+            expect(res.capabilities).to.deep.equal(CAPS.filter(capability => !skipped.includes(capability)));
             // The consensus writer's own rows are its business: this pass wrote none.
-            expect(indexerReadsWeights(db, owned, ANCHOR)).to.have.lengthOf(0);
-            for (const other of CAPS.filter(capability => capability !== owned))
+            for (const own of skipped) expect(indexerReadsWeights(db, own, ANCHOR)).to.have.lengthOf(0);
+            for (const other of CAPS.filter(capability => !skipped.includes(capability)))
                 expect(indexerReadsWeights(db, other, ANCHOR)).to.have.lengthOf(SET.length);
             expect(agg._priceCapDeriveTimer).to.equal(null);   // never armed in this test
         });
     }
     it('spends its per-tick budget on the uncovered capabilities only', async function () {
-        hub.identity        = { getPubkeyHex: () => 'aa'.repeat(32) };
-        hub.oracleConsensus = {};
+        hub.identity         = { getPubkeyHex: () => 'aa'.repeat(32) };
+        hub.stateCheckpoints = {};
         const res = await agg.runPriceCapabilityDerivation();
         // The grid is the window times the capabilities STILL uncovered, so a skipped
         // capability frees its share of the budget rather than wasting it.
@@ -262,7 +269,7 @@ function registerKillSwitchTests() {
 }
 
 function registerDerivedCapabilitySuites() {
-    describe('a hub whose consensus path writes every capability is untouched', function () {
+    describe('a hub whose consensus path writes every capability derives only the coverage pair', function () {
         registerFixtureHooks();
         registerValidatorTests();
     });

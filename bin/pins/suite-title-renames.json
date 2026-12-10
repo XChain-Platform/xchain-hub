@@ -278,6 +278,12 @@
     },
     "test/unit/hub/config_blob_schema.test.js": {
       "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at BTC 166100": "JSON config blob schemas pins mainnet and regtest activation at zero and arms testnet at 166300"
+    },
+    "test/unit/oracle/price/price_capability_derivation_topology.test.js": {
+      "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability is untouched writes nothing and disarms itself when all four writers run here": "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability derives only the coverage pair derives only the coverage pair, and stays armed, when all four writers run here",
+      "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability is untouched disarms on a hub whose identity is reachable only through getIdentity()": "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability derives only the coverage pair leaves the consensus-only pair alone on a hub whose identity is reachable only through getIdentity()",
+      "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `price` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `price` beside its writer, and the other three",
+      "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `attestation` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `attestation` beside its writer, and the other three"
     }
   }
 }

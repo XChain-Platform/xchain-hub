@@ -52,7 +52,7 @@
  ********************************************************************/
 
 const { positiveIntConfig } = require('../../lib/config_int.js');
-const { DERIVED_CAPABILITIES, CAPABILITY_CONSENSUS_ENGINES, PRICE_CAP_DERIVE_LOOKBACK_BLOCKS,
+const { DERIVED_CAPABILITIES, COVERAGE_CAPABILITIES, CAPABILITY_CONSENSUS_ENGINES, PRICE_CAP_DERIVE_LOOKBACK_BLOCKS,
         PRICE_CAP_DERIVE_INTERVAL_S, PRICE_CAP_DERIVE_MAX_PER_TICK } = require('./derived_capabilities.js');
 const hubConfig = require('../../config');
 const nodeUtil = require('node:util');
@@ -80,24 +80,27 @@ function warnNoBtcTip() {
 // nothing, and nothing inside the window is ever forgotten and re-derived.
 function pruneCoveredBlocks(capabilities, from) {
     for (let capability of capabilities) {
+        let floor = this.capabilityPruneFloor(capability, from);
         let done = this.coveredBlocks(this._capDerivedBlocks, capability);
         let warned = this.coveredBlocks(this._capWarnedBlocks, capability);
-        for (let b of [...done])   if (b < from) done.delete(b);
-        for (let b of [...warned]) if (b < from) warned.delete(b);
+        for (let b of [...done])   if (b < floor) done.delete(b);
+        for (let b of [...warned]) if (b < floor) warned.delete(b);
     }
 }
 
-// Newest first, and ALL capabilities at a height before stepping back one: the
+// The coverage frontier first (capabilityCoverageFrontier, at most half the budget),
+// then newest first, and ALL capabilities at a height before stepping back one: the
 // tip is the height the next landed batch, ATTEST or archive head anchors
 // nearest, so a cold hub covers everything it needs now before it walks the
 // backfill. The cap counts RPC units, so widening the capability list spends no
 // more indexer budget per tick than the price-only pass did.
 function heightsToCover(capabilities, t, from) {
-    let todo = [];
+    let todo = this.capabilityCoverageFrontier(t);
+    let queued = new Set(todo.map(item => item.capability + '|' + item.block));
     for (let b = t; b >= from && todo.length < PRICE_CAP_DERIVE_MAX_PER_TICK; b--) {
         for (let capability of capabilities) {
             if (todo.length >= PRICE_CAP_DERIVE_MAX_PER_TICK) break;
-            if (!this.coveredBlocks(this._capDerivedBlocks, capability).has(b))
+            if (!this.coveredBlocks(this._capDerivedBlocks, capability).has(b) && !queued.has(capability + '|' + b))
                 todo.push({ capability: capability, block: b });
         }
     }
@@ -124,6 +127,14 @@ function recordCoverageResult(item, res, pass) {
         this.coveredBlocks(this._capWarnedBlocks, capability).delete(block);
         pass.written += 1;  tally.written += 1;
         pass.rows    += res.rows;  tally.rows += res.rows;
+    } else if (res.status === 'truncated' && COVERAGE_CAPABILITIES.includes(capability)) {
+        // The over-cap set is refused identically on every hub, so the mirror correctly
+        // stays empty and an indexer reads the same fail-closed stake-zero verdict
+        // fleet-wide. That answer is final, so for the coverage pair the height counts as
+        // resolved for the mark and is never retried; the persist step already logged the
+        // refusal. Any other capability keeps retrying it, as before.
+        this.coveredBlocks(this._capDerivedBlocks, capability).add(block);
+        pass.empty += 1;  tally.empty += 1;
     } else if (res.status === 'empty') {
         // A genuinely empty qualifying set at this height. Nothing to mirror
         // and nothing wrong: the read succeeded, so the height is covered and
@@ -132,19 +143,22 @@ function recordCoverageResult(item, res, pass) {
         this.coveredBlocks(this._capDerivedBlocks, capability).add(block);
         pass.empty += 1;  tally.empty += 1;
     } else {
-        // 'unresolved', 'truncated' or 'error': NOT covered, so the next pass
-        // retries it. The warning fires once per capability per height per
-        // process so a stuck indexer names itself without drowning the log
-        // every minute.
+        // 'unresolved', 'error', or 'truncated' outside the coverage pair: NOT
+        // covered, so the next pass retries it. The warning fires once per capability
+        // per height per process so a stuck indexer names itself without drowning the
+        // log every minute.
         pass.failed += 1;  tally.failed += 1;
         let warned = this.coveredBlocks(this._capWarnedBlocks, capability);
         if (!warned.has(block)) {
             warned.add(block);
             logger.warn('PriceAggregator: no `' + capability + '` capability snapshot written at '
                 + 'BTC block ' + block + ' (' + res.status + (res.detail ? ': ' + res.detail : '') + '). '
-                + 'An action anchored there that needs the `' + capability + '` set will read '
-                + '`invalid: insufficient signer stake` (or be stored `unverified`) until this '
-                + 'resolves; retrying each pass.');
+                + (COVERAGE_CAPABILITIES.includes(capability)
+                    ? 'The capability coverage watermark stays below this height, so an indexer '
+                      + 'connected here holds a batch anchored at or above it. ' : '')
+                + 'An action an indexer already judged against the missing set keeps its '
+                + '`invalid: insufficient signer stake` (or `unverified`) verdict, which is never '
+                + 're-judged. Retrying each pass.');
         }
     }
 }
@@ -213,15 +227,13 @@ module.exports = {
         return engines.some(name => Boolean(this.hub[name]));
     },
 
-    // The `price` question under its original name; XChainHub's arming comment points
-    // here for why a validator hub needs no derivation pass.
+    // The `price` question under its original name.
     runsOracleConsensus() {
         return this.runsConsensusFor('price');
     },
 
-    // The capabilities this hub must derive for itself: every name whose consensus
-    // writer does not run here. Empty means the consensus path covers all four and the
-    // pass has nothing left to do.
+    // The capabilities whose consensus writer does not run here. The pass derives these
+    // plus the coverage pair; see capabilitiesToCover.
     capabilitiesToDerive() {
         return DERIVED_CAPABILITIES.filter(c => !this.runsConsensusFor(c));
     },
@@ -241,6 +253,9 @@ module.exports = {
                 + 'head will be stored `unverified`.');
             return false;
         }
+        // The stored coverage mark is read now rather than at the first pass, so a restart
+        // republishes the coverage it already proved before a full interval has gone by.
+        this.loadCapabilityCoverageMark();
         let intervalS = positiveIntConfig(hubConfig.HUB_PRICE_CAPABILITY_DERIVE_INTERVAL_S,
             PRICE_CAP_DERIVE_INTERVAL_S, 'HUB_PRICE_CAPABILITY_DERIVE_INTERVAL_S');
         // The FIRST pass waits a full interval rather than firing now: start() has not yet
@@ -270,15 +285,10 @@ module.exports = {
     async runPriceCapabilityDerivation() {
         if (this._priceCapDeriveRunning) return { ran: false, reason: 'pass already running' };
         if (!this.priceCapabilityDerivationEnabled()) return { ran: false, reason: 'disabled' };
-        // A hub whose consensus path writes EVERY derived capability keeps its existing
-        // behaviour exactly: those writers own these rows there, and this pass disarms
-        // itself for the process. One covered capability disarms nothing: the pass runs
-        // for the rest, which is the whole of
-        let capabilities = this.capabilitiesToDerive();
-        if (capabilities.length === 0) {
-            this.stopPriceCapabilityDerivation();
-            return { ran: false, reason: 'hub runs consensus for every derived capability' };
-        }
+        // Never empty: a hub whose consensus path writes every derived capability still
+        // derives the coverage pair, because the coverage mark rests on rows this hub
+        // resolved and never on how long its rounds take (see snapshot_coverage/capability_coverage.js).
+        let capabilities = this.capabilitiesToCover();
 
         this._priceCapDeriveRunning = true;
         try {
@@ -289,6 +299,7 @@ module.exports = {
                 return { ran: false, reason: 'no btc tip' };
             }
             t = Math.floor(t);
+            await this.loadCapabilityCoverageMark();
 
             let lookback = positiveIntConfig(hubConfig.HUB_PRICE_CAPABILITY_DERIVE_LOOKBACK_BLOCKS,
                 PRICE_CAP_DERIVE_LOOKBACK_BLOCKS, 'HUB_PRICE_CAPABILITY_DERIVE_LOOKBACK_BLOCKS');
@@ -306,6 +317,7 @@ module.exports = {
             this.priceCapabilityBlocksDerived += pass.written;
             this.priceCapabilityRowsDerived   += pass.rows;
             logDerivationPass(capabilities, pass, from, t);
+            await this.advanceCapabilityCoverage(from, t);
             return { ran: true, tip: t, from: from, considered: todo.length,
                      written: pass.written, rows: pass.rows, empty: pass.empty, failed: pass.failed,
                      capabilities: capabilities.slice(), byCapability: pass.byCapability };

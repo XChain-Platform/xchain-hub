@@ -148,6 +148,26 @@ module.exports = {
         return written;
     },
 
+    // The capability coverage mark: the highest BTC height through which this hub holds,
+    // or has resolved empty, every `attestation` and `price` capability snapshot. It is
+    // durable so a restart resumes the claim it already proved rather than re-deriving
+    // the whole history, and it lives in this hub DB beside the rows it vouches for, so
+    // wiping one wipes the other. Null when no mark has ever been stored.
+    async getCapabilityCoverageMark(network){
+        let rows = await this.getConfig(ADMISSION_WATERMARK_COIN, network || 'mainnet', 'capability_coverage');
+        let raw  = (rows && Object.hasOwn(rows, 'BTC')) ? String(rows.BTC) : '';
+        if(!/^(?:0|[1-9][0-9]*)$/.test(raw)) return null;
+        let h = Number(raw);
+        return Number.isSafeInteger(h) ? h : null;
+    },
+
+    // Store the mark. The caller only ever passes a value above the one it loaded or last
+    // stored, which is what keeps the published coverage monotonic across restarts.
+    async saveCapabilityCoverageMark(network, height){
+        await this.setParam(ADMISSION_WATERMARK_COIN, network || 'mainnet', 'capability_coverage',
+            'BTC', String(height));
+    },
+
     async getConfig(coin, network, module){
         let query = "SELECT param_name, param_value FROM configs WHERE coin = ? AND network = ? AND module = ?";
         let rows  = await this.doQuery(query, [coin, network, module]);

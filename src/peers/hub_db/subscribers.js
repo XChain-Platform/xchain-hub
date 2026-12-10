@@ -151,6 +151,8 @@ class HubDbSubscribers {
 
         logger.info('HubDbBroadcaster: subscriber added (' + this.subscribers.size + ' total)');
 
+        // Before max_ids is read, so the ready frame's row snapshot is no older than it was.
+        await this.ensureCapabilityTip();
         const maxIds = await readMaxIds(this.db);
         let hubInstanceId;
         try {
@@ -179,6 +181,9 @@ class HubDbSubscribers {
             // pins, and an absent map reads as no claim exactly as an empty one does.
             const landed = this.landedMap(caughtUp);
             if (Object.keys(landed).length > 0) ready.landed = landed;
+            // Omitted unless advertised, for the same reason: an older consumer ignores it,
+            // and a hub that cannot reach a coverage mark must not make indexers hold on one.
+            Object.assign(ready, this.capabilityCoverageFields());
             ws.send(JSON.stringify(ready));
             this.replayDeletions(ws);
         } catch (e) { /* ignore */ }

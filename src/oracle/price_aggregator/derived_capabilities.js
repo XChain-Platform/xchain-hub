@@ -49,10 +49,18 @@ const { positiveIntConfig } = require('../../lib/config_int.js');
 // this pass writes for `cross_chain` are the same rows the engines write.
 const DERIVED_CAPABILITIES = ['price', 'oracle_publish', 'cross_chain', 'attestation'];
 
+// The capabilities an indexer reads signer stake from at a batch anchor: the v5/v6 ATTEST
+// head and the PRICE batch. The hub's capability coverage watermark certifies exactly
+// these two, so an indexer that defers on it never waits on a set it does not read.
+// Every hub derives them, a validator included, so the watermark rests on rows this hub
+// resolved rather than on its rounds' timing (see capabilitiesToCover).
+const COVERAGE_CAPABILITIES = ['attestation', 'price'];
+
 // The XChainHub properties that hold each capability's consensus writer, one entry per
 // name in DERIVED_CAPABILITIES and drawn from the same writer list above. Presence of
 // ANY of a capability's engines means the consensus path on this hub already covers it,
-// so the derivation pass skips that capability and only that capability. The engines
+// so the derivation pass skips that capability and only that capability, unless it is
+// one of COVERAGE_CAPABILITIES, which the pass derives on every hub. The engines
 // are built by startOracle / startCrossChain / startAttestation, each of which gates
 // only on a peer manager, which is why engine presence alone cannot distinguish a
 // validator from a mesh-only hub and runsConsensusFor pairs it with the signing
@@ -64,9 +72,10 @@ const CAPABILITY_CONSENSUS_ENGINES = {
     attestation:    ['attestationBatchPublisher']
 };
 
-// How far back from the BTC tip a hub that does NOT run oracle consensus keeps
-// capability_snapshots rows. It has to be a WINDOW rather than a single
-// height because the hub never learns which anchor it needs: the indexer resolves
+// How far back from the BTC tip the derivation pass keeps capability_snapshots rows
+// (the coverage pair also backfills from its mark when that sits below the window).
+// It has to be a WINDOW rather than a single height because the hub never learns
+// which anchor it needs: the indexer resolves
 // a landed batch's quorum against capability_snapshots BEFORE it pushes anything,
 // so an anchor the hub has not already covered produces no push to learn from.
 // 144 blocks is ~1 day of Bitcoin, which covers a node following the tip and a
@@ -91,7 +100,15 @@ const PRICE_CAP_DERIVE_MAX_PER_TICK = positiveIntConfig(
     hubConfig.env().HUB_PRICE_CAPABILITY_DERIVE_MAX_PER_TICK, 64,
     'HUB_PRICE_CAPABILITY_DERIVE_MAX_PER_TICK');
 
+// How long the coverage mark may sit below the BTC tip without moving, or fail to seed, before the
+// hub withdraws its capability_coverage advertisement. This is the hub's side of the bound
+// on a hold: an indexer reads the withdrawal off its next heartbeat and goes back to the
+// ordinary verdict path, so a hub that cannot make progress never holds one forever.
+const COVERAGE_STALL_BOUND_MS = 1000 * positiveIntConfig(
+    hubConfig.env().HUB_CAPABILITY_COVERAGE_STALL_S, 1800, 'HUB_CAPABILITY_COVERAGE_STALL_S');
+
 module.exports = {
-    DERIVED_CAPABILITIES, CAPABILITY_CONSENSUS_ENGINES,
-    PRICE_CAP_DERIVE_LOOKBACK_BLOCKS, PRICE_CAP_DERIVE_INTERVAL_S, PRICE_CAP_DERIVE_MAX_PER_TICK
+    DERIVED_CAPABILITIES, COVERAGE_CAPABILITIES, CAPABILITY_CONSENSUS_ENGINES,
+    PRICE_CAP_DERIVE_LOOKBACK_BLOCKS, PRICE_CAP_DERIVE_INTERVAL_S, PRICE_CAP_DERIVE_MAX_PER_TICK,
+    COVERAGE_STALL_BOUND_MS
 };
