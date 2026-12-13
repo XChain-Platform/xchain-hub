@@ -51,7 +51,7 @@ class HubDbPeerCatchup {
         this.maxRetryIntervalMs = positiveOr(opts.maxRetryIntervalMs, DEFAULT_MAX_RETRY_INTERVAL_MS);
         this.indexerReadIntervalMs = opts.indexerReadIntervalMs === 0
             ? 0 : positiveOr(opts.indexerReadIntervalMs, DEFAULT_INDEXER_READ_INTERVAL_MS);
-        this.currentRetryIntervalMs = this.retryIntervalMs; this.nextRetryAt = 0;
+        this.currentRetryIntervalMs = this.retryIntervalMs; this.nextRetryAt = 0; this.backoffMonitor = null;
         this.feedBackoff = createPeerFeedBackoff({ retryIntervalMs: this.retryIntervalMs,
             maxRetryIntervalMs: this.maxRetryIntervalMs, now: () => Date.now() });
         this.refusals = createRefusalMemo({ maxEntries: opts.refusalMemoEntries, filePath: opts.refusalMemoPath,
@@ -109,17 +109,23 @@ class HubDbPeerCatchup {
         return peers.some(peer => peerAddr == null || peer.addr === peerAddr || peer.identity === peerAddr);
     }
 
+    // Rerun a walk whose snapshot read this hub's own rate-limit backoff deferred, once, when that window
+    // closes and outside the ladder; that early walk records no deferral of its own.
     onRetryTick() {
         if (this.runningPromise) return;
         if (this.allCaughtUp()) this.currentRetryIntervalMs = this.retryIntervalMs;
         else if (this.retryDue()) this.schedule({ onlyBehind: true }).then(() => this.backOffRetry());
+        else if (this.backoffMonitor && !this.backoffMonitor.inBackoff() && this.retryDue(true)) {
+            this.backoffMonitor = null; this.schedule({ onlyBehind: true, early: true });
+        }
     }
 
-    retryDue() {
+    retryDue(outsideLadder) {
         const peers = connectedSignerPeers(this.peerManager);
         const feedUrls = peers.map(peer => peer.feedUrl).filter(Boolean);
         const now = Date.now();
-        return peers.length > 0 && now >= this.nextRetryAt && now >= this.feedBackoff.earliestRetryAt(feedUrls);
+        return peers.length > 0 && (outsideLadder === true || now >= this.nextRetryAt) &&
+            now >= this.feedBackoff.earliestRetryAt(feedUrls);
     }
 
     backOffRetry() {
@@ -204,6 +210,7 @@ class HubDbPeerCatchup {
             if (!verifier) continue;
             if (await this.walkTable(fetchablePeers, table, verifier, reads) === WALK_UNSERVED) unserved.push(table);
         }
+        if (!(options && options.early)) this.backoffMonitor = reads.backoffMonitor || (unserved.length ? this.backoffMonitor : null);
         this.warnIfUnserved(unserved, fetchablePeers);
         return this.caughtUpState();
     }

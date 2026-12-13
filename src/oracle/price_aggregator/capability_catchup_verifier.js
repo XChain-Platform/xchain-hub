@@ -61,13 +61,23 @@ function matchingSnapshotRow(validators, identity, weighted) {
     });
 }
 
+// Return the consensus-input monitor of the hub this walk reads through; while its rate-limit
+// backoff is open, a snapshot read returns null without asking the indexer.
+function localInputMonitor(db) {
+    const hub = catchupHub({ db });
+    const monitor = hub && hub.capabilitySnapshot && hub.capabilitySnapshot.monitor;
+    return monitor && typeof monitor.inBackoff === 'function' ? monitor : null;
+}
+
 // One memo per walk: each snapshot block is read from the indexer at most once, failed
 // results included, new reads are spaced apart, and a run of failures ends reads for the walk.
 function createIndexerReadMemo(db, intervalMs) {
     const results = new Map();
     let lastReadAt = null;
     let consecutiveFailures = 0;
-    const memo = { failedServes: 0 };
+    // Name the local monitor in backoffMonitor when a null read fell inside, or opened, its rate-limit
+    // backoff: the row is still refused unverified, but the peer is not what failed.
+    const memo = { failedServes: 0, backoffMonitor: null };
     async function fetchFresh(method, capability, block) {
         if (consecutiveFailures >= MAX_CONSECUTIVE_READ_FAILURES) {
             memo.failedServes += 1;
@@ -78,11 +88,14 @@ function createIndexerReadMemo(db, intervalMs) {
             if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         }
         lastReadAt = Date.now();
+        const monitor = localInputMonitor(db);
+        const backoffBefore = Boolean(monitor && monitor.inBackoff());
         let snapshot = null;
         try { snapshot = await catchupHub({ db }).capabilitySnapshot[method](capability, block); }
         catch (e) { snapshot = null; }
         if (!snapshot || !Array.isArray(snapshot.validators)) snapshot = null;
         else rememberAuthoritativeCapabilitySnapshot({ db }, method, capability, block, snapshot);
+        if (snapshot === null && monitor && (backoffBefore || monitor.inBackoff())) memo.backoffMonitor = monitor;
         consecutiveFailures = snapshot ? 0 : consecutiveFailures + 1;
         return snapshot;
     }
