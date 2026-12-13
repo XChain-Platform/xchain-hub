@@ -29,13 +29,20 @@ const WINDOWS_PER_STATEMENT = 500;
 // Two statements with literal bounds, never a self-join: a join ON computed per row from
 // JSON cannot use an index, so it read the table squared and hit the statement limit.
 // This read ranges idx_source_chain_action; a zero clock stamped nothing, so it is skipped.
-async function retractedLandingWindows(db, sourceChain, from, to, gen, bounded, fenced) {
+// With `recordsClock`, the read also takes each row's signed batch anchor and drops a window
+// whose batch stamped no landing clock at that anchor: the clock its rows hold came from
+// another landing, which this retraction does not roll back.
+async function retractedLandingWindows(db, sourceChain, from, to, gen, bounded, fenced, recordsClock) {
     const args = [sourceChain, from];
     if (bounded) args.push(to);
     if (fenced) args.push(gen);
-    const rows = await db.doQuery(`SELECT DISTINCT batch_block_time, ${BATCH_ROUND('first_round')} AS first_round, ${BATCH_ROUND('last_round')} AS last_round FROM price_snapshots WHERE source_chain = ? AND source_action_index >= ?${bounded ? ' AND source_action_index <= ?' : ''}${fenced ? ' AND push_generation <= ?' : ''} AND consensus_proof LIKE '{"batch":%' AND batch_block_time > 0`, args);
+    const judged = typeof recordsClock === 'function';
+    const anchor = judged ? `, ${BATCH_ROUND('btc_block_height')} AS btc_block_height` : '';
+    const rows = await db.doQuery(`SELECT DISTINCT batch_block_time, ${BATCH_ROUND('first_round')} AS first_round, ${BATCH_ROUND('last_round')} AS last_round${anchor} FROM price_snapshots WHERE source_chain = ? AND source_action_index >= ?${bounded ? ' AND source_action_index <= ?' : ''}${fenced ? ' AND push_generation <= ?' : ''} AND consensus_proof LIKE '{"batch":%' AND batch_block_time > 0`, args);
     const seen = new Map();
     for (const row of (Array.isArray(rows) ? rows : [])) {
+        if (judged && row.btc_block_height !== null && row.btc_block_height !== undefined &&
+            !recordsClock(Number(row.btc_block_height))) continue;
         const w = [row.first_round, row.last_round, row.batch_block_time].map(v => (v === null || v === undefined) ? NaN : Number(v));
         if (w.every(Number.isSafeInteger) && w[2] > 0 && w[0] <= w[1]) seen.set(w.join(':'), w);
     }

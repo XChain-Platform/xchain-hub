@@ -26,6 +26,7 @@ const { verifyBatchQuorum } = require('./batch_verification.js');
 const { parsePushGeneration } = require('./single_validation.js');
 const { storedRoundRows } = require('./stored_round_rows.js');
 const { hasProducerProvenance } = require('../../peers/hub_db/price_round_groups.js');
+const { admitsBatchStamp } = require('../price_batch_stamp_admission.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -70,7 +71,15 @@ function rowsByRound(rows) {
 // getfeequote reader must not see some pairs of round N beside others of
 // round N-1). Across rounds a partial batch is fine, because each stored
 // round is independently complete and the rest arrive on the next attempt.
+//
+// A batch that stamps no landing clock (head.admitsStamp false) writes 0 and
+// leaves the clock a duplicate row already holds.
 function batchRoundInsert(r, sourceChain, head, verified, fence, createdAt, admitCols) {
+    if (head.admitsStamp === false) {
+        return this.db.setUnlandedBatchPriceSnapshotRound(r.round, r.pairs, head.referenceBlock, sourceChain || null,
+            r.timestamp, verified.validatorCount, verified.proofJson, fence.sourceActionIndex, fence.pushGeneration,
+            createdAt, admitCols);
+    }
     return this.db.setBatchPriceSnapshotRound(r.round, r.pairs, head.referenceBlock, sourceChain || null, r.timestamp,
         verified.validatorCount, verified.proofJson, fence.sourceActionIndex, fence.pushGeneration, head.blockTime,
         createdAt, admitCols);
@@ -146,7 +155,17 @@ async function fillMissingBatchPairs(r, sourceChain, head, verified, fence, crea
             this.emit('row:inserted', { table: 'price_snapshots', row, origin: 'chain-ingest' });
     }
     logger.info('PriceAggregator: filled round ' + r.round + ' with missing pairs ' + [...filled].join(', '));
-    return true;
+    // The earliest landing clock the round's other pairs hold, 0 when none.
+    const clocks = (Array.isArray(rows) ? rows : []).filter(row => row && !filled.has(row.coin_pair))
+        .map(row => Number(row.batch_block_time)).filter(t => Number.isSafeInteger(t) && t > 0);
+    return { heldClock: clocks.length > 0 ? Math.min(...clocks) : 0 };
+}
+
+// Stamp the batch's landing clock on a held round. A batch that stamps none writes only
+// `heldClock`, the clock the round already holds, so pairs it filled match their siblings.
+async function stampHeldRound(round, head, heldClock) {
+    if (head.admitsStamp === false) return heldClock > 0 ? this.stampBatchLanding(round, heldClock) : 0;
+    return this.stampBatchLanding(round, head.blockTime);
 }
 
 async function emitStoredBatchRows(r) {
@@ -168,10 +187,11 @@ async function handleDuplicateBatchRound(sourceChain, r, head, verified, fence, 
     try {
         let relanded = !!target ||
             await orphanedBatchLandingOf.call(this, sourceChain, existing, fence);
+        let filled = false;
         if (relanded)
             await restoreRelandedBatchRound.call(this, r, sourceChain, head, verified, fence, createdAt, existing);
-        else if (await fillMissingBatchPairs.call(this, r, sourceChain, head, verified, fence, createdAt, existing)) {
-            await this.stampBatchLanding(r.round, head.blockTime);
+        else if ((filled = await fillMissingBatchPairs.call(this, r, sourceChain, head, verified, fence, createdAt, existing))) {
+            await stampHeldRound.call(this, r.round, head, filled.heldClock);
             return 'stored';
         }
     } catch (err) {
@@ -180,7 +200,7 @@ async function handleDuplicateBatchRound(sourceChain, r, head, verified, fence, 
     }
     // The batch is how the round reached the chain even when this hub finalized
     // it first, so stamp the landing clock on every ordinary duplicate.
-    await this.stampBatchLanding(r.round, head.blockTime);
+    await stampHeldRound.call(this, r.round, head);
     return 'duplicate';
 }
 
@@ -247,8 +267,10 @@ async function storeBatchRounds(sourceChain, head, rounds, verified, fence, opti
 // never appear, and its buffer kept every round it ever finalized until the
 // catch-up sweep re-published them as duplicates. The batch header is
 // the chain-derived range and this push reaches every hub, so it is the one
-// place a follower learns that a window it did not lead has landed.
+// place a follower learns that a window it did not lead has landed. A batch that stamps
+// no landing clock is not a landing, so its rounds stay buffered.
 function noteLandedBatchToPublisher(sourceChain, batchData, head) {
+    if (head.admitsStamp === false) return;
     let landedPublisher = this.hub && this.hub.oraclePublisher;
     if (landedPublisher && typeof landedPublisher.noteBatchLanded === 'function') {
         try {
@@ -275,6 +297,7 @@ async function storeVerifiedBatch(sourceChain, batchData, options, head, parsed,
 
     let verified = await verifyBatchQuorum.call(this, structural.sigs, head, parsed.rounds);
     if (verified.reason) return refuse(verified.reason);
+    head.admitsStamp = admitsBatchStamp(this.hub && this.hub.network, sourceChain, head.btcBlockHeight);
 
     let result = await storeBatchRounds.call(this, sourceChain, head, parsed.rounds, verified, fence, options);
     if (result.reason) return result;
