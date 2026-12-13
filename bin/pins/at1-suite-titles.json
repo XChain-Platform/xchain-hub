@@ -312,6 +312,20 @@
       "9113d0dd4f402f90f6dda20a6a48a3918b7f14c9079b6134eab12f3c1663dab9",
       "f21780d4335eceb26446fc9f75df07af3c770a55b9e25cb7f461a1174f51dba8"
     ],
+    "0601426ccf37dffb": [
+      "34ccc8357b5479a959299d88229a9934d0858e6ab6a98b109e2a163ae173bd76",
+      "4f60632e1597eb082fdb8447e30ab102a5cb9c27b4e4f9a89a47405668d7c4db",
+      "69fd109f9905a2cdfe4b818839475a83fa7a7ead9bb79ce0c9c2d3bd2d8f3df3",
+      "be0db016463283bad8902d26f92da8fa891fe8709367a8cd216906f15dfffa86",
+      "75c6a15985294379d62928f79c161f21a40730cb11a8506d9fd63e90b23fb6ad",
+      "59102134d63ef9d2ef1b1474be57a1254ebd363f260844a58773e58c514bdd1d",
+      "63c19c6c896a9f05c0f4efa1e9c718de6e7f33b784d956427d221f2d0b83999d",
+      "d578217a661147a30bb8ad2153bac9493d63805d2cf9b2d75305ed1afb8d4435",
+      "7227dc8d8377a96e7865e6b3cc61d2971a2e8d44ac8459ea496a10965c73b4aa",
+      "3e07d8ece398dd88f2af1ff21081f9d48bc81c60c860bb2a27bfe0b982d03263",
+      "f8bbe6700e0108dd73a3b4239e2bda38243fdbd309dd9d61a4fbe615166ffb8f",
+      "6a5097b15352c815afa753f86e99836ffe47158047a28871d533260e92576ecc"
+    ],
     "061f11d5a723535e": [
       "b6b48f864e0055abf3a2f3c6be26db9ffbd7a15fd1e077d4734c0e4286700491",
       "a84eb2a3200b47dd0a807fe703b006c6499c05692fef2490c67a62f0c6be28e2",
@@ -5758,13 +5772,6 @@
       "b2085829dfe17475a55f97790839d62fdc61968009b210a4a37f91d7aa3c90cb",
       "34520a82b113dd47f9c07adad06c6b7cd500956bcd2065c2f2907ad1443e0b42"
     ],
-    "5f18fb6b379a7b02": [
-      "8558372ba490ca134e10f1927734cff323e6ef3e5d14ff343bcb43c7e081e383",
-      "729ce80473b7710a01990808b1e4e07b3c7b251294844fbbccdb0955c0fa8e9b",
-      "99481da713ff820eda9eac92838e8595c9f2bb88d1960f2c60ff46c2062d2a2c",
-      "02eaf60f158f9828fa9f032d88bff00f69026f3b380c3e539092c2602e61c64d",
-      "64186b0a1361b662042f141fbc0dc37d8072659e4bb5a6fe29376912f00f1ba9"
-    ],
     "5f22db553461cfc6": [
       "56dc35a02bfa4e9677d9b7f881f095a1c3669f46e16c2fc2cd9ad4daf0317186",
       "36e24d02ce49ad1fa8207bf51d1a9a05d126c38a0a495a574108fcdd5e906759",
@@ -7660,6 +7667,15 @@
       "c1942f5c253a3b919ccb683758a1676170c2c920e8114553bb42549b8cf6beee",
       "5ed11f8cbbc204a80c5eb0700d778035f67ac1b68049675391f397e86842fe39"
     ],
+    "7873154dbd883044": [
+      "703e3e004a2ec54e6f0e46a0b3a5bc32af55ea7c1c790426f3adcf4be0709cba",
+      "6a8aa6d29627a951c07db4f4e464ae7ebd79ea157df46cf0044de96b4016fa22",
+      "0399a6bf62055851d41ebfe01dc56cc71d1c80cdb57632c5ea59f02ae3e5244d",
+      "e864c661016056f5ad6fc7325d9c25c2ff8951df3ffc895dc741acb3b55249ef",
+      "dbaaa18ee3bf5bebadd291b4096bf3dbc54e10b67c7e06a96241d1f47882849b",
+      "4b6406bfcd69a410a34dc949bc95052c72870eaeef6bc871c6da6da4c47b2d5e",
+      "ea3f2841e624fcc8ab58004c8f3ee881f29ee64b87ee1d698de35774f5a7bc33"
+    ],
     "789ecc6abf76abf5": [
       "727e0afa50ec7895355d0b9d4ffb1ba5e88b3dc0183b18582d765621adce4586",
       "ed0e52e39e6ffccb786a78df6246a3f21b8592e5766675f8efb1d251bab6245a",
@@ -9231,6 +9247,16 @@
     "966426c2438799ad": [
       "4dfb383a8aec2edf41c579fbece68a67b50eaf2f5490d1f222e97a6ccd46f80d",
       "07ff5a8ad6e9f606c9abe47c778ec3d7b98b8da6bf95733488d80b47da13d35b"
+    ],
+    "96b1a565dd5a8ad5": [
+      "28beda630c689b9ed92a8b4eece95ce77dc93bc71839892ace2472e16dc26bfa",
+      "4de4366ce69dc499a2f62e3f2d2794953de980de552552f7852f4943f9aa1540",
+      "d99299677bf9c65012f8727c2f9210094375bc424238b7c360f0b40270918aa5",
+      "8558372ba490ca134e10f1927734cff323e6ef3e5d14ff343bcb43c7e081e383",
+      "729ce80473b7710a01990808b1e4e07b3c7b251294844fbbccdb0955c0fa8e9b",
+      "99481da713ff820eda9eac92838e8595c9f2bb88d1960f2c60ff46c2062d2a2c",
+      "02eaf60f158f9828fa9f032d88bff00f69026f3b380c3e539092c2602e61c64d",
+      "64186b0a1361b662042f141fbc0dc37d8072659e4bb5a6fe29376912f00f1ba9"
     ],
     "96beaf6464228024": [
       "556cedaae8b4eadae7d6688aa5452b3c31e216485140a3922dad7cfc6223cdfb",
@@ -13185,6 +13211,17 @@
       "8ef63ea245b8460322b4c71a882a199d3ec1d94ef16cd947ded2f5b5dd85d5ff",
       "869712e858906eb292e1f74729e1b0d5c8c1513c5951e048d4a0d9dffec1f0ed"
     ],
+    "d98d35146142ced0": [
+      "28c6dcf92268d2fb1c7de87f7b56d7d2228d06e98825369ace1bfee2d4725f76",
+      "7f92b0f06c56b6ff477b3a6c382371748c2e78e6b66ab15faa69c7b5389d80f9",
+      "dd6e3504e7366da9cb9c036b349e64dfa7ae9774a04a88553fda681afad3d523",
+      "06c43ebdb1c9971e5aa660f40d029520752c51bdb5f47ec9797db7163e7a071a",
+      "803266ffd0339a4cba5733463129dc8d5e7d3119c045a64ab187206f7165b23a",
+      "4e4f2cfb3006caad04af5d1cf4f666874a612718b9d6067cdfcad618f37d0ca4",
+      "58495a9a6cf5980adb77f1d2ce061c6a5c50c4d127d76e11bfd03f9031ad54f3",
+      "119fec9f24ee107223d7ba09683143340886f2582df8788fffd61c2fab1bb9a7",
+      "db2071a07fd7a869bc7c27cd75332d75fb488c64955b6f7725f25dfb2250bed1"
+    ],
     "d9cbfb9069fae736": [
       "5aa6a9a12adcb80e88ca8e1b4c63312f40ccf386287671d4f618a15bf90a2360",
       "828048257963f724cb6b992fde96977decc5d3722658cc4e2d44cdd0a65abc97",
@@ -15340,8 +15377,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1284,
-      "titleCount": 11290,
+      "fileCount": 1287,
+      "titleCount": 11321,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15581,6 +15618,7 @@
         "test/unit/anchor/snapshot_checkpoint/cosign_view.test.js": "32850fcf38c7e571",
         "test/unit/anchor/snapshot_checkpoint/cosigner.test.js": "064616ea92c6e431",
         "test/unit/anchor/snapshot_checkpoint/due.test.js": "33c5961773af59d4",
+        "test/unit/anchor/snapshot_checkpoint/due_scan/not_validator_pass.test.js": "d98d35146142ced0",
         "test/unit/anchor/snapshot_checkpoint/engine.test.js": "c55b6769bfa6f122",
         "test/unit/anchor/snapshot_checkpoint/engine_promptness.test.js": "fed653e6b52f5853",
         "test/unit/anchor/snapshot_checkpoint/fallback_leader.test.js": "d3a0c13e94d74f3c",
@@ -15906,6 +15944,8 @@
         "test/unit/consensus/gate_registry/regtest_arming_at_read.test.js": "900e9796a24657c1",
         "test/unit/consensus/gate_registry/regtest_arming_from_environment.test.js": "8cba4e1d3dd79e7f",
         "test/unit/consensus/gate_registry/release_gate_arming.test.js": "6084a0d60b5d4dea",
+        "test/unit/consensus/malformed_payload/pbft_inbound_dispatch.test.js": "7873154dbd883044",
+        "test/unit/consensus/malformed_payload/sibling_sync_handlers.test.js": "0601426ccf37dffb",
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
@@ -16518,7 +16558,7 @@
         "test/unit/repo_guards/acorn_pin_twins.test.js": "3b0515bfd917f793",
         "test/unit/repo_guards/blind_sleep_ratchet.test.js": "5f22db553461cfc6",
         "test/unit/repo_guards/carrier_logic_pin.test.js": "0c13b5d1d073adc0",
-        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "5f18fb6b379a7b02",
+        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "96b1a565dd5a8ad5",
         "test/unit/repo_guards/configuration_doc.test.js": "a9e90eb88f52b53e",
         "test/unit/repo_guards/consensus_identity_cli.test.js": "44493605e4ab41bb",
         "test/unit/repo_guards/coverage_thresholds_sync.test.js": "1098c63ebf272884",
@@ -16684,8 +16724,8 @@
       }
     },
     "test": {
-      "fileCount": 1284,
-      "titleCount": 11290,
+      "fileCount": 1287,
+      "titleCount": 11321,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16925,6 +16965,7 @@
         "test/unit/anchor/snapshot_checkpoint/cosign_view.test.js": "32850fcf38c7e571",
         "test/unit/anchor/snapshot_checkpoint/cosigner.test.js": "064616ea92c6e431",
         "test/unit/anchor/snapshot_checkpoint/due.test.js": "33c5961773af59d4",
+        "test/unit/anchor/snapshot_checkpoint/due_scan/not_validator_pass.test.js": "d98d35146142ced0",
         "test/unit/anchor/snapshot_checkpoint/engine.test.js": "c55b6769bfa6f122",
         "test/unit/anchor/snapshot_checkpoint/engine_promptness.test.js": "fed653e6b52f5853",
         "test/unit/anchor/snapshot_checkpoint/fallback_leader.test.js": "d3a0c13e94d74f3c",
@@ -17250,6 +17291,8 @@
         "test/unit/consensus/gate_registry/regtest_arming_at_read.test.js": "900e9796a24657c1",
         "test/unit/consensus/gate_registry/regtest_arming_from_environment.test.js": "8cba4e1d3dd79e7f",
         "test/unit/consensus/gate_registry/release_gate_arming.test.js": "6084a0d60b5d4dea",
+        "test/unit/consensus/malformed_payload/pbft_inbound_dispatch.test.js": "7873154dbd883044",
+        "test/unit/consensus/malformed_payload/sibling_sync_handlers.test.js": "0601426ccf37dffb",
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
@@ -17862,7 +17905,7 @@
         "test/unit/repo_guards/acorn_pin_twins.test.js": "3b0515bfd917f793",
         "test/unit/repo_guards/blind_sleep_ratchet.test.js": "5f22db553461cfc6",
         "test/unit/repo_guards/carrier_logic_pin.test.js": "0c13b5d1d073adc0",
-        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "5f18fb6b379a7b02",
+        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "96b1a565dd5a8ad5",
         "test/unit/repo_guards/configuration_doc.test.js": "a9e90eb88f52b53e",
         "test/unit/repo_guards/consensus_identity_cli.test.js": "44493605e4ab41bb",
         "test/unit/repo_guards/coverage_thresholds_sync.test.js": "1098c63ebf272884",
@@ -17974,8 +18017,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1375,
-      "titleCount": 12206,
+      "fileCount": 1378,
+      "titleCount": 12237,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18306,6 +18349,7 @@
         "test/unit/anchor/snapshot_checkpoint/cosign_view.test.js": "32850fcf38c7e571",
         "test/unit/anchor/snapshot_checkpoint/cosigner.test.js": "064616ea92c6e431",
         "test/unit/anchor/snapshot_checkpoint/due.test.js": "33c5961773af59d4",
+        "test/unit/anchor/snapshot_checkpoint/due_scan/not_validator_pass.test.js": "d98d35146142ced0",
         "test/unit/anchor/snapshot_checkpoint/engine.test.js": "c55b6769bfa6f122",
         "test/unit/anchor/snapshot_checkpoint/engine_promptness.test.js": "fed653e6b52f5853",
         "test/unit/anchor/snapshot_checkpoint/fallback_leader.test.js": "d3a0c13e94d74f3c",
@@ -18631,6 +18675,8 @@
         "test/unit/consensus/gate_registry/regtest_arming_at_read.test.js": "900e9796a24657c1",
         "test/unit/consensus/gate_registry/regtest_arming_from_environment.test.js": "8cba4e1d3dd79e7f",
         "test/unit/consensus/gate_registry/release_gate_arming.test.js": "6084a0d60b5d4dea",
+        "test/unit/consensus/malformed_payload/pbft_inbound_dispatch.test.js": "7873154dbd883044",
+        "test/unit/consensus/malformed_payload/sibling_sync_handlers.test.js": "0601426ccf37dffb",
         "test/unit/consensus/message_types/pbft_message_types.test.js": "e8a6090b96310382",
         "test/unit/consensus/message_types/reorg_message_types.test.js": "587237eefc273122",
         "test/unit/consensus/message_types/xnode_message_types.test.js": "e7b3899924674281",
@@ -19243,7 +19289,7 @@
         "test/unit/repo_guards/acorn_pin_twins.test.js": "3b0515bfd917f793",
         "test/unit/repo_guards/blind_sleep_ratchet.test.js": "5f22db553461cfc6",
         "test/unit/repo_guards/carrier_logic_pin.test.js": "0c13b5d1d073adc0",
-        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "5f18fb6b379a7b02",
+        "test/unit/repo_guards/ci_siblings_ref_expression.test.js": "96b1a565dd5a8ad5",
         "test/unit/repo_guards/configuration_doc.test.js": "a9e90eb88f52b53e",
         "test/unit/repo_guards/consensus_identity_cli.test.js": "44493605e4ab41bb",
         "test/unit/repo_guards/coverage_thresholds_sync.test.js": "1098c63ebf272884",
