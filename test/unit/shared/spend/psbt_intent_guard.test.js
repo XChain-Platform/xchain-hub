@@ -15,7 +15,8 @@
 
 const assert  = require('assert');
 const { signReconciled } = require('../../../../src/lib/guards/psbt_intent_guard.js');
-const { ADDRESS, OTHER_SCRIPT, SEGWIT_ADDRESS, foreignInputPsbtForAction, psbtForAction,
+const { ADDRESS, OTHER_SCRIPT, SEGWIT_ADDRESS, foreignInputPsbtForAction,
+    foreignInputToPublisherPsbtForAction, oneInputSegwitPsbtForAction, psbtForAction,
     twoInputSegwitPsbtForAction } = require('../../../helpers/valid_psbt.js');
 
 const ACTION = 'SEND|0|TOK|1|1RecipientAAAAAAAAAAAAAAAAAAAAAAAA|m';
@@ -96,8 +97,18 @@ function registerInputCases(){
         const psbt = foreignInputPsbtForAction(ACTION);
         let signed = 0;
 
+        // Paying the foreign owner is refused by the SDK reconcile before the ownership check.
         await assert.rejects(
             signReconciled(async () => { signed++; }, { psbt, encoding: 'OP_RETURN' }, intent()),
+            error => ['FOREIGN_INPUT', 'UNRECONCILED_OUTPUT'].includes(error.code));
+        assert.strictEqual(signed, 0);
+
+        // Everything paid back to the publisher, whose address parses on this network:
+        // only the ownership check can refuse it.
+        const paidBack = foreignInputToPublisherPsbtForAction(ACTION);
+        const mainnetIntent = Object.assign(intent(), { network: 'mainnet' });
+        await assert.rejects(
+            signReconciled(async () => { signed++; }, { psbt: paidBack, encoding: 'OP_RETURN' }, mainnetIntent),
             error => error.code === 'FOREIGN_INPUT');
         assert.strictEqual(signed, 0);
     });
@@ -114,12 +125,20 @@ function registerInputCases(){
     });
 
     it('binds inputs to a regtest address while the rail network says mainnet', async function(){
-        const psbt = twoInputSegwitPsbtForAction(ACTION);
+        const psbt = oneInputSegwitPsbtForAction(ACTION);
         let signed = 0;
         const checkedIntent = Object.assign(intent(), { address: SEGWIT_ADDRESS, network: 'mainnet' });
 
         await signReconciled(async () => { signed++; return 'signed'; },
             { psbt, encoding: 'OP_RETURN' }, checkedIntent);
+        assert.strictEqual(signed, 1);
+
+        // With two unsigned inputs no input script may take change back, and the mainnet
+        // rail cannot parse the regtest address as a change destination.
+        await assert.rejects(
+            signReconciled(async () => { signed++; return 'signed'; },
+                { psbt: twoInputSegwitPsbtForAction(ACTION), encoding: 'OP_RETURN' }, checkedIntent),
+            /UNRECONCILED_OUTPUT|does not reconcile/);
         assert.strictEqual(signed, 1);
     });
 }
