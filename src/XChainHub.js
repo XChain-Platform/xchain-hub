@@ -42,7 +42,7 @@ const Governance         = require('./validators/governance.js');
 const SlashGovernance    = require('./validators/slash_governance.js');
 const PriceAggregator    = require('./oracle/price_aggregator.js');
 const OraclePublisher    = require('./oracle/publisher.js');
-const { loadSignerHooks, applySignerHooks } = require('./lib/signer_loader.js');
+const { loadSignerHooks, loadSignerHooksFor, applySignerHooks } = require('./lib/signer_loader.js');
 const HubDbBroadcaster   = require('./peers/hub_db_broadcaster.js');
 const CapabilityRegistry = require('./validators/capability_registry.js');
 const CapabilitySnapshot = require('./validators/capability_snapshot.js');
@@ -89,7 +89,7 @@ const MODULES = Object.freeze({
     StakeShareWatcher, ProviderRegistry, AttestationRound, AttestationConsensus,
     AttestationPublisher, AttestationSpotChecker, AttestationResponseMirror,
     AttestationBatchPublisher, AttestationRelay, FullNodeChallengeRound, RollcallRound,
-    loadSignerHooks, applySignerHooks, axios
+    loadSignerHooks, loadSignerHooksFor, applySignerHooks, axios
 });
 
 // The timers, in-flight guards and last-known-good readings a running hub keeps.

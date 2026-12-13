@@ -28,7 +28,8 @@ function feature20startAttestationSignerWiringMakeAttestationStubs() {
   const publisher = {
     start: sinon.stub().resolves(),
     setWalletSignHook: sinon.stub(),
-    setBroadcastHook: sinon.stub()
+    setBroadcastHook: sinon.stub(),
+    chainEraBroadcastGap: sinon.stub().returns(null)
   };
   return {
     publisher,
@@ -69,6 +70,7 @@ function registerFeature20startAttestationSignerWiringPart1() {
     const realLoader = require('../../../../src/lib/signer_loader.js');
     const fakeHooks = {
       source: 'fake-signer',
+      chains: ['BTC'],
       walletSignFn: sinon.stub(),
       broadcastFn: sinon.stub(),
       getBalanceFn: null
@@ -80,6 +82,7 @@ function registerFeature20startAttestationSignerWiringPart1() {
       },
       './lib/signer_loader.js': {
         loadSignerHooks: () => fakeHooks,
+        loadSignerHooksFor: () => fakeHooks,
         applySignerHooks: realLoader.applySignerHooks
       }
     }, stubs.modules));
@@ -92,7 +95,8 @@ function registerFeature20startAttestationSignerWiringPart1() {
     }; // startAttestation now starts FullNodeChallengeRound, which registers a peerManager 'message' handler
     await hub.startAttestation();
     expect(stubs.publisher.setWalletSignHook.calledOnceWith(fakeHooks.walletSignFn)).to.be.true;
-    expect(stubs.publisher.setBroadcastHook.calledOnceWith(fakeHooks.broadcastFn)).to.be.true;
+    // The publisher settles on BTC: every response it sends binds on a BTC indexer.
+    expect(stubs.publisher.setBroadcastHook.calledOnceWith(fakeHooks.broadcastFn, 'BTC')).to.be.true;
     expect(stubs.publisher.start.calledOnce).to.be.true;
   });
   it('starts cleanly with no signer configured (hooks null)', async function () {
@@ -104,6 +108,7 @@ function registerFeature20startAttestationSignerWiringPart1() {
       },
       './lib/signer_loader.js': {
         loadSignerHooks: () => null,
+        loadSignerHooksFor: () => null,
         applySignerHooks: () => {
           throw new Error('must not be called');
         }

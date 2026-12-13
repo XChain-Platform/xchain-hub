@@ -222,7 +222,8 @@ module.exports = {
     async broadcastFinalized(event, rid, payload, responseStatus){
         let broadcaster = this.getBroadcaster();
         if (!broadcaster){
-            logger.warn('AttestationPublisher: no broadcast hook configured for ' + rid.substring(0,16) + '...; entry queued for later replay');
+            this.logNoBroadcaster(rid, event.request && event.request.block_index,
+                'AttestationPublisher: no broadcast hook configured for ' + rid.substring(0,16) + '...; entry queued for later replay');
             return;
         }
         // At-most-once guard: a re-finalized event for a request already broadcast

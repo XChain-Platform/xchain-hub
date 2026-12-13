@@ -61,7 +61,10 @@
  * Broadcast strategy (mirrors OraclePublisher.js):
  *   - setBroadcastHook(fn): operator-supplied broadcaster receives the wire
  *                             payload string, returns { txid }. Used directly
- *                             when present.
+ *                             when present. Production wiring is a BTC-declaring
+ *                             operator signer (src/hub/attestation.js): a chain-era
+ *                             ATTEST v7 binds only on a BTC indexer, and its P2SH
+ *                             reveal is beyond the default pipeline below.
  *   - setEncoder + setWalletSignHook for the default pipeline; build PSBT via
  *     xchain-encoder, sign via wallet hook, broadcast via encoder. (Same
  *     hooks shape as OraclePublisher; phase-3+ wiring.)
@@ -84,6 +87,7 @@ const retention   = require('./publisher/retention.js');
 const responsible = require('./publisher/responsible.js');
 const sweep       = require('./publisher/sweep.js');
 const republish   = require('./publisher/chain_era_republish.js');
+const readiness   = require('./publisher/chain_era_readiness.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
 const { signReconciled } = require('../lib/guards/psbt_intent_guard.js');
 const { markNeverSent } = require('../lib/guards/idempotent_broadcast.js');
@@ -124,11 +128,15 @@ class AttestationPublisher {
             quarantined:        this._quarantinedRequests.size,   // needs operator replay
             publishedRequestsRetentionMs: this.publishedRequestsRetentionMs,
             publishedRequestsPruned:      this.publishedRequestsPruned,
-            spendGuard:         this.spendGuard.stats()
+            spendGuard:         this.spendGuard.stats(),
+            // The settings missing for the armed chain-era v7 route, or null when ready.
+            chainEraBroadcastGap: this.chainEraBroadcastGap()
         };
     }
 
-    setBroadcastHook(fn){ this.broadcastFn  = fn; }
+    // `chain` is the rail signer-loader wired the hook for; a direct caller that names
+    // none is trusted as before, and getBroadcaster refuses a hook named for another coin.
+    setBroadcastHook(fn, chain){ this.broadcastFn = fn; this._broadcastHookChain = chain ? String(chain).toUpperCase() : null; }
     setWalletSignHook(fn){ this.walletSignFn = fn; }
     setEncoder(encoder){ this.encoder = encoder; }
 
@@ -273,6 +281,6 @@ function installParts(target, parts){
     }
 }
 
-installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep, republish]);
+installParts(AttestationPublisher.prototype, [onFinalized, queue, markers, retention, responsible, sweep, republish, readiness]);
 
 module.exports = AttestationPublisher;

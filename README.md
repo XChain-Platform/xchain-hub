@@ -170,7 +170,8 @@ The `full_node` capability requires a reachable BTC RPC endpoint (`FULLNODE.BTC_
 | `ATTESTATION_RETRY_AFTER_MS` | `5 x ATTESTATION_POLL_MS` | How long an evaluated request is suppressed from re-polling before it can be re-evaluated (lets transiently-skipped requests retry) |
 | `ATTESTATION_ROUND_TIMEOUT_MS` | `120000` | PBFT round lifetime before in-memory state is dropped |
 | `ATTESTATION_QUEUE_PATH` | `./data/attestation-queue.jsonl` | FSYNC queue for in-flight ATTEST v1 (response) broadcasts |
-| `BTC_ENCODER_URL` | (none) | xchain-encoder JSON-RPC URL for AttestationPublisher's default broadcast pipeline |
+| `HUB_BTC_SIGNER_MODULE` | (none) | Operator signer module for the BTC rail, same contract as `HUB_SIGNER_MODULE` (absent `chains` means BTC only). AttestationPublisher prefers it, and falls back to a `HUB_SIGNER_MODULE` whose `chains` include `BTC`. Its `broadcast(payload, { chain })` must run both P2SH phases, because a chain-era ATTEST v7 is too large for one OP_RETURN and binds only on a BTC indexer. A validator with no BTC route while the chain era is armed still boots, logs the missing settings at ERROR and reports them as `attest.chainEraBroadcastGap` in `/health`; a module that is set but fails to load, or whose `chains` leave out `BTC`, fails the boot |
+| `BTC_ENCODER_URL` | (none) | xchain-encoder JSON-RPC URL on BTC. Required on a publishing validator once the chain-era response is armed: the re-publish after a reorg reads transaction status through it. Also the default broadcast pipeline, which cannot send a two-phase v7 |
 | `BTC_ENCODER_API_KEY` | (none) | API key for the BTC encoder |
 | `BTC_ADDRESS` | (none) | BTC address that pays the on-chain ATTEST v1 (response) broadcast fee |
 | `BTC_PUBKEY_HEX` | (none) | Pubkey hex for the BTC_ADDRESS (encoder needs both for PSBT construction) |

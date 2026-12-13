@@ -192,8 +192,15 @@ module.exports = {
         return false;
     },
 
-    // Choose the active broadcaster, or null when none is configured.
+    // Choose the active broadcaster, or null when none is configured. A hook wired for
+    // another coin is never handed an ATTEST response: every response this publisher
+    // sends binds on a BTC indexer, so a DOGE send pays a fee for nothing.
     getBroadcaster(){
+        if (this.broadcastFn && this._broadcastHookChain && this._broadcastHookChain !== 'BTC'){
+            logger.error('AttestationPublisher: broadcast hook is wired for ' + this._broadcastHookChain +
+                         ' but ATTEST responses settle on BTC; refusing to use it');
+            return null;
+        }
         if (this.broadcastFn) return (payload, ev) => this.broadcastFn(payload, ev);
         if (this.encoder && this.walletSignFn && this.btcAddress && this.btcPubkeyHex){
             return (payload) => this.defaultBroadcast(payload);
