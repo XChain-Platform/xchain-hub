@@ -105,6 +105,36 @@ function armStakeShareWatcher(hub, StakeShareWatcher) {
     return watcher.start() ? watcher : null;
 }
 
+// Load the operator capability config (MIN_STAKE thresholds plus the per-capability
+// self-test blocks) BEFORE the registry is constructed, since it snapshots
+// p2pConfig.CAPABILITIES at construction time. Without it the self-tests read an
+// empty config and every config-bearing capability fails with "config missing".
+// Mainnet refuses to boot without a loadable config that holds a CAPABILITIES object.
+function loadStartupCapabilityConfig(hub, configFilePath) {
+    const network = String(hub.network || (hub.p2pConfig && hub.p2pConfig.HUB_NETWORK) || '').toLowerCase();
+    if(network === 'mainnet' && !configFilePath){
+        const error = new Error('HUB_CAPABILITY_CONFIG is required on mainnet');
+        error.code = 'CAPABILITY_CONFIG_REQUIRED';
+        throw error;
+    }
+    if(configFilePath){
+        try {
+            hub.loadCapabilityConfigFile(configFilePath);
+            const capabilities = hub.p2pConfig && hub.p2pConfig.CAPABILITIES;
+            if(network === 'mainnet' && (!capabilities || typeof capabilities !== 'object' ||
+                Array.isArray(capabilities))) hub.assertCanonicalMinStakes({});
+        } catch(e){
+            // A canonical MIN_STAKE or FULLNODE mismatch is a consensus-fork
+            // misconfig, and an unconfigured capability fails every consensus
+            // round for it, so halt boot. Read/parse problems keep the legacy
+            // warn-and-degrade path, where self-tests fail "config missing".
+            if(network === 'mainnet' || (e && (e.code === 'MIN_STAKE_MISMATCH' || e.code === 'FULLNODE_CONFIG_MISMATCH' ||
+                     e.code === 'CAPABILITY_UNCONFIGURED'))) throw e;
+            logger.warn(nodeUtil.format('Could not load capability config from ' + configFilePath + ': ', e));
+        }
+    }
+}
+
 class Capabilities {
 
     // Merge the capability config JSON into p2pConfig so the self-test modules and
@@ -144,24 +174,8 @@ class Capabilities {
     }
 
     async startCapabilities(configFilePath){
+        loadStartupCapabilityConfig(this, configFilePath);
         const { CapabilityRegistry, StakeShareWatcher } = this.constructor.modules;
-        // Load the operator capability config (MIN_STAKE thresholds plus the per-capability
-        // self-test blocks) BEFORE constructing the registry, which snapshots
-        // p2pConfig.CAPABILITIES at construction time. Without it the self-tests read an
-        // empty config and every config-bearing capability fails with "config missing".
-        if(configFilePath){
-            try {
-                this.loadCapabilityConfigFile(configFilePath);
-            } catch(e){
-                // A canonical MIN_STAKE or FULLNODE mismatch is a consensus-fork
-                // misconfig, and an unconfigured capability fails every consensus
-                // round for it, so halt boot. Read/parse problems keep the legacy
-                // warn-and-degrade path, where self-tests fail "config missing".
-                if(e && (e.code === 'MIN_STAKE_MISMATCH' || e.code === 'FULLNODE_CONFIG_MISMATCH' ||
-                         e.code === 'CAPABILITY_UNCONFIGURED')) throw e;
-                logger.warn(nodeUtil.format('Could not load capability config from ' + configFilePath + ': ', e));
-            }
-        }
         // Seed even with no operator config file, then report the tier's activation state
         // once at boot so an operator can see whether this hub thinks it is on.
         this.seedCanonicalFullnode();
