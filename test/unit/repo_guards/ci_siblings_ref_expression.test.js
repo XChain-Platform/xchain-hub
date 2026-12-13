@@ -97,3 +97,61 @@ describe('ci.yml: the companion-ref expressions', () => {
             expect(e).to.match(/\|\|\s*'develop'\s*\}\}$/);
     });
 });
+
+// A checkout step with no `ref:` reads the sibling's default branch implicitly,
+// which a release-time sibling proof cannot classify from the workflow text. So
+// every actions/checkout of an XChain sibling names its ref, whatever the value.
+// Parsed as YAML rather than line by line so `repository:` and `ref:` are judged
+// within the same step.
+const SIBLING_REPOSITORY = /(?:^|\/)xchain-[\w-]+$/;
+const PINNED_SHA         = /^[0-9a-f]{40}$/;
+const CI_SIBLINGS        = path.join(__dirname, '..', '..', '..', '.ci-siblings');
+
+/** Every actions/checkout step that reads an XChain sibling, tagged with its job id. */
+function siblingCheckouts(workflow) {
+    const found = [];
+    for (const [jobId, job] of Object.entries(workflow.jobs || {})) {
+        for (const step of job.steps || []) {
+            const uses = String(step.uses || '');
+            const repository = String((step.with || {}).repository || '');
+            if (uses.startsWith('actions/checkout@') && SIBLING_REPOSITORY.test(repository))
+                found.push({ jobId, name: step.name || repository, repository, ref: (step.with || {}).ref });
+        }
+    }
+    return found;
+}
+
+describe('ci.yml: every sibling checkout names its ref', () => {
+    let checkouts;
+
+    before(() => {
+        const yamlParser = require('js-yaml');
+        checkouts = siblingCheckouts(yamlParser.load(fs.readFileSync(CI_YML, 'utf8')));
+    });
+
+    // Coverage floor: the walk must see a checkout of every declared sibling, or
+    // a parse that found nothing would pass the ref assertion vacuously.
+    it('finds a checkout step for every repository in .ci-siblings', () => {
+        const roster = fs.readFileSync(CI_SIBLINGS, 'utf8')
+            .split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean);
+        const seen = new Set(checkouts.map(c => c.repository.split('/').pop()));
+        expect(roster.length).to.be.at.least(1);
+        expect(roster.filter(r => !seen.has(r)), 'siblings with no checkout step').to.deep.equal([]);
+    });
+
+    it('gives each of them an explicit, non-empty ref', () => {
+        const implicit = checkouts
+            .filter(c => typeof c.ref !== 'string' || c.ref.trim() === '')
+            .map(c => `${c.jobId}: ${c.name}`);
+        expect(implicit, 'checkouts that read the default branch implicitly').to.deep.equal([]);
+    });
+
+    // The suite-title pins for the SDK and sync were re-taken at their master
+    // merges, so the live sibling checkouts in that job ride master to compare
+    // like with like. Only the re-taken pin checkouts carry a commit instead.
+    it('rides master for every unpinned sibling in the suite-title-pin job', () => {
+        const live = checkouts.filter(c => c.jobId === 'suite-title-pin' && !PINNED_SHA.test(String(c.ref)));
+        expect(live.length).to.be.at.least(1);
+        expect(live.filter(c => c.ref !== 'master').map(c => `${c.name}: ${c.ref}`)).to.deep.equal([]);
+    });
+});

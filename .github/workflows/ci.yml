@@ -274,70 +274,88 @@ jobs:
         with:
           path: xchain-hub
 
+      # Every sibling below rides master, named rather than left to the default
+      # branch so a release proof can classify it from this file. Master is the
+      # intent, not the release-aware expression the coverage job uses: the SDK
+      # and sync pins further down were re-taken at their master merges, so the
+      # fresh SDK and sync titles have to come from master to compare like with
+      # like, and the other siblings stay on master so every module the suites
+      # resolve comes from one lineage.
       - name: Check out xchain-documentation
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-documentation
+          ref: master
           path: xchain-documentation
 
       - name: Check out xchain-explorer
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-explorer
+          ref: master
           path: xchain-explorer
 
       - name: Check out xchain-indexer
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-indexer
+          ref: master
           path: xchain-indexer
 
       - name: Check out xchain-contracts
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-contracts
+          ref: master
           path: xchain-contracts
 
       - name: Check out xchain-sdk
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sdk
+          ref: master
           path: xchain-sdk
 
       - name: Check out xchain-wallet
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-wallet
+          ref: master
           path: xchain-wallet
 
       - name: Check out xchain-vm
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-vm
+          ref: master
           path: xchain-vm
 
       - name: Check out xchain-decoder
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-decoder
+          ref: master
           path: xchain-decoder
 
       - name: Check out xchain-encoder
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-encoder
+          ref: master
           path: xchain-encoder
 
       - name: Check out xchain-utxo-tracker
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-utxo-tracker
+          ref: master
           path: xchain-utxo-tracker
 
       - name: Check out xchain-sync
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sync
+          ref: master
           path: xchain-sync
 
       # The hub baseline is re-taken at the develop revision after the dated
