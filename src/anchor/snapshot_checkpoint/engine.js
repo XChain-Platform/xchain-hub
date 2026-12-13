@@ -86,6 +86,8 @@ class SnapshotCheckpointEngine {
         this.tickRequested = false;
         this.pollTimer = null;
         this.fallbackTimer = null;
+        this.dueScanFloor = null;
+        this.dueScanFloorChainId = null;
         this.stopWrittenListener = null;
         this.skipLogKeys = new Map();
         this.reconcileMismatches = new Map();
