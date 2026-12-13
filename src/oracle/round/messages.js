@@ -24,6 +24,7 @@
 const { isAdmissibleSigner, provenPubkey } = require('../../lib/chain_signer_admission.js');
 const { canonicalPrice } = require('../canonical_price.js');
 const { ORACLE_PRICE_SUBMIT } = require('./message_types.js');
+const { dropIfNoPayload } = require('../../consensus/diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -39,6 +40,7 @@ module.exports = {
 
     handleMessage(envelope) {
         if (envelope.type !== ORACLE_PRICE_SUBMIT) return;
+        if (dropIfNoPayload(envelope, 'submit')) return;
 
         let { round, prices, sources } = envelope.data;
         if (!admissibleSubmission.call(this, envelope, round, prices)) return;

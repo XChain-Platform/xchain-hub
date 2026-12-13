@@ -23,7 +23,7 @@
 'use strict';
 
 const { isAdmissibleSigner, provenPubkey } = require('../../lib/chain_signer_admission.js');
-const { noteDrop } = require('../../consensus/diagnostics');
+const { noteDrop, dropIfNoPayload } = require('../../consensus/diagnostics');
 const { ORACLE_PROPOSE, ORACLE_PREPARE, ORACLE_COMMIT } = require('./constants.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
@@ -150,6 +150,7 @@ module.exports = {
     },
 
     handlePrepare(envelope) {
+        if (dropIfNoPayload(envelope, 'prepare')) return;
         let { round, digest, sig_pubkey, sig } = envelope.data;
         if (!Number.isInteger(round) || round < 0 || !digest) return;   // round 0 is valid (see handlePropose)
 
@@ -179,6 +180,7 @@ module.exports = {
     },
 
     handleCommit(envelope) {
+        if (dropIfNoPayload(envelope, 'commit')) return;
         let { round, digest, sig_pubkey, sig } = envelope.data;
         if (!Number.isInteger(round) || round < 0 || !digest) return;   // round 0 is valid (see handlePropose)
 

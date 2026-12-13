@@ -27,7 +27,7 @@
 
 const { PBFT_VIEW_CHANGE, PBFT_NEW_VIEW } = require('./message_types.js');
 const gateRegistry = require('../gate_registry.js');
-const { noteDrop } = require('../diagnostics');
+const { noteDrop, dropIfNoPayload } = require('../diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const CERTIFIED_VIEW_GATE =
@@ -103,6 +103,7 @@ const MAX_VIEW_SKEW = 100;
 module.exports = {
 
     handleViewChange(envelope) {
+        if (dropIfNoPayload(envelope, 'view_change')) return;
         let { view, seq } = envelope.data;
         if (typeof view !== 'number' || typeof seq !== 'number') return;
 
@@ -171,6 +172,7 @@ module.exports = {
     // the leader's announcement to catch up, so the quorum is not (and, given
     // the wire format, cannot be) re-verified here.
     handleNewView(envelope) {
+        if (dropIfNoPayload(envelope, 'new_view')) return;
         let { view, seq } = envelope.data;
         if (typeof view !== 'number' || typeof seq !== 'number') return;
 

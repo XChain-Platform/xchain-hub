@@ -45,8 +45,13 @@ const DROP_REASONS = new Set([
     'early_capacity',     // buffer full; oldest round or newest message evicted
     'oversized',          // pre-round envelope past the size ceiling
     'unknown_sender',     // admissible signature, but not an attributed validator
-    'round_lost'          // a price round this hub opened or scheduled ended with no row at all
+    'round_lost',         // a price round this hub opened or scheduled ended with no row at all
+    'malformed'           // signed envelope whose data is not an object
 ]);
+
+// The reasons a single connection can drive in a flood, so their lines share the
+// per-IP throttle below. The counter still advances on every drop.
+const THROTTLED_REASONS = new Set(['unknown_sender', 'malformed']);
 
 // An unknown-sender flood is the one drop an outsider can drive, so it is the
 // one that needs a ceiling. The key is the TRANSPORT-verified remote IP, never
@@ -141,11 +146,12 @@ function noteDrop({ reason, phase, round, sender, envelope, ...extra } = {}) {
     if (round !== undefined && round !== null) fields.round = round;
     if (sender) fields.sender = sender;
 
-    // Only the outsider-drivable reason is throttled. The rest are bugs or
+    // Only the frame-drivable reasons are throttled. The rest are bugs or
     // genuine faults and are rare enough that every one deserves its line.
-    if (safeReason === 'unknown_sender') {
+    if (THROTTLED_REASONS.has(safeReason)) {
         const ip = remoteIpOf(envelope);
-        const runLength = shouldLog(`${safePhase}|${ip}`, Date.now());
+        // Keyed per reason too, so one reason's flood never mutes another's line.
+        const runLength = shouldLog(`${safeReason}|${safePhase}|${ip}`, Date.now());
         if (runLength === 0) return null;
         fields.peer_ip = ip;
         if (runLength > 1) fields.suppressed = runLength - 1;
@@ -153,6 +159,21 @@ function noteDrop({ reason, phase, round, sender, envelope, ...extra } = {}) {
 
     try { return getLogger().warn('PBFT_DROP', fields); }
     catch { return null; }
+}
+
+/**
+ * True, after recording a 'malformed' drop, when a message carries no object
+ * payload. A signature covers whatever `data` was sent, null or absent included,
+ * so passing auth says nothing about its shape.
+ *
+ * @param {object} envelope  authenticated inbound envelope
+ * @param {string} phase     protocol phase, as for noteDrop
+ */
+function dropIfNoPayload(envelope, phase) {
+    const data = envelope ? envelope.data : undefined;
+    if (data !== null && typeof data === 'object') return false;
+    noteDrop({ reason: 'malformed', phase, sender: envelope && envelope.sender, envelope });
+    return true;
 }
 
 /**
@@ -294,7 +315,7 @@ function resetDiagnostics() {
 }
 
 module.exports = {
-    noteDrop, noteRoundLost, notePeerReject, noteShutdown, noteCheckpointStalled, noteRestampFailed,
+    noteDrop, dropIfNoPayload, noteRoundLost, notePeerReject, noteShutdown, noteCheckpointStalled, noteRestampFailed,
     installCrashHandlers,
     stampRemoteIp, remoteIpOf, REMOTE_IP,
     DROP_REASONS, RESTAMP_FAILURE_REASONS, DEDUPE_MAX_KEYS, DEDUPE_WINDOW_MS,
