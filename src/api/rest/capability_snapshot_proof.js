@@ -25,12 +25,36 @@ const {
     createUpstreamBudget, resolveProofRpm, upstreamRetryAfterMs
 } = require('./capability_snapshot_proof/upstream_budget.js');
 const { snapshotGet } = require('./snapshot_concurrency_gate.js');
+const coins = require('../../coins');
 
 const PUBKEY = /^[0-9a-fA-F]{64}$/;
 
-function configuredCapabilities(hub, p2pConfig) {
+// Canonical BTC staking capability names, resolved once per network: getCoinConfig
+// deep-clones the coin bundle and can log on every call, and the names never change
+// while the hub runs. An unresolvable network contributes no names.
+const canonicalByNetwork = new Map();
+
+function canonicalCapabilities(network) {
+    if (!canonicalByNetwork.has(network)) {
+        let names = [];
+        try {
+            const staking = coins.getCoinConfig('BTC', network).STAKING;
+            names = Object.keys((staking && staking.CAPABILITIES) || {});
+        } catch (error) {
+            names = [];
+        }
+        canonicalByNetwork.set(network, Object.freeze(names));
+    }
+    return canonicalByNetwork.get(network);
+}
+
+// Accept every canonical capability plus any the operator file adds: a hub without the
+// file still mirrors canonical rows, and the proof comes from the BTC indexer and a
+// signed checkpoint, never from this hub's thresholds.
+function configuredCapabilities(hub, p2pConfig, network) {
     const config = (hub && hub.p2pConfig) || p2pConfig || {};
-    return Object.keys(config.CAPABILITIES || {});
+    const canonical = canonicalCapabilities(network || 'mainnet');
+    return [...new Set(canonical.concat(Object.keys(config.CAPABILITIES || {})))];
 }
 
 function defaultPubkeys(rows) {
@@ -101,7 +125,9 @@ function mountCapabilitySnapshotProof(app, ctx) {
     // so the total this hub sends the BTC indexer stays under its per-IP limit.
     const budget = ctx.proofBudget || createUpstreamBudget({ rpm: resolveProofRpm(ctx.hubConfig) });
     snapshotGet(app, '/hub-db/snapshot/capability_snapshot_proof', async (req, res) => {
-        const parsed = parseCapabilityProofQuery(req.query, configuredCapabilities(hub, p2pConfig));
+        const network = (hub && hub.network) || HUB_NETWORK;
+        const parsed = parseCapabilityProofQuery(req.query,
+            configuredCapabilities(hub, p2pConfig, network));
         if (parsed.error) return res.status(400).json(parsed);
 
         try {
@@ -113,7 +139,6 @@ function mountCapabilitySnapshotProof(app, ctx) {
                 if (pubkeys === null) return res.status(400).json({ error: 'BAD_PARAMS' });
             }
 
-            const network = (hub && hub.network) || HUB_NETWORK;
             const blockIndex = snapshotCheckpointBlock(parsed.snapshotBlock, network);
             const checkpoint = await hub.db.getSnapshotCheckpoint('BTC', network, blockIndex);
             if (!checkpoint) {
