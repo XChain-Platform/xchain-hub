@@ -99,6 +99,8 @@ function registerFeature20startAttestationSignerWiringPart1() {
     expect(stubs.publisher.setBroadcastHook.calledOnceWith(fakeHooks.broadcastFn, 'BTC')).to.be.true;
     expect(stubs.publisher.start.calledOnce).to.be.true;
   });
+}
+function registerFeature20startAttestationSignerWiringPart2() {
   it('starts cleanly with no signer configured (hooks null)', async function () {
     this.timeout(30000);
     const stubs = feature20startAttestationSignerWiringMakeAttestationStubs();
@@ -129,6 +131,7 @@ function registerFeature20startAttestationSignerWiringPart1() {
 function registerFeature20startAttestationSignerWiring() {
   describe('startAttestation() signer wiring', function () {
     registerFeature20startAttestationSignerWiringPart1();
+    registerFeature20startAttestationSignerWiringPart2();
   });
 }
 describe('XChainHub', function () {
