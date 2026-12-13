@@ -85,7 +85,8 @@ const UNCONDITIONAL_SUBSCRIBERS = Object.freeze([
     'CrossChainDexConsensus:XREMOTE_TOKEN',
     'CrossChainEngine', 'FullNodeChallengeRound',
     'Governance', 'OracleBatchSigner', 'OracleConsensus', 'OracleRound', 'ReorgHandler',
-    'RetractionConsensus', 'StateAnchorPublisher', 'StateCheckpointEngine'
+    'RetractionConsensus', 'SnapshotCheckpointEngine', 'StateAnchorPublisher',
+    'StateCheckpointEngine'
 ]);
 
 // Does RollcallRound reach the fan-out registration in its start()? Three gates come

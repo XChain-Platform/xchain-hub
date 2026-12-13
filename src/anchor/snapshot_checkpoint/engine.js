@@ -22,6 +22,7 @@ const { getLogger } = require('../../observability');
 const { onCapabilitySnapshotWritten } = require('../../lib/capability_snapshot_write.js');
 const { XSNP_SIGN_REQ, XSNP_SIGN, XSNP_FINALIZED } = require('./constants.js');
 const checkpointDue = require('./checkpoint_due.js');
+const peerFetch = require('./catchup/peer_fetch.js');
 const { createSnapshotSignedRecord } = require('./signed_record.js');
 const reconcile = require('./reconcile.js');
 const snapshotRound = require('./round.js');
@@ -56,6 +57,8 @@ function distinctValidators(validators) {
     const result = [...byPubkey.values()].sort((left, right) =>
         left.pubkey.localeCompare(right.pubkey));
     if (validators.truncated === true) result.truncated = true;
+    // An unreadable set is not an empty one: the due scan passes only the second.
+    if (validators.snapshotUnavailable === true) result.snapshotUnavailable = true;
     return result;
 }
 
@@ -100,7 +103,8 @@ class SnapshotCheckpointEngine {
     async start() {
         if (!this.source || !this.db) return;
         this._startedAt = Date.now();
-        snapshotRound.start(this);
+        const peerListener = snapshotRound.start(this);
+        if (peerListener) this.peerManager.on('message', peerListener);
         if (this.identity) {
             try {
                 await this.learnReconcileChainIdentity();
@@ -275,6 +279,7 @@ class SnapshotCheckpointEngine {
             for (let i = 0; i < checkpointDue.DUE_LIMIT; i++) {
                 if (!await this.checkpointNextDue()) break;
             }
+            await this.catchUpMissedCheckpoints();
             this._lastTickOkAt = Date.now();
         } catch (error) {
             this._tickFailures += 1;
@@ -319,6 +324,13 @@ class SnapshotCheckpointEngine {
     // One due snapshot: true only when this hub alone stored a new checkpoint for it.
     async checkpointNextDue() {
         return checkpointDue.checkpointNextDue(this);
+    }
+
+    // Fetch from signer-set peers the checkpoints whose finalize broadcast this hub missed;
+    // a failed pass waits for the next tick and never fails this one.
+    async catchUpMissedCheckpoints() {
+        return peerFetch.catchUpMissedCheckpoints(this).catch(error => logger.warn(nodeUtil.format(
+            'SnapshotCheckpointEngine: checkpoint catch-up deferred:', error && error.message)));
     }
 
     // Record why this hub does not lead a due snapshot and re-arm the wait when it must.

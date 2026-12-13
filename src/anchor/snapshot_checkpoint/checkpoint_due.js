@@ -32,9 +32,12 @@ const snapshotStats = require('./stats.js');
 
 const logger = getLogger();
 const DUE_LIMIT = 10;
-// Most not_validator snapshots one call passes before it hands the rest to the next tick,
-// so a long backlog from before this key joined the rotation is walked in bounded steps.
+// Most snapshots one call passes before it hands the rest to the next tick, so a long
+// backlog from before this key joined the rotation, or from before any key staked, is
+// walked in bounded steps.
 const DUE_PASS_LIMIT = 50;
+// A hub holding writes declines a snapshot it would lead, before it reads or signs it.
+const CHECKPOINT_DISABLED = 'checkpoint_disabled';
 
 function snapshotBlocks(rows) {
     if (!Array.isArray(rows)) return [];
@@ -42,9 +45,10 @@ function snapshotBlocks(rows) {
 }
 
 // Where the uncheckpointed scan starts: the activation gate, or above the snapshots this
-// hub already passed as not_validator. Only a live round writes a checkpoint row, so a
-// hub whose key joined the rotation after the gate would otherwise rescan the same oldest
-// ten snapshots, none of which it may lead, and never reach its own slots.
+// hub already passed as not_validator or leaderless. Only a live round writes a checkpoint
+// row, so a hub whose key joined the rotation after the gate would otherwise rescan the
+// same oldest ten snapshots, none of which it may lead, and never reach its own slots; and
+// a snapshot whose oracle_publish rotation is empty can never be checkpointed by any hub.
 function dueScanFloor(engine) {
     const gate = engine.gateHeight();
     const floor = engine.dueScanFloor;
@@ -60,19 +64,32 @@ function lowerDueScanFloor(engine, snapshotBlock) {
         snapshotBlock < engine.dueScanFloor) engine.dueScanFloor = snapshotBlock;
 }
 
+// A snapshot is passed when this key is outside its rotation, or when the rotation was read
+// in full and is empty. A set the indexer could not serve, or served truncated, stops the
+// scan as before and is read again next tick.
+function passReason(decision, validators) {
+    if (decision.reason === SNAPSHOT_LEADER_SKIP.NOT_VALIDATOR) return decision.reason;
+    if (decision.reason === SNAPSHOT_LEADER_SKIP.EMPTY_VALIDATOR_SET && Array.isArray(validators) &&
+        validators.snapshotUnavailable !== true && validators.truncated !== true) return decision.reason;
+    return null;
+}
+
+// One line per reason, naming the first and last snapshot passed for it.
 function notePassed(engine, passed) {
-    if (passed.length === 0) return;
-    for (let i = 0; i < passed.length; i++)
-        snapshotStats.recordSkip(engine, SNAPSHOT_LEADER_SKIP.NOT_VALIDATOR);
-    logger.info('SnapshotCheckpointEngine: passed ' + passed.length + ' BTC/' + engine.network +
-        ' snapshot' + (passed.length === 1 ? '' : 's') + ' ' + passed[0] +
-        (passed.length === 1 ? '' : '..' + passed[passed.length - 1]) +
-        ': not_validator');
+    for (const reason of [SNAPSHOT_LEADER_SKIP.NOT_VALIDATOR, SNAPSHOT_LEADER_SKIP.EMPTY_VALIDATOR_SET]) {
+        const blocks = passed.filter(entry => entry.reason === reason).map(entry => entry.block);
+        if (blocks.length === 0) continue;
+        for (let i = 0; i < blocks.length; i++) snapshotStats.recordSkip(engine, reason);
+        logger.info('SnapshotCheckpointEngine: passed ' + blocks.length + ' BTC/' + engine.network +
+            ' snapshot' + (blocks.length === 1 ? '' : 's') + ' ' + blocks[0] +
+            (blocks.length === 1 ? '' : '..' + blocks[blocks.length - 1]) + ': ' + reason);
+    }
 }
 
 // The oldest due snapshot this hub is in the rotation for, with its leader decision, or
 // null when nothing is due or the pass limit was hit. Snapshots whose rotation does not
-// hold this key are stepped past; any other decline stops the scan as before.
+// hold this key, or holds no key at all, are stepped past; any other decline stops the
+// scan as before.
 async function nextDueDecision(engine, roundInFlight) {
     const myPubkey = engine.localPubkey();
     const passed = [];
@@ -102,12 +119,13 @@ async function nextDueDecision(engine, roundInFlight) {
         const overdue = Number(heights.chainHeight) - due.block_index - engine.confirmations;
         const decision = snapshotLeaderDecision(due.block_index, validators, myPubkey, overdue);
         // Pass only a snapshot at or above the floor, so every pass moves the scan forward.
-        if (decision.reason !== SNAPSHOT_LEADER_SKIP.NOT_VALIDATOR || due.snapshot_block < floor) {
+        const reason = passReason(decision, validators);
+        if (reason === null || due.snapshot_block < floor) {
             notePassed(engine, passed);
             snapshotStats.recordDue(engine, due, overdue);
             return { due, validators, overdue, decision, myPubkey };
         }
-        passed.push(due.snapshot_block);
+        passed.push({ block: due.snapshot_block, reason });
         engine.dueScanFloor = due.snapshot_block + 1;
         engine.dueScanFloorChainId = floorChainId;
         if (passed.length >= DUE_PASS_LIMIT) {
@@ -127,6 +145,10 @@ async function checkpointNextDue(engine) {
     const { due, validators, overdue, decision, myPubkey } = next;
     if (!decision.leads) {
         engine.declineLeadership(due, decision);
+        return false;
+    }
+    if (engine.checkpointsHeld) {
+        engine.declineLeadership(due, { reason: CHECKPOINT_DISABLED });
         return false;
     }
     const rank = decision.rank;
@@ -167,6 +189,7 @@ function declineLeadership(engine, due, decision) {
 }
 
 module.exports = {
+    CHECKPOINT_DISABLED,
     DUE_LIMIT,
     DUE_PASS_LIMIT,
     checkpointNextDue,

@@ -14,42 +14,49 @@ const { getLogger } = require('../../observability');
 const { XSNP_SIGN_REQ, XSNP_SIGN, XSNP_FINALIZED } = require('./constants.js');
 const { answerSnapshotSignRequest } = require('./cosigner.js');
 const { buildSnapshotCosignView } = require('./cosign_view.js');
-const { snapshotCosignRefusal } = require('./cosign_policy.js');
+const { COSIGN_REFUSAL, snapshotCosignRefusal } = require('./cosign_policy.js');
 const { acceptSnapshotFinalized } = require('./finalized_message.js');
 const { ROUND_STATE, createSnapshotRound } = require('./round_state.js');
 const snapshotStats = require('./stats.js');
 
 const logger = getLogger();
+// Sign requests this hub declines before reading its BTC view.
+const COSIGN_HOLD = Object.freeze({
+    CHECKPOINT_DISABLED: 'checkpoint_disabled',
+    NOT_MEMBER: 'not_member',
+});
+
+const SNAPSHOT_MESSAGE_TYPES = new Set([XSNP_SIGN_REQ, XSNP_SIGN, XSNP_FINALIZED]);
 
 function initialize(engine) {
     engine.snapshotRounds = new Map();
     engine.snapshotMessageHandler = null;
-    engine.snapshotParentMessageHandler = null;
+    // CHECKPOINT_ENABLED=false holds writes: peers' checkpoints are stored, none led or signed.
+    engine.checkpointsHeld = Boolean(engine.source && engine.source.enabled === false);
 }
 
+// The listener the engine subscribes to its peer manager, or null when it already has one
+// or there is no peer manager. Intake hooked onto the state checkpoint engine's handler
+// would start only with that engine, which CHECKPOINT_ENABLED=false never starts, and a
+// hub holding writes must still store the checkpoints its peers finalize.
 function start(engine) {
-    if (engine.snapshotMessageHandler || !engine.source ||
-        typeof engine.source.handleMessage !== 'function') return;
+    const peerManager = engine.peerManager;
+    if (engine.snapshotMessageHandler || !peerManager ||
+        typeof peerManager.on !== 'function') return null;
     engine.snapshotMessageHandler = envelope => {
+        if (!envelope || !SNAPSHOT_MESSAGE_TYPES.has(envelope.type)) return;
         handleMessage(engine, envelope).catch(error => logger.error(
             'SnapshotCheckpointEngine: peer message error: ' +
             String(error && error.message || error)));
     };
-    const original = engine.source.handleMessage;
-    const wrapped = function (envelope) {
-        const result = original.call(this, envelope);
-        engine.snapshotMessageHandler(envelope);
-        return result;
-    };
-    engine.snapshotParentMessageHandler = { original, wrapped };
-    engine.source.handleMessage = wrapped;
+    return engine.snapshotMessageHandler;
 }
 
 function stop(engine) {
-    const parent = engine.snapshotParentMessageHandler;
-    if (parent && engine.source && engine.source.handleMessage === parent.wrapped)
-        engine.source.handleMessage = parent.original;
-    engine.snapshotParentMessageHandler = null;
+    const peerManager = engine.peerManager;
+    if (engine.snapshotMessageHandler && peerManager &&
+        typeof peerManager.removeListener === 'function')
+        peerManager.removeListener('message', engine.snapshotMessageHandler);
     engine.snapshotMessageHandler = null;
     for (const pending of engine.snapshotRounds.values()) clearTimeout(pending.timer);
     engine.snapshotRounds.clear();
@@ -66,7 +73,8 @@ async function handleMessage(engine, envelope) {
 }
 
 async function lead(engine, cp, validators, snapshotBlock, signature) {
-    if (!engine.peerManager || typeof engine.peerManager.broadcast !== 'function') return;
+    if (engine.checkpointsHeld ||
+        !engine.peerManager || typeof engine.peerManager.broadcast !== 'function') return;
     const id = snapshotCheckpointRoundId(cp);
     if (engine.snapshotRounds.has(id)) return;
 
@@ -129,29 +137,30 @@ async function handleSignRequest(engine, request, sender) {
     }
     const myPubkey = String(engine.identity && engine.identity.getPubkeyHex()).toLowerCase();
     if (request.pubkey === myPubkey) return;
+    // A write hold answers nothing and signs nothing, not even into the local record.
+    if (engine.checkpointsHeld) {
+        snapshotStats.recordSkip(engine, 'sign_request_' + COSIGN_HOLD.CHECKPOINT_DISABLED);
+        return;
+    }
 
     const validators = await engine.resolveValidators(request.snapshot_block);
+    // Only a member of the set resolved at this snapshot co-signs it; checked before the
+    // BTC view is read, so a hub outside the set spends no indexer call on the request.
+    if (!validators.some(validator => validator.pubkey === myPubkey)) {
+        engine.noteSkip('sign_request_' + COSIGN_HOLD.NOT_MEMBER, {
+            snapshotBlock: request.snapshot_block,
+            blockIndex: request.cp.block_index,
+            sender,
+        });
+        return;
+    }
     const expectedBlock = snapshotCheckpointBlock(request.snapshot_block, engine.network);
-    let view = await buildSnapshotCosignView(request, {
-        stateCheckpoints: engine.source,
-        db: engine.db,
-        network: engine.network,
-        confirmations: engine.confirmations,
-        gateActive: engine.gateActive(request.snapshot_block),
-        expectedBlock,
-    });
+    let view = await cosignView(engine, request, expectedBlock);
     if (view && view.stored && request.cp &&
         !samePayload(view.stored, request.cp) &&
         Number.isSafeInteger(request.cp.block_index) && request.cp.block_index >= 0) {
         await engine.reconcileCheckpointHeight(request.cp.block_index);
-        view = await buildSnapshotCosignView(request, {
-            stateCheckpoints: engine.source,
-            db: engine.db,
-            network: engine.network,
-            confirmations: engine.confirmations,
-            gateActive: engine.gateActive(request.snapshot_block),
-            expectedBlock,
-        });
+        view = await cosignView(engine, request, expectedBlock);
     }
     const result = answerSnapshotSignRequest(request, {
         identity: engine.identity,
@@ -218,6 +227,18 @@ async function advanceLeader(engine, pending) {
     }
 }
 
+// This hub's own BTC view of the checkpoint a peer message names.
+function cosignView(engine, message, expectedBlock) {
+    return buildSnapshotCosignView(message, {
+        stateCheckpoints: engine.source,
+        db: engine.db,
+        network: engine.network,
+        confirmations: engine.confirmations,
+        gateActive: engine.gateActive(message.snapshot_block),
+        expectedBlock,
+    });
+}
+
 function logRoundTerminal(engine, pending, state, reason) {
     if (pending.terminalLogged) return;
     pending.terminalLogged = true;
@@ -241,34 +262,30 @@ function closeRound(engine, pending) {
 }
 
 async function persistFinalized(engine, message) {
+    return (await persistFinalizedVerdict(engine, message)).stored;
+}
+
+// Why a finalize message was or was not stored. The peer catch-up reads the refusal: a
+// shallow BTC view, or a local indexer read that failed, is retried rather than blamed
+// on the peer that served the message.
+async function persistFinalizedVerdict(engine, message) {
     if (!message || !Number.isSafeInteger(message.snapshot_block) ||
-        message.snapshot_block < 0 || !message.cp) return false;
+        message.snapshot_block < 0 || !message.cp) return refused('malformed');
     const expectedBlock = snapshotCheckpointBlock(message.snapshot_block, engine.network);
     const validators = await engine.resolveValidators(message.snapshot_block);
-    let view = await buildSnapshotCosignView(message, {
-        stateCheckpoints: engine.source,
-        db: engine.db,
-        network: engine.network,
-        confirmations: engine.confirmations,
-        gateActive: engine.gateActive(message.snapshot_block),
-        expectedBlock,
-    });
+    let view = await cosignView(engine, message, expectedBlock);
     if (view && view.stored && message.cp &&
         !samePayload(view.stored, message.cp) &&
         Number.isSafeInteger(message.cp.block_index) && message.cp.block_index >= 0) {
         await engine.reconcileCheckpointHeight(message.cp.block_index);
-        view = await buildSnapshotCosignView(message, {
-            stateCheckpoints: engine.source,
-            db: engine.db,
-            network: engine.network,
-            confirmations: engine.confirmations,
-            gateActive: engine.gateActive(message.snapshot_block),
-            expectedBlock,
-        });
+        view = await cosignView(engine, message, expectedBlock);
     }
     const signed = engine.signedRecord.held(engine.network, message.cp.block_index);
-    if (snapshotCosignRefusal(message, Object.assign({}, view, { signed })) !== null)
-        return false;
+    const refusal = snapshotCosignRefusal(message, Object.assign({}, view, { signed }));
+    if (refusal !== null) {
+        return refused(refusal, !view ||
+            (refusal === COSIGN_REFUSAL.LOCAL_MISMATCH && view.local === null));
+    }
 
     const accepted = acceptSnapshotFinalized(message, {
         network: engine.network,
@@ -278,12 +295,21 @@ async function persistFinalized(engine, message) {
         verify: ValidatorIdentity.verify,
         stored: view && view.stored,
     });
-    if (!accepted.row || engine.signedRecord.claim(message.cp) !== true) return false;
+    if (!accepted.row) return refused(accepted.refusal);
+    if (engine.signedRecord.claim(message.cp) !== true) return refused('conflicting_claim');
     const inserted = await engine.db.insertSnapshotCheckpoint(accepted.row);
-    if (inserted) return true;
+    if (inserted) return { stored: true, refusal: null, localUnavailable: false };
     const stored = await engine.db.getSnapshotCheckpoint(
         message.cp.chain, message.cp.network, message.cp.block_index);
-    return samePayload(stored, message.cp);
+    return samePayload(stored, message.cp)
+        ? { stored: true, refusal: null, localUnavailable: false }
+        : refused('conflicting_payload');
+}
+
+// localUnavailable: this hub could not read its own BTC view, so the refusal says
+// nothing about the message.
+function refused(refusal, localUnavailable = false) {
+    return { stored: false, refusal, localUnavailable };
 }
 
 function samePayload(stored, cp) {
@@ -294,4 +320,7 @@ function samePayload(stored, cp) {
     }
 }
 
-module.exports = { handleMessage, initialize, lead, persistFinalized, start, stop };
+module.exports = {
+    COSIGN_HOLD,
+    handleMessage, initialize, lead, persistFinalized, persistFinalizedVerdict, start, stop,
+};

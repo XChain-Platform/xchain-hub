@@ -102,7 +102,8 @@ function registerScanTests() {
 // Any decision other than not_validator, or a scan that does not move, stops where it did.
 function registerUnchangedTests() {
     it('does not pass a snapshot whose validator set could not be read', async function () {
-        const h = joinedLate({ resolve: () => [] });
+        // The shape resolveCapabilityValidators returns when the indexer could not serve the set.
+        const h = joinedLate({ resolve: () => Object.assign([], { snapshotUnavailable: true }) });
 
         await h.engine.tick();
 
