@@ -19,6 +19,7 @@ const { getLogger } = require('../../observability');
 const {
     learnBtcChainId, readIndexerChainId, CHAIN_IDENTITY_READS,
 } = require('./chain_identity.js');
+const { lowerDueScanFloor } = require('./checkpoint_due.js');
 const { snapshotCheckpointFromBlockHashes } = require('./payload.js');
 
 const logger = getLogger();
@@ -282,6 +283,8 @@ async function invalidateStoredMismatch(engine, stored, blockIndex, context, mis
         'BTC', engine.network, blockIndex, stored.block_hash);
     if (!invalidated) return;
     context.invalidatedCount += 1;
+    // The snapshot for this block sits at or above blockIndex; rescan from there.
+    lowerDueScanFloor(engine, blockIndex);
     engine.reconcileMismatches.delete(mismatchKey);
     engine.reconcileFenceMismatches.delete(mismatchKey);
     engine.signedRecord.forget(engine.network, blockIndex);

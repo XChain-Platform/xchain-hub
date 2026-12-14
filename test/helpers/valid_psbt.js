@@ -78,6 +78,31 @@ function foreignInputPsbtForAction(action){
     return psbt.toHex();
 }
 
+// Spends the publisher input plus an encoder-added foreign input and sends every output
+// back to the publisher, so only the input ownership check can refuse it.
+function foreignInputToPublisherPsbtForAction(action){
+    const prevs = [previousTx(OWNER.output, 100000n, 5), previousTx(OTHER.output, 1000n, 6)];
+    const psbt = new bitcoin.Psbt({ network: NETWORK });
+    for(const prev of prevs)
+        psbt.addInput({ hash: prev.getHash(), index: 0, nonWitnessUtxo: prev.toBuffer() });
+    psbt.addOutput({ script: carrierScript(prevs[0].getHash(), action), value: 0n });
+    psbt.addOutput({ script: OWNER.output, value: 100000n });
+    return psbt.toHex();
+}
+
+// One unsigned single-key input: the only shape whose own script may take the change
+// back when the rail network cannot parse the publisher address.
+function oneInputSegwitPsbtForAction(action){
+    const prev = previousTx(SEGWIT_OWNER.output, 60000n, 3);
+    const psbt = new bitcoin.Psbt({ network: SEGWIT_NETWORK });
+    psbt.addInput({ hash: prev.getHash(), index: 0,
+        witnessUtxo: { script: prev.outs[0].script, value: prev.outs[0].value },
+        nonWitnessUtxo: prev.toBuffer() });
+    psbt.addOutput({ script: carrierScript(prev.getHash(), action), value: 0n });
+    psbt.addOutput({ script: SEGWIT_OWNER.output, value: 59000n });
+    return psbt.toHex();
+}
+
 module.exports = {
     ADDRESS: OWNER.address,
     OTHER_ADDRESS: OTHER.address,
@@ -85,6 +110,8 @@ module.exports = {
     PSBT: psbtForAction('test'),
     SEGWIT_ADDRESS: SEGWIT_OWNER.address,
     foreignInputPsbtForAction,
+    foreignInputToPublisherPsbtForAction,
+    oneInputSegwitPsbtForAction,
     psbtForAction,
     twoInputSegwitPsbtForAction
 };

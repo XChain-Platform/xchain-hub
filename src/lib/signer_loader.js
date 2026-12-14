@@ -28,11 +28,18 @@
  *
  *   walletSign(psbtHex) → Promise<txHex>     REQUIRED: sign a PSBT with the
  *                                            DOGE_ADDRESS private key
- *   broadcast(payload)  → Promise<{txid}>    optional: replaces the default
- *                                            encoder build/sign/broadcast pipeline
+ *   broadcast(payload, { chain })            optional: replaces the default
+ *                       → Promise<{txid}>    encoder build/sign/broadcast pipeline;
+ *                                            `chain` names the rail the calling
+ *                                            publisher settles on
  *   getBalance()        → Promise<number>    optional: publisher low-balance checks
  *   chains: ['DOGE']                         optional: the coins this module can
  *                                            sign for; absent means DOGE only
+ *
+ * HUB_BTC_SIGNER_MODULE optionally names a second module with the same contract
+ * for the BTC rail; absent `chains` there means BTC only. A BTC-settling publisher
+ * prefers it over HUB_SIGNER_MODULE, so the DOGE module stays DOGE-only and a hub
+ * that predates this setting ignores it, whatever order the two are rolled in.
  *
  * Why `chains` exists: the hub has exactly ONE operator signer, holding
  * the DOGE_ADDRESS key, and wiring it blindly into every publisher
@@ -71,8 +78,8 @@ function normalizeChain(coin){
 // An absent declaration is DOGE-only rather than "every chain": the failure this
 // guards against is a signer being trusted with a rail nobody checked, so silence
 // has to mean the narrow answer.
-function readDeclaredChains(mod, modulePath){
-    if(mod.chains === undefined) return DEFAULT_CHAINS.slice();
+function readDeclaredChains(mod, modulePath, defaultChains){
+    if(mod.chains === undefined) return (defaultChains || DEFAULT_CHAINS).slice();
     if(!Array.isArray(mod.chains) || mod.chains.length === 0)
         throw new Error('HUB_SIGNER_MODULE (' + modulePath + ') export "chains" must be a non-empty array of ' +
                         'coin tickers when present (for example ["DOGE"])');
@@ -91,36 +98,56 @@ function readDeclaredChains(mod, modulePath){
 // Split out of loadSignerHooks so a test can drive the real reference template
 // (docs/examples/doge-signer.example.js, which cannot be require()d without operator
 // credentials) through the same contract check the production path applies.
-function buildSignerHooks(mod, modulePath){
+function buildSignerHooks(mod, modulePath, defaultChains){
     if(!mod || typeof mod.walletSign !== 'function')
         throw new Error('HUB_SIGNER_MODULE (' + modulePath + ') must export a walletSign(psbtHex) function');
     for(let opt of ['broadcast', 'getBalance']){
         if(mod[opt] !== undefined && typeof mod[opt] !== 'function')
             throw new Error('HUB_SIGNER_MODULE (' + modulePath + ') export "' + opt + '" must be a function when present');
     }
-    let chains = readDeclaredChains(mod, modulePath);
+    let chains = readDeclaredChains(mod, modulePath, defaultChains);
+    let canBroadcast = typeof mod.broadcast === 'function';
 
     return {
         source:       modulePath,
         chains:       chains,
         walletSignFn: (psbtHex) => mod.walletSign(psbtHex),
-        broadcastFn:  (typeof mod.broadcast  === 'function') ? ((payload) => mod.broadcast(payload)) : null,
+        broadcastFn:  canBroadcast ? ((payload) => mod.broadcast(payload)) : null,
+        // A module declaring two chains has one broadcast export, so each wiring
+        // site hands it the rail it settles on; a one-chain module may ignore it.
+        broadcastFor: canBroadcast ? ((chain) => (payload) => mod.broadcast(payload, { chain: chain })) : null,
         getBalanceFn: (typeof mod.getBalance === 'function') ? (() => mod.getBalance()) : null
     };
+}
+
+function requireSignerModule(setting, modulePath){
+    try {
+        return require(modulePath);
+    } catch(e){
+        throw new Error(setting + ' failed to load (' + modulePath + '): ' + (e && e.message));
+    }
 }
 
 function loadSignerHooks(env){
     env = hubConfig.env(env);
     let modulePath = env.HUB_SIGNER_MODULE || '';
     if(!modulePath) return null;
+    return buildSignerHooks(requireSignerModule('HUB_SIGNER_MODULE', modulePath), modulePath);
+}
 
-    let mod;
-    try {
-        mod = require(modulePath);
-    } catch(e){
-        throw new Error('HUB_SIGNER_MODULE failed to load (' + modulePath + '): ' + (e && e.message));
-    }
-    return buildSignerHooks(mod, modulePath);
+// The hooks a publisher settling on `chain` should be offered: HUB_BTC_SIGNER_MODULE
+// for BTC when it is set, else the one HUB_SIGNER_MODULE (which applySignerHooks
+// still refuses when it does not declare `chain`). A BTC module that declares chains
+// without BTC is a configuration error and fails the boot like any invalid signer.
+function loadSignerHooksFor(chain, env){
+    env = hubConfig.env(env);
+    let btcPath = env.HUB_BTC_SIGNER_MODULE || '';
+    if(normalizeChain(chain) !== 'BTC' || !btcPath) return loadSignerHooks(env);
+    let hooks = buildSignerHooks(requireSignerModule('HUB_BTC_SIGNER_MODULE', btcPath), btcPath, ['BTC']);
+    if(hooks.chains.indexOf('BTC') === -1)
+        throw new Error('HUB_BTC_SIGNER_MODULE (' + btcPath + ') declares chains [' + hooks.chains.join(', ') +
+                        '] without BTC; drop the chains export or include "BTC"');
+    return hooks;
 }
 
 // Apply loaded hooks to a publisher (anything exposing the standard setters).
@@ -157,10 +184,10 @@ function applySignerHooks(publisher, hooks, chain){
     if(typeof publisher.setWalletSignHook === 'function')
         publisher.setWalletSignHook(hooks.walletSignFn, need);
     if(hooks.broadcastFn && typeof publisher.setBroadcastHook === 'function')
-        publisher.setBroadcastHook(hooks.broadcastFn, need);
+        publisher.setBroadcastHook(hooks.broadcastFor ? hooks.broadcastFor(need) : hooks.broadcastFn, need);
     if(hooks.getBalanceFn && typeof publisher.setBalanceHook === 'function')
         publisher.setBalanceHook(hooks.getBalanceFn, need);
     return true;
 }
 
-module.exports = { loadSignerHooks, applySignerHooks, buildSignerHooks, DEFAULT_CHAIN };
+module.exports = { loadSignerHooks, loadSignerHooksFor, applySignerHooks, buildSignerHooks, DEFAULT_CHAIN };

@@ -4,8 +4,8 @@
 # XChain Platform Hub
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.2-blue" alt="Version">
-  <img src="https://img.shields.io/badge/tests-12%2C326%2B%20passing-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/version-1.0.3-blue" alt="Version">
+  <img src="https://img.shields.io/badge/tests-12%2C421%2B%20passing-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/node-%3E%3D22-green" alt="Node">
   <img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License">
 </p>
@@ -170,7 +170,8 @@ The `full_node` capability requires a reachable BTC RPC endpoint (`FULLNODE.BTC_
 | `ATTESTATION_RETRY_AFTER_MS` | `5 x ATTESTATION_POLL_MS` | How long an evaluated request is suppressed from re-polling before it can be re-evaluated (lets transiently-skipped requests retry) |
 | `ATTESTATION_ROUND_TIMEOUT_MS` | `120000` | PBFT round lifetime before in-memory state is dropped |
 | `ATTESTATION_QUEUE_PATH` | `./data/attestation-queue.jsonl` | FSYNC queue for in-flight ATTEST v1 (response) broadcasts |
-| `BTC_ENCODER_URL` | (none) | xchain-encoder JSON-RPC URL for AttestationPublisher's default broadcast pipeline |
+| `HUB_BTC_SIGNER_MODULE` | (none) | Operator signer module for the BTC rail, same contract as `HUB_SIGNER_MODULE` (absent `chains` means BTC only). AttestationPublisher prefers it, and falls back to a `HUB_SIGNER_MODULE` whose `chains` include `BTC`. Its `broadcast(payload, { chain })` must run both P2SH phases, because a chain-era ATTEST v7 is too large for one OP_RETURN and binds only on a BTC indexer. A validator with no BTC route while the chain era is armed still boots, logs the missing settings at ERROR and reports them as `attest.chainEraBroadcastGap` in `/health`; a module that is set but fails to load, or whose `chains` leave out `BTC`, fails the boot |
+| `BTC_ENCODER_URL` | (none) | xchain-encoder JSON-RPC URL on BTC. Required on a publishing validator once the chain-era response is armed: the re-publish after a reorg reads transaction status through it. Also the default broadcast pipeline, which cannot send a two-phase v7 |
 | `BTC_ENCODER_API_KEY` | (none) | API key for the BTC encoder |
 | `BTC_ADDRESS` | (none) | BTC address that pays the on-chain ATTEST v1 (response) broadcast fee |
 | `BTC_PUBKEY_HEX` | (none) | Pubkey hex for the BTC_ADDRESS (encoder needs both for PSBT construction) |
@@ -220,7 +221,7 @@ neither source sets one, so these defaults hold on an unconfigured box:
 |---|---|
 | `npm run api` | Start the hub API server |
 | `bin/run-db-tiers.sh` | Run the DB-backed tiers against a throwaway MariaDB it starts and drops |
-| `npm test` | Run unit tests (~11,410 tests) |
+| `npm test` | Run unit tests (~11,505 tests) |
 | `npm run test:integration` | Integration tests (~149 tests, requires MariaDB) |
 | `npm run test:e2e` | End-to-end tests (~70 tests, requires full stack) |
 | `npm run test:fuzz` | Fuzz tests (property-based via fast-check, 91 tests) |
@@ -232,7 +233,7 @@ neither source sets one, so these defaults hold on an unconfigured box:
 | `npm run test:perf` | All performance tests (50 tests) |
 | `npm run test:mutate` | Mutation tests (Stryker) |
 | `npm run test:mutate:pilot` | Pilot mutation tests (phase 1) |
-| `npm run test:all` | Complete test suite (12,326 tests) |
+| `npm run test:all` | Complete test suite (12,421 tests) |
 
 ### Running the DB-backed tiers
 

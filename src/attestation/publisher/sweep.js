@@ -108,7 +108,8 @@ module.exports = {
             if (this.ambiguousHoldsReplay(rid, now)) continue;
 
             if (!broadcaster){
-                logger.warn('AttestationPublisher: no broadcast pipeline configured; ' + rid.substring(0,16) + '... retained for later replay');
+                this.logNoBroadcaster(rid, entry.requestBlock,
+                    'AttestationPublisher: no broadcast pipeline configured; ' + rid.substring(0,16) + '... retained for later replay');
                 continue;
             }
 

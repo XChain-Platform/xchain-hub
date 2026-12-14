@@ -58,8 +58,10 @@ function mountSnapshots() {
         HUB_API_KEY: '',
         HUB_FEED_API_KEY: '',
     });
-    // The proof route is a parameterised read that answers 400 without its query, not a mirror feed.
+    // The proof and checkpoint routes are parameterised reads that answer 400 without their
+    // query, not mirror feeds.
     delete routes['/hub-db/snapshot/capability_snapshot_proof'];
+    delete routes['/hub-db/snapshot/snapshot_checkpoints'];
     return routes;
 }
 

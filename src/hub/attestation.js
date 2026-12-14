@@ -41,20 +41,37 @@ async function constructAttestationRound(hub, modules) {
 
 // Everything that serves a finalized request: the publisher, the mirror that
 // replaced its response leg, the batch publisher and the relay.
+// Every response this publisher sends binds on a BTC indexer: the chain-era ATTEST
+// v7 only there (the indexer's chainEra() reads COIN BTC). So it takes the BTC
+// signer, like NODEPROOF below, and a DOGE-only module is refused rather than
+// paying a DOGE fee for a response no indexer binds. Mirror-era requests never
+// reach a broadcaster, so that leg is unchanged.
+function wireAttestationPublisher(hub, modules) {
+    const { loadSignerHooksFor, applySignerHooks } = modules;
+    let hooks = loadSignerHooksFor('BTC');
+    if(hooks && applySignerHooks(hub.attestationPublisher, hooks, 'BTC')){
+        logger.info('AttestationPublisher: operator signer wired on BTC (' + hooks.source + ')');
+    }
+}
+
+// Name a missing BTC route at boot as an ERROR on every network. The boot goes on:
+// the validator's other duties do not depend on it, and a chain-era response it
+// leads stays in every responsible node's queue for the failover sweep. The same
+// gap is on the publisher stats, and a configured BTC module that fails to load or
+// declares the wrong chains has already failed the boot in wireAttestationPublisher.
+function checkChainEraBroadcast(hub) {
+    let gap = hub.attestationPublisher.chainEraBroadcastGap();
+    if(gap) logger.error(gap);
+}
+
 function constructAttestationPublishers(hub, modules) {
     const { AttestationPublisher, AttestationSpotChecker, AttestationResponseMirror,
             AttestationBatchPublisher, AttestationRelay, loadSignerHooks, applySignerHooks } = modules;
     hub.attestationPublisher  = new AttestationPublisher(hub);
-    // Mirrors startOracle's HUB_SIGNER_MODULE wiring: without it a validator finalizes
-    // ATTEST responses but never broadcasts them and the queue grows forever.
-    // Wired on the DOGE rail it has always used. Its response leg is retired in
-    // practice by AttestationResponseMirror, and the leg's own chain
-    // declaration belongs with that retirement, not with this change; the
-    // AttestationPublisher/AttestationRelay files are owned elsewhere right now.
+    wireAttestationPublisher(hub, modules);
+    checkChainEraBroadcast(hub);
+    // The DOGE publishers below share the one HUB_SIGNER_MODULE startOracle wires.
     let attestationSignerHooks = loadSignerHooks();
-    if(attestationSignerHooks && applySignerHooks(hub.attestationPublisher, attestationSignerHooks, 'DOGE')){
-        logger.info('AttestationPublisher: operator signer wired (' + attestationSignerHooks.source + ')');
-    }
     hub.attestationSpotChecker = new AttestationSpotChecker(hub, hub.providerRegistry);
 
     // The mirror producer, and the publisher's counterpart above the ATTEST

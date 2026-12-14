@@ -28,6 +28,7 @@ const { resolveBtcChainId } = require('../../anchor/snapshot_checkpoint/chain_id
 const { validateLimit, validateSince } = require('../validate');
 const { mountSnapshotQueryValidation } = require('./hub_db_snapshot_query');
 const { mountCapabilitySnapshotProof } = require('./capability_snapshot_proof');
+const { mountSnapshotCheckpointFeed } = require('./snapshot_checkpoint_feed');
 const { mountSnapshotConcurrencyGate, snapshotGet } = require('./snapshot_concurrency_gate');
 
 function mountSnapshotRoutes(app, ctx) {
@@ -42,6 +43,7 @@ function mountSnapshotRoutes(app, ctx) {
     mountBridgeSnapshots(app, ctx, helpers);
     mountAttestSnapshots(app, ctx, helpers);
     mountCapabilitySnapshotProof(app, ctx);
+    mountSnapshotCheckpointFeed(app, ctx);
 }
 
 // The admission watermark and the Bitcoin chain identity every page can carry.

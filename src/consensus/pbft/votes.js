@@ -27,7 +27,7 @@
 
 const nodeUtil = require('node:util');
 const { PBFT_COMMIT } = require('./message_types.js');
-const { noteDrop } = require('../diagnostics');
+const { noteDrop, dropIfNoPayload } = require('../diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -51,6 +51,14 @@ const logger = getLogger();
 // a vote; it only stops one being thrown away.
 const EARLY_VOTE_MAX_SEQS     = 64;
 const EARLY_VOTE_MAX_PER_SEQ  = 64;
+
+// The handler behind each synchronously dispatched message, by protocol phase.
+const SYNC_HANDLERS = {
+    PREPARE:     'handlePrepare',
+    COMMIT:      'handleCommit',
+    VIEW_CHANGE: 'handleViewChange',
+    NEW_VIEW:    'handleNewView'
+};
 
 module.exports = {
 
@@ -126,7 +134,21 @@ module.exports = {
         return bucket.length;
     },
 
+    // The synchronous handlers run on the socket's 'message' event, where a throw
+    // is an uncaught exception that exits the hub. Contain it the way the async
+    // PRE_PREPARE path does: log it and drop the message.
+    handleSync(phase, envelope) {
+        const handler = SYNC_HANDLERS[phase];
+        try { this[handler](envelope); }
+        catch (err) {
+            logger.error(nodeUtil.format('Consensus: %s handler error for seq %s:', phase,
+                (envelope && envelope.data && envelope.data.seq),
+                err && err.message ? err.message : err));
+        }
+    },
+
     handlePrepare(envelope) {
+        if (dropIfNoPayload(envelope, 'prepare')) return;
         let { seq, configDigest } = envelope.data;
         if (!seq || !configDigest) return;
 
@@ -178,6 +200,7 @@ module.exports = {
     },
 
     handleCommit(envelope) {
+        if (dropIfNoPayload(envelope, 'commit')) return;
         let { seq, configDigest } = envelope.data;
         if (!seq || !configDigest) return;
 

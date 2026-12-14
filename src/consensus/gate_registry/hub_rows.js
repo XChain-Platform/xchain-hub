@@ -221,3 +221,13 @@ addGate('consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION', 
     testnet: 166300,
     regtest: 0,
 });
+
+// PRICE batch stamp admission: from this height a verified PRICE batch stamps its block clock
+// on its rounds only from a coin in the network's price_fee_batch_landed_activation set. Read at
+// the batch's signed BTC anchor. The indexer's price_batch_admission_activation row is the
+// push-side companion.
+addGate('oracle/price_batch_stamp_admission.PRICE_BATCH_STAMP_ADMISSION_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});

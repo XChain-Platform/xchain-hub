@@ -52,6 +52,19 @@ function age(now, at) {
     return Number.isFinite(at) ? Math.max(0, now - at) : null;
 }
 
+// What the missed-checkpoint catch-up has done; all zero before its first pass.
+function catchupStats(engine) {
+    const stats = engine.snapshotCatchup && engine.snapshotCatchup.stats;
+    return {
+        requests: stats ? stats.requests : 0,
+        stored: stats ? stats.stored : 0,
+        shallow: stats ? stats.shallow : 0,
+        unserved: stats ? stats.unserved : 0,
+        failures: stats ? stats.failures : 0,
+        refused: Object.assign({}, stats && stats.refused),
+    };
+}
+
 function getStats(engine, now = Date.now()) {
     return {
         active: !!(engine.identity && engine.db && engine.pollTimer),
@@ -69,6 +82,7 @@ function getStats(engine, now = Date.now()) {
         last_successful_tick_age_ms: age(now, engine._lastTickOkAt || engine._startedAt),
         due_snapshot_block: engine._dueSnapshotBlock,
         due_overdue_blocks: engine._dueOverdueBlocks,
+        peer_catchup: catchupStats(engine),
     };
 }
 

@@ -21,7 +21,7 @@
  ********************************************************************/
 
 const nodeUtil = require('node:util');
-const { noteDrop } = require('../../consensus/diagnostics');
+const { noteDrop, dropIfNoPayload } = require('../../consensus/diagnostics');
 const { XCHAIN_ATTEST_PROPOSE, XCHAIN_ATTEST_PREPARE, XCHAIN_ATTEST_COMMIT } = require('./constants.js');
 const { SNAPSHOT_BLOCK_TOLERANCE } = require('../bridge/constants.js');
 const { getLogger } = require('../../observability');
@@ -206,6 +206,7 @@ module.exports = {
     },
 
     handlePrepare(envelope) {
+        if (dropIfNoPayload(envelope, 'xchain_prepare')) return;
         let { attestationId, digest } = envelope.data;
         if (!attestationId || !digest) return;
 
@@ -223,6 +224,7 @@ module.exports = {
     },
 
     handleCommit(envelope) {
+        if (dropIfNoPayload(envelope, 'xchain_commit')) return;
         let { attestationId, digest } = envelope.data;
         if (!attestationId || !digest) return;
 

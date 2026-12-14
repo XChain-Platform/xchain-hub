@@ -294,10 +294,10 @@ class Consensus {
                         (envelope && envelope.data && envelope.data.seq),
                         err && err.message ? err.message : err)));
                 break;
-            case PBFT_PREPARE:     this.handlePrepare(envelope);    break;
-            case PBFT_COMMIT:      this.handleCommit(envelope);     break;
-            case PBFT_VIEW_CHANGE: this.handleViewChange(envelope); break;
-            case PBFT_NEW_VIEW:    this.handleNewView(envelope);    break;
+            case PBFT_PREPARE:     this.handleSync('PREPARE', envelope);     break;
+            case PBFT_COMMIT:      this.handleSync('COMMIT', envelope);      break;
+            case PBFT_VIEW_CHANGE: this.handleSync('VIEW_CHANGE', envelope); break;
+            case PBFT_NEW_VIEW:    this.handleSync('NEW_VIEW', envelope);    break;
         }
     }
 

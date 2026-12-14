@@ -116,10 +116,10 @@ async function returnsBadParams() {
         '/hub-db/snapshot/capability_snapshot_proof?snapshot_block=-1&capability=' + CAPABILITY);
     expect(malformed.status).to.equal(400);
     expect(malformed.body).to.deep.equal({ error: 'BAD_PARAMS' });
-    const unconfigured = await request(server,
-        '/hub-db/snapshot/capability_snapshot_proof?snapshot_block=100&capability=full_node');
-    expect(unconfigured.status).to.equal(400);
-    expect(unconfigured.body).to.deep.equal({ error: 'BAD_PARAMS' });
+    const unknown = await request(server,
+        '/hub-db/snapshot/capability_snapshot_proof?snapshot_block=100&capability=not_a_capability');
+    expect(unknown.status).to.equal(400);
+    expect(unknown.body).to.deep.equal({ error: 'BAD_PARAMS' });
     expect(db.getSnapshotCheckpoint.called).to.equal(false);
     expect(axios.post.called).to.equal(false);
 }

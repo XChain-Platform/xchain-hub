@@ -57,6 +57,14 @@ function memoryDb() {
                 rows.set(rowKey, copy(row));
                 return { affectedRows: 1 };
             }
+            if (sql.startsWith('SELECT chain, network, block_index')) {
+                const wanted = new Set(params.slice(2).map(Number));
+                return [...rows.values()]
+                    .filter(row => row.chain === params[0] && row.network === params[1])
+                    .filter(row => wanted.has(Number(row.block_index)))
+                    .sort((a, b) => a.block_index - b.block_index)
+                    .map(copy);
+            }
             if (sql.startsWith('SELECT * FROM snapshot_checkpoints')) {
                 const row = rows.get(key(params[0], params[1], params[2]));
                 return row ? [copy(row)] : [];
@@ -106,7 +114,7 @@ function makeNode(bus, index, identity, timeoutMs) {
         broadcast(type, data) {
             const envelope = { type, sender: node.pubkey, data: copy(data) };
             bus.sent.push({ type, sender: node.pubkey });
-            for (const target of bus.nodes) {
+            for (const target of bus.nodes.concat(bus.observers)) {
                 if (target === node || !target.receive) continue;
                 if (bus.drop && bus.drop(envelope, node, target)) continue;
                 target.receive(copy(envelope));
@@ -173,6 +181,7 @@ function buildSnapshotMesh(options = {}) {
     const bus = {
         network: NETWORK,
         nodes: [],
+        observers: [],
         validators: [],
         sent: [],
         drop: null,
@@ -188,14 +197,18 @@ function buildSnapshotMesh(options = {}) {
         amount: '100'
     }));
     bus.nodes = identities.map((identity, index) => makeNode(bus, index, identity, timeoutMs));
+    // Hubs outside the signer set: they receive every broadcast but lead and sign nothing.
+    bus.observers = Array.from({ length: options.observers || 0 }, (_, index) => makeNode(
+        bus, n + index, new ValidatorIdentity(crypto.createHash('sha256')
+            .update('snapshot-observer-' + index).digest('hex')), timeoutMs));
     bus.setTip = blockIndex => {
-        for (const node of bus.nodes) {
+        for (const node of bus.nodes.concat(bus.observers)) {
             node.committedTip = blockIndex;
             node.chainTip = blockIndex;
         }
     };
     bus.setHeights = (committedHeight, chainHeight) => {
-        for (const node of bus.nodes) {
+        for (const node of bus.nodes.concat(bus.observers)) {
             node.committedTip = committedHeight;
             node.chainTip = chainHeight;
         }

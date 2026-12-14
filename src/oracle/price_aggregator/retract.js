@@ -22,6 +22,7 @@
 
 const { normalizeRetractionBounds, parseIndex } = require('../../lib/retraction_bounds.js');
 const batchLandingReset = require('../../db/prices/batch_landing_reset.js');
+const { stampAnchorFilter } = require('../price_batch_stamp_admission.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -121,15 +122,17 @@ function emitRetainedRows(rows, keepRounds) {
     }
 }
 
+// A retracted row that stamped no landing clock at its signed anchor holds a clock
+// another landing stamped, and keeps it (price_batch_stamp_admission.js).
 async function resetOrphanedLandingBlockTimes(sourceChain, b) {
-    const rows = await this.db.findSelfFinalizedRoundsForBatchRetraction(
-        sourceChain, b.from, b.to, b.gen, b.bounded, b.fenced);
+    const filter = stampAnchorFilter(this.hub && this.hub.network, sourceChain);
+    const query = [sourceChain, b.from, b.to, b.gen, b.bounded, b.fenced].concat(filter ? [filter] : []);
+    const rows = await this.db.findSelfFinalizedRoundsForBatchRetraction(...query);
     const rounds = [...new Set((Array.isArray(rows) ? rows : [])
         .map(row => Number(row.round_number))
         .filter(Number.isSafeInteger))];
     if (rounds.length === 0) return;
-    await this.db.resetSelfFinalizedBatchBlockTimeForRetraction(
-        sourceChain, b.from, b.to, b.gen, b.bounded, b.fenced);
+    await this.db.resetSelfFinalizedBatchBlockTimeForRetraction(...query);
     for (const round of rounds) {
         const resetRows = await this.db.findPriceSnapshotsForRound(round);
         for (const row of (Array.isArray(resetRows) ? resetRows : [])) {

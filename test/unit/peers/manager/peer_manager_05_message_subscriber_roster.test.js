@@ -109,14 +109,14 @@ function registerFeature19messageSubscriberRosterPart1() {
   it('a regtest venue with no activation height credits no roll-call listener', function () {
     this.timeout(10000);
     expect(feature19messageSubscriberRosterRegtestRosterWith(null)).to.deep.equal({
-      n: 20,
+      n: 21,
       rollcall: false
     });
   });
   it('arming the regtest venue adds exactly one, and it is the roll-call listener', function () {
     this.timeout(10000);
     expect(feature19messageSubscriberRosterRegtestRosterWith('armed')).to.deep.equal({
-      n: 21,
+      n: 22,
       rollcall: true
     });
   });

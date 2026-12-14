@@ -36,6 +36,28 @@ const { upsertAssignments, skippedOnlyUpsertAssignments } = require('./producer_
 const BATCH_LANDING_CLOCK = `batch_block_time = IF(batch_block_time = 0 OR VALUES(batch_block_time) < batch_block_time,
                                           VALUES(batch_block_time), batch_block_time)`;
 
+// The one-round batch INSERT both batch writers share. `landingClock` is the duplicate-key
+// assignment for batch_block_time; null leaves the held value as it is.
+function batchRoundStatement([round, pairs, referenceBlock, referenceChain, timestamp, validatorCount, proofJson,
+                              sourceActionIndex, pushGeneration, blockTime, createdAt, admitCols], landingClock) {
+    const placeholders = pairs.map(() => "(?, ?, ?, ?, ?, ?, ?, 1, ?, 'finalized', ?, ?, ?, ?, ?, ?, ?, ?)").join(', ');
+    const params = [];
+    for (const p of pairs) {
+        params.push(round, p.pair, p.price, referenceBlock, referenceChain, timestamp,
+                    validatorCount, proofJson, referenceChain, sourceActionIndex, pushGeneration,
+                    blockTime, createdAt,
+                    admitCols.admit_block_btc, admitCols.admit_block_ltc, admitCols.admit_block_doge);
+    }
+    const query = `INSERT INTO price_snapshots
+                (round_number, coin_pair, price, reference_block, reference_chain, block_timestamp,
+                 validator_count, consensus_round, consensus_proof, status, source_chain, source_action_index,
+                 push_generation, batch_block_time, created_at, admit_block_btc, admit_block_ltc, admit_block_doge)
+                VALUES ${placeholders}
+                ON DUPLICATE KEY UPDATE
+                    ${upsertAssignments(landingClock)}`;
+    return { query, params };
+}
+
 // The fence queries (price_ingest_watermarks) are spread in from the file above, so this
 // module still exports ONE price-family mixin that src/db/index.js installs unchanged.
 module.exports = Object.assign({}, priceIngestWatermarks, batchLandingReset, zeroStampRounds, chainRestore, newestPage, {
@@ -318,21 +340,19 @@ module.exports = Object.assign({}, priceIngestWatermarks, batchLandingReset, zer
     // readers keep their index. `referenceChain` fills reference_chain and source_chain.
     async setBatchPriceSnapshotRound(round, pairs, referenceBlock, referenceChain, timestamp, validatorCount, proofJson,
                                      sourceActionIndex, pushGeneration, blockTime, createdAt, admitCols) {
-        let placeholders = pairs.map(() => "(?, ?, ?, ?, ?, ?, ?, 1, ?, 'finalized', ?, ?, ?, ?, ?, ?, ?, ?)").join(', ');
-        let params = [];
-        for (let p of pairs) {
-            params.push(round, p.pair, p.price, referenceBlock, referenceChain, timestamp,
-                        validatorCount, proofJson, referenceChain, sourceActionIndex, pushGeneration,
-                        blockTime, createdAt,
-                        admitCols.admit_block_btc, admitCols.admit_block_ltc, admitCols.admit_block_doge);
-        }
-        let query = `INSERT INTO price_snapshots
-                (round_number, coin_pair, price, reference_block, reference_chain, block_timestamp,
-                 validator_count, consensus_round, consensus_proof, status, source_chain, source_action_index,
-                 push_generation, batch_block_time, created_at, admit_block_btc, admit_block_ltc, admit_block_doge)
-                VALUES ${placeholders}
-                ON DUPLICATE KEY UPDATE
-                    ${upsertAssignments(BATCH_LANDING_CLOCK)}`;
+        const { query, params } = batchRoundStatement([round, pairs, referenceBlock, referenceChain, timestamp,
+            validatorCount, proofJson, sourceActionIndex, pushGeneration, blockTime, createdAt, admitCols], BATCH_LANDING_CLOCK);
+        return this.doQuery(query, params);
+    },
+
+    // Writes one round of a PRICE batch that stamps no landing clock
+    // (oracle/price_batch_stamp_admission.js): the same row as
+    // setBatchPriceSnapshotRound with batch_block_time 0 on insert, and a duplicate key keeps
+    // the landing clock the row already holds.
+    async setUnlandedBatchPriceSnapshotRound(round, pairs, referenceBlock, referenceChain, timestamp, validatorCount,
+                                             proofJson, sourceActionIndex, pushGeneration, createdAt, admitCols) {
+        const { query, params } = batchRoundStatement([round, pairs, referenceBlock, referenceChain, timestamp,
+            validatorCount, proofJson, sourceActionIndex, pushGeneration, 0, createdAt, admitCols], null);
         return this.doQuery(query, params);
     },
 

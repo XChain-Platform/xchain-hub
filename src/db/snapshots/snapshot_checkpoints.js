@@ -54,6 +54,19 @@ module.exports = {
         return rows && rows.length ? rows[0] : null;
     },
 
+    // The active checkpoints at the given BTC heights in one read. active_block_index is
+    // NULL once a row is invalidated, so this seeks the unique index and skips those rows.
+    async listSnapshotCheckpointsAt(chain, network, blockIndexes) {
+        const blocks = [...new Set((Array.isArray(blockIndexes) ? blockIndexes : [])
+            .filter(block => Number.isSafeInteger(block) && block >= 0))];
+        if (blocks.length === 0) return [];
+        return this.doQuery(
+            'SELECT ' + COLUMNS.join(', ') + ' FROM snapshot_checkpoints ' +
+            'WHERE chain = ? AND network = ? AND active_block_index IN (' +
+            blocks.map(() => '?').join(', ') + ') ORDER BY block_index ASC',
+            [chain, network, ...blocks]);
+    },
+
     async listActiveSnapshotCheckpoints(chain, network, options = {}) {
         const requestedLimit = Number(options.limit);
         const limit = Number.isSafeInteger(requestedLimit)
