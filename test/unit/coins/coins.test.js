@@ -67,14 +67,16 @@ const coins      = require('../../../src/coins');
 // REGENERATED 2026-10-01: ORACLE_MAX_PRICE_AGE_HOURLY_SECONDS joins the consensus
 // subset. All nine hashes move even though the 4500-second fee-gate bound is inert
 // below ORACLE_PRICE_AGE_HOURLY_ACTIVATION. The one-wave rollout rule applies.
+// REGENERATED 2026-12-14: BTC and DOGE mainnet firstBlock moved to the fresh
+// snapshot heights by operator ruling; every other golden is unchanged.
 const GOLDEN_HASH = {
-    BTC:  { mainnet: '1fd448eafb00c95f526f1d01422df98c1af8876a0adbefd859fca19c7d789a31',
+    BTC:  { mainnet: 'f97de4b7ca87d17e79e9939db124141afb519ad410de334e928f00b33c657599',
             testnet: '3e0083d555399e54eff2670a0ea5e8d76c8935d3e7423451c1221ae698386b5a',
             regtest: 'ad800ecb8d28448f9d39743bd3a28e6aac121d0e9add30743ee1dcbbf694af86' },
     LTC:  { mainnet: '3d3d4b3820199d4398b53eb239be552acd281dff678cda0d88acf3932af2076e',
             testnet: 'd9c315b36adf5ab8bd6831ccc59a2a01124df70ba9fc8141662ec682285251e8',
             regtest: '16dd43ca2299880704e076e5f7c262eae6b5e32823ad49c9748c33f014f44c36' },
-    DOGE: { mainnet: 'cc2a4db628dd3759bcf64dd35dc6b9ee2726be1a9d38eb5e5596bc3a9d0bf99e',
+    DOGE: { mainnet: 'cc17780ec1622557abe5a83c68a0046957e64c59d6636afe82bd307f7ed42e75',
             testnet: '82c6bc814e3de4a1e023d008457b7186c5a6ac142c85be9bf0a18f2d5989fd72',
             regtest: 'd7bd53f527d961f1cf0cfc7de725d61e625975f7086532976c777a04c08988f6' },
 };
@@ -200,8 +202,8 @@ function registerFirstBlockTests() {
     // Presence is not the property that matters; moving the hash is.
     it('a divergent firstBlock changes the consensus hash (the fold is load-bearing)', () => {
         const canonical = coins.consensusSubset('DOGE', 'mainnet');
-        expect(canonical.firstBlock).to.equal(6240000);
-        const tampered = { ...canonical, firstBlock: 6240001 };
+        expect(canonical.firstBlock).to.equal(6498500);
+        const tampered = { ...canonical, firstBlock: 6498501 };
         expect(coins.canonicalJson(tampered)).to.not.equal(coins.canonicalJson(canonical));
     });
 }
