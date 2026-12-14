@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-14
+
+### Added
+
+- Hub ingest admits PRICE batch stamps through a new activation row.
+
+### Changed
+
+- The hub refuses to start on mainnet without its capability configuration.
+- The snapshot proof route accepts canonical capability names.
+- Chain-era ATTEST v7 routes to a BTC signer, and a missing BTC route is reported.
+- The hub pins the SDK dependency at 1.0.1 to match the node and signer layouts.
+
+### Fixed
+
+- Missed snapshot checkpoints are stored under the checkpoint write hold.
+- Signed consensus votes with no data are dropped instead of crashing the hub.
+- A peer catch-up walk retries as soon as the hub's own rate-limit backoff closes.
+- The snapshot due scan passes over snapshots this hub cannot lead.
+
 ## [1.0.2] - 2026-12-10
 
 ### Fixed
