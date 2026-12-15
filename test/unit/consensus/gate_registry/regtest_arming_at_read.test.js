@@ -46,8 +46,8 @@ const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
     'shared_rows_1.js': '9f5e50407eb9e3a13785c7f15e716e50849fdff1be853ed3080904e1d90e7267',
     'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
     'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
-    'shared_rows_4.js': 'a823697aafacd3134a5a5d8f81dd91284eb403fb42db35c7f995d221943d04e9',
-    'shared_rows_5.js': 'eb454b5bb562fc48edfdd7f12f8e51821d9bf8733b4d463b4e0c271474f8c4cf',
+    'shared_rows_4.js': '08ac0daf9b23d58149f066f4e1ee7817ab3a4237f44a2ced6c42e1d30a359356',
+    'shared_rows_5.js': '38567756a6d2f6aa13de536c1942a7fabb461aff5ea5f5c843e4170f84dd97aa',
 });
 
 function sha256(bytes) {
@@ -81,7 +81,7 @@ function assertAttestBatchHeadRow() {
 
     // Mainnet arms per chain above its genesis dump block, with no bare fallback.
     assert.strictEqual(row.mainnet, undefined);
-    for (const [coin, height] of Object.entries({ BTC: 961000, LTC: 3154250, DOGE: 6319000 })) {
+    for (const [coin, height] of Object.entries({ BTC: 980201, LTC: 3154250, DOGE: 6498501 })) {
         assert.strictEqual(row[coin + ':mainnet'], height, coin);
         assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height - 1, 0), false, coin);
         assert.strictEqual(registry.activeAt(ATTEST_BATCH_HEAD_KEY, 'mainnet', coin, height, 0), true, coin);

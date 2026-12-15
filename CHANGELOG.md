@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-15
+
+### Changed
+
+- Mainnet genesis moves to BTC block 980,200 and DOGE block 6,498,500 with the regenerated ledger and dump hashes.
+
 ## [1.0.3] - 2026-12-14
 
 ### Added

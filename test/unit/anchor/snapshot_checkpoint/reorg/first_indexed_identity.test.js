@@ -16,10 +16,10 @@ const { readIndexerChainId, learnBtcChainId } = require(
     '../../../../../src/anchor/snapshot_checkpoint/chain_identity.js');
 
 // The bundled consensus first blocks (src/coins/BTC.js): testnet re-genesised at 149700,
-// mainnet starts at 950000. The 164312 pair is the live testnet incident: a checkpoint
+// mainnet starts at 980200. The 164312 pair is the live testnet incident: a checkpoint
 // signed on the reorged-out block, beside the block the chain kept.
 const TESTNET_FIRST = 149700;
-const MAINNET_FIRST = 950000;
+const MAINNET_FIRST = 980200;
 const FIRST_HASH = hash('7');
 const REORGED_164312 = {
     block_hash: '000000001b6815ba4cf5eaaafdd1915a248f0ea56620c4611775b9fd0c18eb7e',
@@ -102,7 +102,7 @@ function registerIdentityTest03() {
             const testnet = harness({ network: 'testnet', indexerCall: midChainIndexer(164318) });
             const mainnet = harness({
                 network: 'mainnet',
-                indexerCall: midChainIndexer(979000, { first: MAINNET_FIRST }),
+                indexerCall: midChainIndexer(989000, { first: MAINNET_FIRST }),
             });
 
             expect(await readIndexerChainId(testnet.engine)).to.equal(FIRST_HASH);

@@ -51,7 +51,7 @@ function registerEnvironmentOverrideTests() {
 
         it('ignores genesis env on mainnet/testnet', () => {
             setEnv('XCHAIN_GENESIS_BLOCK', '999');
-            expect(coins.getCoinConfig('BTC', 'mainnet').genesis.block).to.equal(950000);
+            expect(coins.getCoinConfig('BTC', 'mainnet').genesis.block).to.equal(980200);
             expect(coins.getCoinConfig('DOGE', 'testnet').genesis.block).to.equal(0);
         });
 }
