@@ -21,17 +21,33 @@
  ********************************************************************/
 
 const coins = require('../coins');
+const launchValidatorSet = require('../consensus/launch_validator_set.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../observability');
 const logger = getLogger();
 
 class Validators {
 
+    validatorGateHeight(){
+        const raw = this._latestBlockIndex;
+        if(raw === null || raw === undefined || raw === '') return null;
+        const height = Number(raw);
+        return Number.isSafeInteger(height) && height >= 0 ? height : null;
+    }
+
+    filterLaunchValidators(validators){
+        return launchValidatorSet.filterValidators(
+            validators, this.network, this.validatorGateHeight());
+    }
+
     async registerValidator(signingPubkey, addr){
         if(!signingPubkey || !/^[0-9a-fA-F]{64}$/.test(signingPubkey))
             throw new Error('Invalid signing pubkey (must be 64 hex chars)');
         if(!addr)
             throw new Error('Validator addr is required');
+        if(!launchValidatorSet.validatorWeightAllowed(
+            signingPubkey, this.network, this.validatorGateHeight()))
+            throw new Error('Signing pubkey is not in the active mainnet launch validator set');
 
         // Addr-keyed: each addr has exactly ONE active pubkey, so retire any other
         // active row for this addr BEFORE the upsert. Without it loadValidatorPubkeys'
@@ -59,6 +75,9 @@ class Validators {
             throw new Error('Invalid signing pubkey (must be 64 hex chars)');
         if(!addr)
             throw new Error('Validator addr is required');
+        if(!launchValidatorSet.validatorWeightAllowed(
+            newSigningPubkey, this.network, this.validatorGateHeight()))
+            throw new Error('Signing pubkey is not in the active mainnet launch validator set');
 
         let current = await this.db.findValidatorsByAddr(addr);
         if(!current || current.length === 0)
@@ -116,7 +135,7 @@ class Validators {
     async loadValidatorPubkeys(){
         if(!this.peerManager) return;
         try {
-            let rows = await this.db.findActiveValidators();
+            let rows = this.filterLaunchValidators(await this.db.findActiveValidators());
             let pubkeyMap = new Map();
             for(let row of rows){
                 pubkeyMap.set(row.addr, row.signing_pubkey);
@@ -135,7 +154,7 @@ class Validators {
 
     async loadValidatorSet(){
         try {
-            let rows = await this.db.findActiveValidators();
+            let rows = this.filterLaunchValidators(await this.db.findActiveValidators());
             return rows.map(r => ({ pubkey: r.signing_pubkey, addr: r.addr }));
         } catch(e){
             logger.error(nodeUtil.format('Error loading validator set:', e));
@@ -149,7 +168,7 @@ class Validators {
         let chainPairMap = new Map();
         try {
             // db.js verifyTables reconciles 'chains' onto the table at startup.
-            let rows = await this.db.findActiveValidatorChains();
+            let rows = this.filterLaunchValidators(await this.db.findActiveValidatorChains());
 
             let allChains = [...coins.ALLOWED_COINS];
             let chainPairs = ['BTC-LTC', 'BTC-DOGE', 'LTC-DOGE'];
@@ -178,6 +197,7 @@ class Validators {
     // cannot drain the set to empty.
     async syncValidators(validators) {
         if (!Array.isArray(validators)) throw new Error('validators must be an array');
+        validators = this.filterLaunchValidators(validators);
 
         for (let v of validators) {
             if (!v.signing_pubkey || !/^[0-9a-fA-F]{64}$/.test(v.signing_pubkey)) continue;
@@ -198,10 +218,12 @@ class Validators {
     // `chains` rides along with addr/status: the documented getvalidators response has
     // always carried it, and omitting it left the explorer's chains column blank.
     async getValidators() {
-        return await this.db.findActiveValidatorRoster();
+        return this.filterLaunchValidators(await this.db.findActiveValidatorRoster());
     }
 
     async getValidatorStatus(signingPubkey) {
+        if(!launchValidatorSet.validatorWeightAllowed(
+            signingPubkey, this.network, this.validatorGateHeight())) return null;
         let vRows = await this.db.findValidatorsBySigningPubkey(signingPubkey);
         if (vRows.length === 0) return null;
 

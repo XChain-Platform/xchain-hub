@@ -52,6 +52,7 @@ const bootSettingMethods = require('./capability_snapshot/boot_settings.js');
 const singleFlightMethods = require('./capability_snapshot/single_flight.js');
 const cacheMethods       = require('./capability_snapshot/cache.js');
 const rollcallGates = require('../consensus/gates/rollcall_gates_gate.js');
+const launchValidatorSet = require('../consensus/launch_validator_set.js');
 // Operator-facing detail lines for the non-transport failure classes. Held as
 // constants because each is raised from all four fetchers and must read the
 // same way in a log no matter which one tripped.
@@ -154,11 +155,12 @@ class CapabilitySnapshot {
                 if (validators === null) return this.fail('getcapabilityvalidators', REASONS.MALFORMED, MALFORMED_DETAIL);
                 if (!this.blockEchoOk('getcapabilityvalidators', result, blockIndex)) return null;
                 if (!this.capabilityEchoOk('getcapabilityvalidators', result, capability)) return null;
+                validators = launchValidatorSet.filterValidators(validators, this.netKey(), blockIndex);
                 this.monitor.recordSuccess('getcapabilityvalidators');
                 let snapshot = {
                     capability:  result.capability,
                     blockIndex:  result.block_index,
-                    count:       result.count,
+                    count:       validators.length,
                     truncated:   result.truncated === true,
                     validators:  validators,
                     expiresAt:   now + this.cacheTtlMs
@@ -221,13 +223,14 @@ class CapabilitySnapshot {
                 if (rulesFiltered && result.rules_filtered !== true)
                     return this.fail('getstakeweightsbycapability', REASONS.ECHO_MISMATCH,
                         'The indexer did not echo rules_filtered=true for an active responsible-set read.');
+                validators = launchValidatorSet.filterValidators(validators, this.netKey(), blockIndex);
                 this.monitor.recordSuccess('getstakeweightsbycapability');
                 let snapshot = {
                     capability:  result.capability,
                     blockIndex:  result.block_index,
-                    count:       result.count,
+                    count:       validators.length,
                     truncated:   result.truncated === true,
-                    sourceCount: result.source_count,
+                    sourceCount: new Set(validators.map(validator => String(validator.source))).size,
                     validators:  validators,                   // [{pubkey, source, weight}]
                     expiresAt:   now + this.cacheTtlMs
                 };
@@ -268,11 +271,12 @@ class CapabilitySnapshot {
                 let validators = this.coerceValidators(result);
                 if (validators === null) return this.fail('getactivevalidators', REASONS.MALFORMED, MALFORMED_DETAIL);
                 if (!this.blockEchoOk('getactivevalidators', result, blockIndex)) return null;
+                validators = launchValidatorSet.filterValidators(validators, this.netKey(), blockIndex);
                 this.monitor.recordSuccess('getactivevalidators');
                 let snapshot = {
                     capability:  '*',
                     blockIndex:  result.block_index,
-                    count:       result.count,
+                    count:       validators.length,
                     truncated:   result.truncated === true,
                     validators:  validators,
                     expiresAt:   now + this.cacheTtlMs
@@ -315,13 +319,14 @@ class CapabilitySnapshot {
                 if (validators === null) return this.fail('getactivestakeweights', REASONS.MALFORMED,
                     Array.isArray(result.validators) ? WEIGHTLESS_DETAIL : MALFORMED_DETAIL);
                 if (!this.blockEchoOk('getactivestakeweights', result, blockIndex)) return null;
+                validators = launchValidatorSet.filterValidators(validators, this.netKey(), blockIndex);
                 this.monitor.recordSuccess('getactivestakeweights');
                 let snapshot = {
                     capability:  '*',
                     blockIndex:  result.block_index,
-                    count:       result.count,
+                    count:       validators.length,
                     truncated:   result.truncated === true,
-                    sourceCount: result.source_count,
+                    sourceCount: new Set(validators.map(validator => String(validator.source))).size,
                     validators:  validators,                   // [{pubkey, source, weight}]
                     expiresAt:   now + this.cacheTtlMs
                 };

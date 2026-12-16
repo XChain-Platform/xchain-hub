@@ -38,6 +38,28 @@
 
 const { addGate, UNARMED, UNPINNED } = require('./shared_rows.js');
 
+// Restrict mainnet validator qualification to the launch signing keys from BTC genesis.
+addGate('launch_validator_set.LAUNCH_VALIDATOR_SET_ACTIVATION', 'height', {
+    mainnet: 980200,
+    testnet: UNPINNED,
+    regtest: UNPINNED,
+});
+
+// Lift the launch restriction at the height named by a future release.
+addGate('launch_validator_set.LAUNCH_VALIDATOR_SET_LIFT_HEIGHT', 'height', {
+    mainnet: UNARMED,
+    testnet: 0,
+    regtest: 0,
+});
+
+addGate('launch_validator_set.MAINNET_LAUNCH_VALIDATOR_PUBKEYS', 'constant', [
+    '61bbd679551e9c61e5a60efb21cb4014b26d4d58f331687c1f436b1604278bb3',
+    '561d8500315b6b6d08d43008bd53b63362f7bf8e29d8a84a7cca4d13df1cda82',
+    '3e57aea273a4dd4b8a437b5adc063a30430c5690f43f549d38051e04f20e2a3c',
+    '7c5bc075de5a401873efc349696d8d448e37430d3d4b0a0b5e0cee4a50d53005',
+    '7c0ed53b32fde969a44e03e6538f95994de32c27ecdb69409a287e5e3026ca36',
+]);
+
 // Arms the config blob schema check from genesis on mainnet and regtest, and at height 166300 on testnet.
 // The reader passes no coin, so it reads the bare testnet key.
 addGate('hub/config_blob_schema.JSON_BLOB_SCHEMA_ACTIVATION', 'height', {
