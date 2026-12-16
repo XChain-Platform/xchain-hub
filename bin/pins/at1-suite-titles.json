@@ -9477,6 +9477,20 @@
       "860dd2b09cf4ac0ceadc58fbb335d05971c41f3ebf3ad5e038bbe411e3e4c9b8",
       "3aa8bf27e81dae3240433bfc687cab507d2e7fbfce452fa642373cc133d4635f"
     ],
+    "9a4c84bfdbce8cea": [
+      "872a0cc8b1baf4b96ac22802c23dab3a9637e9a7ff3cb19b991f153227376ed8",
+      "b7143d123085acb9f5072298fde593944b8308a0317e8afc232e6fc45c8a5595",
+      "1d53ac2be132f12f682a3cf930a626768414902c3f0ccda6dffa9d0e9bdb5d63",
+      "f685239fcc045cfc02db6524bbf1f19094f55f5a91b6051ee490d0740aca496b",
+      "411bfa2de85ef8339a49588cb392bf26d5f9f320b183212dbce756e443db1849",
+      "ddf32ba10b2d2009c0ef5bad16ab072974e642de7a668608970bdad76dc0ba9e",
+      "a2f2c2c1a0aa1638182978de4b6dc7ee276699667562d9c60f973192c1329db2",
+      "3a496b7242aaf89a47c8886415a5461fb637bf1b880f6f0fe3f3ebcf3b4d15ab",
+      "3b31f54a8d3f4c2c579c683a3f9a011d39eeb629a39c1e8d8cd78ca71b594af8",
+      "66c347143e28f25aeeec623458ffbd9ee184af029bd36318ae44e3233354da5a",
+      "87634b79cadaabe4f70fa52b72defdd1c96ff4eac97daa5a691b849c5b5c50c1",
+      "52a1554d71b9aa9648673b5492d1a89e190f86a27328c8cb81fe9d7bc52c4f0c"
+    ],
     "9aa53c3d7703fed1": [
       "1abc428d850ce2831dabd4b64469c15ff44cb6a32e7e3d18697834e093cec7d1",
       "f9a7d69a2bea286bf7898e65e4b1a8b6f210bdb10838bd5b0354a7985c7ffbf0",
@@ -9944,19 +9958,6 @@
       "9534f4956cfdf55cdbfddec52a4387bf982c2f1c53e1460765aaa5b8257cb452",
       "222e2508e4d6fda24d0caf66bdd934d85cdd55f9c3367672b81f29f6b5b4fb4a",
       "0583a1f1ce29f572bed2779676694056a424b5f6b03ea6ee56ace621bd2ed2e6"
-    ],
-    "a022827ea0a899bb": [
-      "4d543cbaab9e409bf90bee6a6d29f20fcb8fc0cd786906c2be076d9b1db4f244",
-      "a698ce1a20ba1d43eba22867662df0337cfcf4c877c61ef2652f1ab8211c4c34",
-      "b7f90662d6570b4015f88dd166753897ad867f7047310e952447274110431ae2",
-      "8d74664fb14ab77e3f604c87e95f39939b48c9287b6abae3067db1293b2120c2",
-      "fd633a13166b190210f638eeb426b8ad7eb88657f112fd6c40a41f3754610715",
-      "207ef969d3d16513e3e220a8b1d5bc4bd4f8d114312eb954067d54b9b88861ed",
-      "829e72ddb841da4083d8b7580accb56f7132e114583ea395dc5ac9afc66d9a33",
-      "ffc77d91f5bc7fe494f794fe9d605fc3e005710d9c984deae8dd28b2ea4182b3",
-      "7e0ea6c9c968519bb1e239b34fd36e032907dece22f9e82d3cada596ff66be41",
-      "87971b240e08af457dd339b300e63387c546b511b33ad2b82eb81a2f27794ccf",
-      "0979e81e2bdbd6c16c41b07d5d82078f5713a8325c5596e1b8bc6601c15da6eb"
     ],
     "a05fd7be7eb542d4": [
       "fd04b5dd908128e38f7644e2e7352224f489326e805f482c6d64702225fe1acb",
@@ -11826,19 +11827,6 @@
       "ac5ff9805c1aaf2df07b63e1d8ca28d4c7d9ebf82a30c295dd9016bf8050385b",
       "468e1636af6bd81de82661d16e3b65c22a439996a1cd7cc836135bf08b3c3599"
     ],
-    "c1f21b18111e3fb8": [
-      "872a0cc8b1baf4b96ac22802c23dab3a9637e9a7ff3cb19b991f153227376ed8",
-      "b7143d123085acb9f5072298fde593944b8308a0317e8afc232e6fc45c8a5595",
-      "1d53ac2be132f12f682a3cf930a626768414902c3f0ccda6dffa9d0e9bdb5d63",
-      "411bfa2de85ef8339a49588cb392bf26d5f9f320b183212dbce756e443db1849",
-      "ddf32ba10b2d2009c0ef5bad16ab072974e642de7a668608970bdad76dc0ba9e",
-      "a2f2c2c1a0aa1638182978de4b6dc7ee276699667562d9c60f973192c1329db2",
-      "3a496b7242aaf89a47c8886415a5461fb637bf1b880f6f0fe3f3ebcf3b4d15ab",
-      "3b31f54a8d3f4c2c579c683a3f9a011d39eeb629a39c1e8d8cd78ca71b594af8",
-      "66c347143e28f25aeeec623458ffbd9ee184af029bd36318ae44e3233354da5a",
-      "87634b79cadaabe4f70fa52b72defdd1c96ff4eac97daa5a691b849c5b5c50c1",
-      "52a1554d71b9aa9648673b5492d1a89e190f86a27328c8cb81fe9d7bc52c4f0c"
-    ],
     "c231bf8f074a1003": [
       "1f83a300bb0e06accc0d3a03157be648b32d3bbf1e8e4f167af4ea09fb70c3f0",
       "08ef9bcef6dae3077bc077e7b97384c1be6ffd0092b4743506560ace41e31d3c",
@@ -13412,6 +13400,19 @@
       "019b36b7b65c8ad124031fbd44aa6e861c687c3e195d4f130466b2f411740fe1",
       "2dc5c2976190b1853641607332689daf06fc0dd3415b6bad8b70b6f06a2ddfdc",
       "af19416e3ef8465a838e3ce1ebeacf2198c4eb0409af5f06c344209d0ab14b70"
+    ],
+    "dc9d8c93dad8f1f7": [
+      "4d543cbaab9e409bf90bee6a6d29f20fcb8fc0cd786906c2be076d9b1db4f244",
+      "a698ce1a20ba1d43eba22867662df0337cfcf4c877c61ef2652f1ab8211c4c34",
+      "b7f90662d6570b4015f88dd166753897ad867f7047310e952447274110431ae2",
+      "8d74664fb14ab77e3f604c87e95f39939b48c9287b6abae3067db1293b2120c2",
+      "fd633a13166b190210f638eeb426b8ad7eb88657f112fd6c40a41f3754610715",
+      "207ef969d3d16513e3e220a8b1d5bc4bd4f8d114312eb954067d54b9b88861ed",
+      "0d18dd573390044f7db73767a2aaaee0e459c1957942a3d80a85ce7dab225f7f",
+      "829e72ddb841da4083d8b7580accb56f7132e114583ea395dc5ac9afc66d9a33",
+      "ffc77d91f5bc7fe494f794fe9d605fc3e005710d9c984deae8dd28b2ea4182b3",
+      "87971b240e08af457dd339b300e63387c546b511b33ad2b82eb81a2f27794ccf",
+      "0979e81e2bdbd6c16c41b07d5d82078f5713a8325c5596e1b8bc6601c15da6eb"
     ],
     "dcae901e19dbd01a": [
       "09b07be2838c4d4481bf493fa9a0655d632dcf0b54f0abba2d1d3bb1a2612720",
@@ -15489,7 +15490,7 @@
         "ci:regression"
       ],
       "fileCount": 1301,
-      "titleCount": 11404,
+      "titleCount": 11405,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15950,7 +15951,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
-        "test/unit/attestation/response_mirror_era.test.js": "a022827ea0a899bb",
+        "test/unit/attestation/response_mirror_era.test.js": "dc9d8c93dad8f1f7",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
         "test/unit/attestation/round/attestation_round_000_setconsensus_getroundstate.test.js": "44031a8ca8f45c3b",
         "test/unit/attestation/round/attestation_round_003_evictstaleseen.test.js": "e68dbe77f4986560",
@@ -16331,7 +16332,7 @@
         "test/unit/hub/xchain_hub_suite/xchain_hub_04_pure_helpers_close.test.js": "9da0bf6bb705b91b",
         "test/unit/hub/xchain_hub_suite/xchain_hub_05_round_finalized_validator_set_freshness_slashstaticvset1.test.js": "10fd90dc5cf52cdd",
         "test/unit/hub/xchain_hub_suite/xchain_hub_06_start_attestation_signer_wiring.test.js": "f8c92c806116acc6",
-        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "c1f21b18111e3fb8",
+        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "9a4c84bfdbce8cea",
         "test/unit/job_liveness/job_liveness_guards.test.js": "e0ca9e1efcec8107",
         "test/unit/lib/admission_height/read_sets.test.js": "31a11e269fc6b609",
         "test/unit/lib/chain_signer_admission.test.js": "e027ad073d60aa2c",
@@ -16850,7 +16851,7 @@
     },
     "test": {
       "fileCount": 1301,
-      "titleCount": 11404,
+      "titleCount": 11405,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17311,7 +17312,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
-        "test/unit/attestation/response_mirror_era.test.js": "a022827ea0a899bb",
+        "test/unit/attestation/response_mirror_era.test.js": "dc9d8c93dad8f1f7",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
         "test/unit/attestation/round/attestation_round_000_setconsensus_getroundstate.test.js": "44031a8ca8f45c3b",
         "test/unit/attestation/round/attestation_round_003_evictstaleseen.test.js": "e68dbe77f4986560",
@@ -17692,7 +17693,7 @@
         "test/unit/hub/xchain_hub_suite/xchain_hub_04_pure_helpers_close.test.js": "9da0bf6bb705b91b",
         "test/unit/hub/xchain_hub_suite/xchain_hub_05_round_finalized_validator_set_freshness_slashstaticvset1.test.js": "10fd90dc5cf52cdd",
         "test/unit/hub/xchain_hub_suite/xchain_hub_06_start_attestation_signer_wiring.test.js": "f8c92c806116acc6",
-        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "c1f21b18111e3fb8",
+        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "9a4c84bfdbce8cea",
         "test/unit/job_liveness/job_liveness_guards.test.js": "e0ca9e1efcec8107",
         "test/unit/lib/admission_height/read_sets.test.js": "31a11e269fc6b609",
         "test/unit/lib/chain_signer_admission.test.js": "e027ad073d60aa2c",
@@ -18157,7 +18158,7 @@
     },
     "test:all": {
       "fileCount": 1392,
-      "titleCount": 12320,
+      "titleCount": 12321,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18709,7 +18710,7 @@
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_rank.test.js": "4eaf503d63f12fff",
         "test/unit/attestation/response_mirror/attestation_response_mirror_signer_set_converge.test.js": "de26bd8da245051a",
         "test/unit/attestation/response_mirror/seed_undelivered.test.js": "ea50144cdbf839c6",
-        "test/unit/attestation/response_mirror_era.test.js": "a022827ea0a899bb",
+        "test/unit/attestation/response_mirror_era.test.js": "dc9d8c93dad8f1f7",
         "test/unit/attestation/round/attestation_round.test.js": "04b223945eb67bc5",
         "test/unit/attestation/round/attestation_round_000_setconsensus_getroundstate.test.js": "44031a8ca8f45c3b",
         "test/unit/attestation/round/attestation_round_003_evictstaleseen.test.js": "e68dbe77f4986560",
@@ -19090,7 +19091,7 @@
         "test/unit/hub/xchain_hub_suite/xchain_hub_04_pure_helpers_close.test.js": "9da0bf6bb705b91b",
         "test/unit/hub/xchain_hub_suite/xchain_hub_05_round_finalized_validator_set_freshness_slashstaticvset1.test.js": "10fd90dc5cf52cdd",
         "test/unit/hub/xchain_hub_suite/xchain_hub_06_start_attestation_signer_wiring.test.js": "f8c92c806116acc6",
-        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "c1f21b18111e3fb8",
+        "test/unit/hub/xchain_hub_suite/xchain_hub_07_chain_era_btc_route.test.js": "9a4c84bfdbce8cea",
         "test/unit/job_liveness/job_liveness_guards.test.js": "e0ca9e1efcec8107",
         "test/unit/lib/admission_height/read_sets.test.js": "31a11e269fc6b609",
         "test/unit/lib/chain_signer_admission.test.js": "e027ad073d60aa2c",
