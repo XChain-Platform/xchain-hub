@@ -121,6 +121,15 @@ function useHarness() {
 describe('startAttestation(): a chain-era ATTEST v7 never goes to DOGE', function () {
     useHarness();
 
+    it('reports no chain-era readiness gap on unarmed mainnet', async function () {
+        const { hub, err, send } = await bootAndSend('mainnet');
+
+        expect(err).to.equal(null);
+        expect(send).to.equal(null);
+        expect(gapErrors()).to.have.length(0);
+        expect(hub.attestationPublisher.getPublisherStats().chainEraBroadcastGap).to.equal(null);
+    });
+
     it('never hands a v7 to a DOGE-only HUB_SIGNER_MODULE; a testnet validator boots and names the gap at ERROR and on its stats', async function () {
         const doge = writeSigner('doge-only');
         process.env.HUB_SIGNER_MODULE = doge;
@@ -137,7 +146,7 @@ describe('startAttestation(): a chain-era ATTEST v7 never goes to DOGE', functio
 
     it('logs an ERROR naming the gap when a chain-era entry this validator leads meets no BTC broadcaster', async function () {
         process.env.HUB_SIGNER_MODULE = writeSigner('doge-leader');
-        const { hub } = await bootAndSend('mainnet');
+        const { hub } = await bootAndSend('testnet');
         logError.resetHistory();
 
         await hub.attestationPublisher.broadcastFinalized({ request: { block_index: 981500 } }, 'ab'.repeat(32), V7, 'ok');
@@ -181,7 +190,7 @@ describe('startAttestation(): a chain-era ATTEST v7 reaches a BTC broadcaster', 
         const btc = writeSigner('btc-only', ['BTC']);
         process.env.HUB_SIGNER_MODULE = btc;
 
-        const { err } = await bootAndSend('mainnet');
+        const { err } = await bootAndSend('testnet');
 
         expect(err).to.equal(null);
         expect(v7Calls(btc)).to.have.length(1);
