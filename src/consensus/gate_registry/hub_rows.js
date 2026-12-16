@@ -207,6 +207,19 @@ addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_
     regtest: 0,
 });
 
+// Read stale-replay anchor statuses under the indexer's existing reward-derive gate.
+addGate('anchor_replay_status_node_class_activation.ANCHOR_REPLAY_STATUS_NODE_CLASS_ACTIVATION', 'height', {
+    mainnet: 981500,
+    'BTC:mainnet': 981500,
+    'LTC:mainnet': 3235500,
+    'DOGE:mainnet': 6512500,
+    'BTC:testnet': 166300,
+    'LTC:testnet': 5162100,
+    'DOGE:testnet': 68166900,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 addGate('anchor/publisher/bundle_done.BUNDLE_DONE_PUBLISHER_BIND_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: 157073, regtest: 0 });
 
 addGate('anchor/snapshot_checkpoint/engine.SNAPSHOT_CHECKPOINT_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });

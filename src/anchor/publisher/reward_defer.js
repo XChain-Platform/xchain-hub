@@ -28,6 +28,7 @@ const {
 } = require('../anchor_proof_binding.js');
 const { activeAt } = require('../../consensus/gate_registry.js');
 const { isPinnedEntry, legacyPinGateState, judgeWithLegacyPin } = require('./legacy_reward_pin.js');
+const { judgeWithReplayNodeClass } = require('./deferred_drain/replay_node_class.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -48,7 +49,7 @@ function archiveRowTerminated(a, e){
     if(!REWARD_FAMILY_VERSIONS.archive.includes(Number(a.version))) return false;
     let network = String(e.network || '');
     let publisher = String(e.publisher || '').toLowerCase();
-    if(!isRewardCandidateRow(a, network, publisher)) return false;
+    if(!isRewardCandidateRow(a, network, publisher, e.replayNodeClass)) return false;
     return archiveTermActive(network, 'DOGE', a.block_index_doge);
 }
 
@@ -226,6 +227,7 @@ module.exports = {
             minConfirmations: (minConfirmations != null) ? Number(minConfirmations) : this.dogeConfirmations
         };
         if(String(expect.rewardType) === 'anchor_archive' && archiveTermActive(String(expect.network || ''), 'BTC', expect.snapshotBlock)) return 'rejected';
+        const judge = (rows, wanted) => judgeWithLegacyPin(this, rows, wanted, screenLegacy, judgeDrainAnchors, logger);
         let txid = String(e.txid).toLowerCase();
         let anchors = [];
         let after = null;
@@ -236,16 +238,19 @@ module.exports = {
             try {
                 r = await this.indexerCall('DOGE', 'getanchorconfirmations', params);
             } catch(err){
-                if(err && /^no indexer url for /.test(err.message)) return await judgeWithLegacyPin(this, [], expect, screenLegacy, judgeDrainAnchors, logger);
+                if(err && /^no indexer url for /.test(err.message))
+                    return await judgeWithReplayNodeClass(this, [], expect, judge, logger);
                 throw err;
             }
-            if(r && r.exists && r.anchors === undefined) return await judgeWithLegacyPin(this, [], expect, screenLegacy, judgeDrainAnchors, logger);
+            if(r && r.exists && r.anchors === undefined)
+                return await judgeWithReplayNodeClass(this, [], expect, judge, logger);
             if(!r || !Array.isArray(r.anchors)) return 'unknown';
             // Defer when the FIRST page shows no anchor: the DOGE indexer may simply be behind.
             // A later page may be empty, and the rows already walked are judged, as the indexer does.
             if(page === 0 && (!r.exists || r.anchors.length === 0)) return 'unknown';
             anchors = anchors.concat(r.anchors);
-            if(r.truncated !== true) return await judgeWithLegacyPin(this, anchors, expect, screenLegacy, judgeDrainAnchors, logger);
+            if(r.truncated !== true)
+                return await judgeWithReplayNodeClass(this, anchors, expect, judge, logger);
             // Defer when a truncated page gives no usable cursor, or one that does not advance.
             let next = parseAnchorCursor(r.next_after_action_index);
             if(!Number.isInteger(next) || next < 0 || (after !== null && next <= after)){
