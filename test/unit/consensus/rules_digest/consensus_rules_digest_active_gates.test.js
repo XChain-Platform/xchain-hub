@@ -112,10 +112,9 @@ function registerPinnedDigestTest() {
             delete process.env.XC_MIRROR_ADMISSION_ACTIVATION;
             for (const [p] of saved) delete require.cache[p];
             const fresh = require('../../../../src/consensus_rules_digest.js');
-            // REGENERATED 2026-12-14: TOKEN_BRIDGE_ACTIVATION mainnet re-keyed
-            // one block above the fresh BTC and DOGE genesis snapshot heights.
+            // REGENERATED 2026-12-16: ATTEST v7 chain responses unarmed on mainnet.
             expect(fresh.computeConsensusRulesDigest().digest)
-                .to.equal('81b1ff2f31ee073aba23db227c8fced494ecce26d175be00aa76e91fbfdd45c5',
+                .to.equal('6f698c7a06d3109150789c1788d7e76b8ce792d9526bc67f17561406e36e3751',
                     'the consensus rules digest moved; a gate was added, removed, reordered or re-armed');
         } finally {
             for (const [p, mod] of saved) { if (mod === undefined) delete require.cache[p]; else require.cache[p] = mod; }

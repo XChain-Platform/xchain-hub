@@ -1,5 +1,5 @@
 {
-  "consensus_rules_digest": "81b1ff2f31ee073aba23db227c8fced494ecce26d175be00aa76e91fbfdd45c5",
+  "consensus_rules_digest": "6f698c7a06d3109150789c1788d7e76b8ce792d9526bc67f17561406e36e3751",
   "consensus_rules_gates": {
     "anchor_reward_activation.ANCHOR_REWARD_ACTIVATION": "{\"mainnet\":961000,\"regtest\":0,\"testnet\":0}",
     "anchor_reward_activation.ARCHIVE_REWARD_ACTIVATION": "{\"mainnet\":963000,\"regtest\":0,\"testnet\":0}",
@@ -51,7 +51,7 @@
     "archive_rollcall_presence_activation.ARCHIVE_ROLLCALL_PRESENCE_ACTIVATION": "{\"BTC:testnet\":158557,\"DOGE:testnet\":68035864,\"LTC:testnet\":4949697,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
     "checkpoint_supersede_activation.CHECKPOINT_SUPERSEDE_ACTIVATION": "{\"BTC:testnet\":158557,\"DOGE:testnet\":68035864,\"LTC:testnet\":4949697,\"mainnet\":0,\"regtest\":0,\"testnet\":9999999999}",
     "revive_discriminator_activation.REVIVE_DISCRIMINATOR_ACTIVATION": "{\"BTC:testnet\":165450,\"DOGE:testnet\":68153400,\"LTC:testnet\":5155700,\"mainnet\":0,\"regtest\":0,\"testnet\":165450}",
-    "attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION": "{\"BTC:mainnet\":981500,\"BTC:testnet\":166300,\"mainnet\":9999999999,\"regtest\":0,\"testnet\":9999999999}"
+    "attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION": "{\"BTC:mainnet\":9999999999,\"BTC:testnet\":166300,\"mainnet\":9999999999,\"regtest\":0,\"testnet\":9999999999}"
   },
   "gate_key_count": 51,
   "absent_gates": [],

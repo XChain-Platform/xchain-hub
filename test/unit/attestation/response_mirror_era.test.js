@@ -60,6 +60,11 @@ function registerNetworkEraTests(network){
         }
         let chain = gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY);
         let c = chain['BTC:' + network] === undefined ? chain[network] : chain['BTC:' + network];
+        if (c === gateRegistry.UNARMED) {
+            expect(isChainEraRequest(network, gateRegistry.UNARMED - 1)).to.equal(false);
+            expect(isMirrorEraRequest(network, gateRegistry.UNARMED - 1)).to.equal(true);
+            return;
+        }
         expect(isMirrorEraRequest(network, t)).to.equal(t < c);
         expect(isMirrorEraRequest(network, t + 1)).to.equal(t + 1 < c);
         if (t > 0) expect(isMirrorEraRequest(network, t - 1)).to.equal(false);
@@ -91,13 +96,13 @@ describe('ATTEST response mirror era: one predicate for publisher, mirror and co
 
     for (const network of NETWORKS) registerNetworkEraTests(network);
 
-    it('reads chain era with coin BTC while bare mainnet and testnet stay unarmed', () => {
+    it('keeps mainnet chain responses unarmed and preserves the testnet boundary', () => {
         expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).mainnet).to.equal(9999999999);
         expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY).testnet).to.equal(9999999999);
-        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY)['BTC:mainnet']).to.equal(981500);
+        expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY)['BTC:mainnet']).to.equal(9999999999);
         expect(gateRegistry.get(ATTEST_CHAIN_RESPONSE_KEY)['BTC:testnet']).to.equal(166300);
-        expect(isChainEraRequest('mainnet', 981499)).to.equal(false);
-        expect(isChainEraRequest('mainnet', 981500)).to.equal(true);
+        expect(isChainEraRequest('mainnet', 981500)).to.equal(false);
+        expect(isChainEraRequest('mainnet', gateRegistry.UNARMED - 1)).to.equal(false);
         expect(isChainEraRequest('testnet', 166299)).to.equal(false);
         expect(isChainEraRequest('testnet', 166300)).to.equal(true);
     });
