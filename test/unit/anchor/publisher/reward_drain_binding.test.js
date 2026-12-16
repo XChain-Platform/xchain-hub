@@ -68,6 +68,16 @@ describe('reward drain: txid binding', function () {
         expect(pub._deferredRewardAttest.size).to.equal(0);
     });
 
+    it('writes the row for stale replay evidence after the replay node-class gate', async function () {
+        let pub = makePub([anchorRow({
+            status: 'invalid: CHECKPOINT_SEQ (stale; replay of an older checkpoint)'
+        })]);
+        queue(pub);
+        await pub.runRewardAttestDrain();
+        expect(pub.written).to.deep.equal([TXID]);
+        expect(pub._deferredRewardAttest.size).to.equal(0);
+    });
+
     it('drops the entry and writes nothing when the txid belongs to another publisher', async function () {
         let pub = makePub([anchorRow({ publisher: OTHER })]);
         queue(pub);

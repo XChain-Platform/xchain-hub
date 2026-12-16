@@ -128,6 +128,21 @@ describe('reward drain: archive fold-term screen', function () {
         expect(pub._deferredRewardAttest.size).to.equal(0);
     });
 
+    it('screens a gated stale-replay archive row that landed past the term', async function () {
+        const anchors = [archiveRow({
+            status: 'invalid: MATCH_BATCH_SEQ (stale; replay of an older archive)',
+            block_index_doge: DOGE_PAST_TERM
+        })];
+        const pub = makePub(anchors);
+        pub.indexerCall = async (coin) => coin === 'BTC'
+            ? { network: 'testnet', block_index: 166306 }
+            : { exists: true, anchors, truncated: false };
+        pub._deferredRewardAttest.set('k', entry());
+        await pub.runRewardAttestDrain();
+        expect(pub.written).to.deep.equal([]);
+        expect(pub._deferredRewardAttest.size).to.equal(0);
+    });
+
     it('still writes an archive reward whose anchor landed below the term', async function () {
         let pub = await drain([archiveRow()]);
         expect(pub.written).to.deep.equal([TXID]);

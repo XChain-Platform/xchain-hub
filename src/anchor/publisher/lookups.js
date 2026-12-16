@@ -23,7 +23,8 @@
 'use strict';
 
 const axios = require('axios');
-const { NODE_CLASS_DEPENDENT_STATUS } = require('../anchor_proof_binding.js');
+const { REPLAY_STALE_STATUS, isNodeClassStatus } = require('../anchor_proof_binding.js');
+const { replayNodeClassGateState } = require('./replay_node_class.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -99,6 +100,10 @@ module.exports = {
                          ' @ ' + cp.block_index + '/' + cp.checkpoint_seq + ': ' + (e && e.message));
             return 'unreachable';
         }
+        if(want.allowNodeClassStatus === true && REPLAY_STALE_STATUS.test(String((res && res.status) || ''))){
+            const state = await replayNodeClassGateState(this, cp.network, logger);
+            want = Object.assign({}, want, { replayNodeClass: state === 'on' });
+        }
         return this.anchorActionVerdict(res, cp, want, wantTxid);
     },
 
@@ -117,7 +122,7 @@ module.exports = {
         }
         let status = String(res.status || '');
         if(/^invalid/i.test(status) &&
-           !(want.allowNodeClassStatus === true && NODE_CLASS_DEPENDENT_STATUS.test(status))) return 'rejected:status';
+           !(want.allowNodeClassStatus === true && isNodeClassStatus(status, want.replayNodeClass))) return 'rejected:status';
         if(!(Number(res.confirmations) >= this.dogeConfirmations)) return 'shallow';
         // Re-check the binding client-side. The indexer already filtered, so this only
         // fires against an indexer that ignored the filter (pre-upgrade) or answered
