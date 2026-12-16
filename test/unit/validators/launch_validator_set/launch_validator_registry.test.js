@@ -5,9 +5,9 @@
 
 const { expect } = require('chai');
 const sinon = require('sinon');
-const Validators = require('../../../src/hub/validators.js');
-const gateRegistry = require('../../../src/consensus/gate_registry.js');
-const launchSet = require('../../../src/consensus/launch_validator_set.js');
+const Validators = require('../../../../src/hub/validators.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
+const launchSet = require('../../../../src/consensus/launch_validator_set.js');
 
 const LISTED = gateRegistry.get(launchSet.PUBKEYS)[0];
 const OUTSIDER = '02'.repeat(32);

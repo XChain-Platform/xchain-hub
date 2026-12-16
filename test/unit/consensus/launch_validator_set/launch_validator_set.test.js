@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const { expect } = require('chai');
-const ValidatorIdentity = require('../../../src/validators/identity.js');
-const gateRegistry = require('../../../src/consensus/gate_registry.js');
-const swq = require('../../../src/consensus/stake_weighted_quorum.js');
-const launchSet = require('../../../src/consensus/launch_validator_set.js');
+const ValidatorIdentity = require('../../../../src/validators/identity.js');
+const gateRegistry = require('../../../../src/consensus/gate_registry.js');
+const swq = require('../../../../src/consensus/stake_weighted_quorum.js');
+const launchSet = require('../../../../src/consensus/launch_validator_set.js');
 
 const LISTED = gateRegistry.get(launchSet.PUBKEYS)[0];
 const OUTSIDER_IDENTITY = new ValidatorIdentity('11'.repeat(32));
@@ -47,7 +47,9 @@ describe('mainnet launch validator set', function () {
         expect(launchSet.filterValidators(rows(), 'testnet', 980200)).to.have.length(2);
         expect(launchSet.filterValidators(rows(), 'regtest', 980200)).to.have.length(2);
     });
+});
 
+describe('mainnet launch validator set', function () {
     it('fails closed for invalid or non-numeric mainnet heights', function () {
         const heights = [null, undefined, NaN, '', '980200'];
         for (const height of heights) {
