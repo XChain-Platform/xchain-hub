@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-17
+
+### Added
+
+- Mainnet validator weight counts only the five launch signing keys from BTC block 980,200 until a later release lifts the limit.
+
+### Changed
+
+- Bitcoin chain-era attestation responses are unarmed on mainnet, which keeps the mirror path.
+
+### Fixed
+
+- Reward attestations bind replayed anchor statuses under the indexer's gate and stay queued until that gate is proven.
+
 ## [1.0.4] - 2026-12-15
 
 ### Changed

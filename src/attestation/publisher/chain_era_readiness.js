@@ -27,6 +27,7 @@
 'use strict';
 
 const { isChainEraRequest } = require('../response_mirror_era.js');
+const gateRegistry = require('../../consensus/gate_registry');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -35,7 +36,7 @@ module.exports = {
     // True once some request block on this network is chain era, read through the
     // same predicate every publish decision uses.
     chainEraArmed(){
-        return isChainEraRequest(this.hub && this.hub.network, Number.MAX_SAFE_INTEGER);
+        return isChainEraRequest(this.hub && this.hub.network, gateRegistry.UNARMED - 1);
     },
 
     // The settings this publisher lacks for the armed chain era, or null when it is

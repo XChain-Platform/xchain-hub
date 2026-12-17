@@ -32,6 +32,9 @@ function setUpResponsibleWeightSnapshot() {
     const gates = {
         isRollcallGatesActive: (height, network) => network === 'regtest' && height >= 100
     };
+    const launchSet = proxyquire('../../../src/validators/capability_snapshot/launch_set.js', {
+        '../../consensus/gates/rollcall_gates_gate.js': gates
+    });
     post = sinon.stub().callsFake(async (url, body) => {
         const validators = body.params.rules_filtered === true ? FILTERED : RAW;
         return { data: { result: {
@@ -45,7 +48,7 @@ function setUpResponsibleWeightSnapshot() {
     });
     const CapabilitySnapshot = proxyquire('../../../src/validators/capability_snapshot.js', {
         axios: { post },
-        '../consensus/gates/rollcall_gates_gate.js': gates,
+        './capability_snapshot/launch_set.js': launchSet,
         '../observability': { getLogger: () => logger, '@global': true }
     });
     hub = {

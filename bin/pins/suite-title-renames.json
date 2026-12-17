@@ -5,6 +5,9 @@
   "test/integration/anchor/archive_quorum_tables_recovery.test.js": "test/unit/anchor/archive_quorum_tables_recovery.test.js",
   "test/unit/anchor/publisher/archive/orphaned_landing_cosign.test.js": "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js",
   "test/unit/anchor/publisher/archive/archive_coverage_selector_scope.test.js": "test/unit/anchor/publisher/archive/coverage/archive_coverage_selector_scope.test.js",
+  "test/unit/consensus/launch_validator_set.test.js": "test/unit/consensus/launch_validator_set/launch_validator_set.test.js",
+  "test/unit/validators/capability_snapshot/launch_validator_set.test.js": "test/unit/validators/launch_validator_set/capability_snapshot.test.js",
+  "test/unit/validators/launch_validator_registry.test.js": "test/unit/validators/launch_validator_set/launch_validator_registry.test.js",
   "note": "Title renames that ride a commit ahead of the deferred at1-suite-titles.json re-pin. Each entry is old title to new title, keyed by the file's current path.",
   "titles": {
     "test/unit/anchor/publisher/archive/binding/body_digest.test.js": {
@@ -265,7 +268,8 @@
     "test/unit/attestation/response_mirror_era.test.js": {
       "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on mainnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on mainnet at the chain-response gate",
       "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on testnet: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on testnet at the chain-response gate",
-      "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on regtest: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on regtest at the chain-response gate"
+      "ATTEST response mirror era: one predicate for publisher, mirror and consensus follows the registry row on regtest: on at and above the height, off below it and on an unarmed network": "ATTEST response mirror era: one predicate for publisher, mirror and consensus bounds the mirror interval on regtest at the chain-response gate",
+      "ATTEST response mirror era: one predicate for publisher, mirror and consensus reads chain era with coin BTC while bare mainnet and testnet stay unarmed": "ATTEST response mirror era: one predicate for publisher, mirror and consensus keeps mainnet chain responses unarmed and preserves the testnet boundary"
     },
     "test/unit/consensus/pbft/propose_stale_view.test.js": {
       "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166100 on testnet": "propose reset rule registry row ships the reset rule armed on mainnet and regtest and at BTC 166300 on testnet"
@@ -284,6 +288,9 @@
       "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability is untouched disarms on a hub whose identity is reachable only through getIdentity()": "PriceAggregator: derived capability snapshots (chain-only hub) a hub whose consensus path writes every capability derives only the coverage pair leaves the consensus-only pair alone on a hub whose identity is reachable only through getIdentity()",
       "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `price` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `price` beside its writer, and the other three",
       "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing skips `attestation` (its writer runs here) and derives the other three": "PriceAggregator: derived capability snapshots (chain-only hub) one covered capability disarms nothing still derives `attestation` beside its writer, and the other three"
+    },
+    "test/unit/anchor/publisher/reward/state_anchor_publisher_reward_confirm.test.js": {
+      "StateAnchorPublisher reward attestation confirm-then-write (#4456) keeps the strict status reject for callers that do not opt in (BUNDLE_DONE shape)": "StateAnchorPublisher reward attestation confirm-then-write (#4456) keeps strict callers gated while reward verification accepts active stale-replay status"
     }
   }
 }

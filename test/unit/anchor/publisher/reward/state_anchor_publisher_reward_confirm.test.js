@@ -174,15 +174,12 @@ function registerConfirmationCases() {
 // rejected:status survives to retry; the TTL expires a never-confirming entry.
 function registerRejectionCases() {
     it('retains the entry on rejected:status and still writes once it verifies', async function () {
-        // A shallow txid's decoded status can be a reorg-order artifact (e.g. the
-        // indexer's CHECKPOINT_SEQ replay guard firing against a competing anchor that
-        // has not yet settled), so 'rejected:status' must not be treated as a permanent
-        // forgery verdict the way 'rejected:mismatch'/'rejected:version' are: it has to
-        // survive to retry, exactly like 'rejected:txid' already does.
+        // Retain a rejected status while the shallow transaction settles.
+        // Retry it like a rejected txid instead of treating it as a permanent forgery.
         sinon.stub(arMod, 'isAnchorRewardDeriveActive').returns(true);
         const { pub, queries } = makeRewardPub();
         pub.deferRewardAttestation(entry());
-        pub.indexerCall = async () => onChain({ status: 'invalid: CHECKPOINT_SEQ (stale; replay of an older checkpoint)' });
+        pub.indexerCall = async () => onChain({ status: 'invalid: CHECKPOINT_SEQ (does not match SNAPSHOT_BLOCK)' });
         await pub.drainDeferredRewardAttest();
         expect(inserts(queries).length, 'no reward while the status verdict stands').to.equal(0);
         expect(pub._deferredRewardAttest.size, 'entry survives a rejected:status verdict').to.equal(1);
@@ -288,13 +285,13 @@ function registerNodeClassStatusCases() {
         expect(pub._deferredRewardAttest.size).to.equal(0);
     });
 
-    it('keeps the strict status reject for callers that do not opt in (BUNDLE_DONE shape)', async function () {
+    it('keeps strict callers gated while reward verification accepts active stale-replay status', async function () {
         const { pub } = makeRewardPub();
         pub.indexerCall = async () => onChain({ status: NODE_CLASS_STATUSES[0] });
         const strict = await pub.verifyAnchorOnChain(CP_ROW, { txid: TXID, rejectVersions: [1, 2] });
         expect(strict).to.equal('rejected:status');
         pub.indexerCall = async () => onChain({ status: 'invalid: CHECKPOINT_SEQ (stale; replay of an older checkpoint)' });
-        const deterministic = await pub.verifyAnchorOnChain(CP_ROW, { txid: TXID, version: 0, allowNodeClassStatus: true });
-        expect(deterministic, 'a deterministic invalid still rejects with the flag on').to.equal('rejected:status');
+        const gated = await pub.verifyAnchorOnChain(CP_ROW, { txid: TXID, version: 0, allowNodeClassStatus: true });
+        expect(gated, 'the regtest gate reads stale replay as node-class').to.equal('verified');
     });
 }
