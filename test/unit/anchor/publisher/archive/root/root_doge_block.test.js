@@ -71,6 +71,10 @@ describe('row-root batch DOGE block', function () {
         });
     });
 
+});
+
+// One suite title across two blocks keeps each block inside the function-length limit.
+describe('row-root batch DOGE block', function () {
     it('stores the DOGE block with a peer body fetched for an anchored batch', async function () {
         const body = { v: 1, network: 'regtest', batch_seq: 7, matches: [] };
         for (const [kind, row] of fixture.rows.slice(0, 3)) {
