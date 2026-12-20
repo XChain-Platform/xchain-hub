@@ -57,14 +57,14 @@ async function verifiedRootBody(publisher, data, mine, expected){
     if(commitment.rowCount !== expected.rowCount ||
        commitment.matchCount !== expected.matchCount ||
        commitment.rowRoot !== expected.rowRoot) return null;
-    if(typeof publisher.verifyArchiveRows === 'function'){
-        const verdict = await publisher.verifyArchiveRows(decoded.body,
-            Number(mine.snapshot_block), mine.network);
-        return verdict && verdict.ok === true ? decoded : null;
-    }
-    const verified = await publisher.verifyArchiveAgainstLocal(decoded.body,
+    const verdict = await publisher.verifyArchiveRows(decoded.body,
         Number(mine.snapshot_block), mine.network);
-    return verified ? decoded : null;
+    if(verdict && verdict.ok === true) return decoded;
+    // A deterministic per-row failure is answered with a signed refusal naming the rows,
+    // so the leader can quarantine them instead of retrying the same batch.
+    if(verdict && Array.isArray(verdict.refused) && verdict.refused.length)
+        publisher.broadcastArchiveRowRefusal(expected.batchSeq, verdict.refused, expected.rowRoot);
+    return null;
 }
 
 module.exports = {
@@ -109,7 +109,7 @@ module.exports = {
         });
     },
 
-    handleRootSign(envelope){
+    async handleRootSign(envelope){
         const d = envelope && envelope.data;
         const round = this._foldArchiveRound;
         if(!round || round.done || Number(round.form) !== 2 || !d) return;
@@ -117,6 +117,15 @@ module.exports = {
            String(d.row_root || '').toLowerCase() !== round.rowRoot) return;
         const pubkey = String(d.sig_pubkey || '').toLowerCase();
         if(!round.validators.some(member => member.pubkey === pubkey)) return;
+        if(Array.isArray(d.refused_rows)){
+            const rows = this.normalizedRefusedRows(d.refused_rows);
+            if(rows.length === 0) return;
+            if(!ValidatorIdentity.verify(
+                this.archiveRowRefusalCanonical(round.batchSeq, rows, round.rowRoot),
+                String(d.refusal_sig || ''), pubkey)) return;
+            await this.recordArchiveRowRefusal(round, pubkey, rows);
+            return;
+        }
         if(!ValidatorIdentity.verify(round.canonical, String(d.sig || ''), pubkey)) return;
         round.signatures.set(pubkey, String(d.sig));
         this.checkRootArchiveQuorum(round);

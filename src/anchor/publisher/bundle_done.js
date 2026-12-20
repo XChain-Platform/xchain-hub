@@ -46,9 +46,9 @@ module.exports = {
             case XANCARCHPUB_SIGN_REQ: this.handleArchiveAttestSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: XANCARCHPUB_SIGN_REQ error: ' + (e && e.message))); break;
             case XANCARCHPUB_SIGN:     this.handleArchiveAttestSign(envelope).catch(e => logger.error('StateAnchorPublisher: XANCARCHPUB_SIGN error: ' + (e && e.message)));         break;
             case XANCROOT_SIGN_REQ: this.handleRootSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: XANCROOT_SIGN_REQ error: ' + (e && e.message))); break;
-            case XANCROOT_SIGN: Promise.resolve(this.handleRootSign(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROOT_SIGN error: ' + (e && e.message))); break;
-            case XANCROWS_REQ: if(typeof this.handleRowsReq === 'function') Promise.resolve(this.handleRowsReq(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS_REQ error: ' + (e && e.message))); break;
-            case XANCROWS: if(typeof this.handleRows === 'function') Promise.resolve(this.handleRows(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS error: ' + (e && e.message))); break;
+            case XANCROOT_SIGN: this.handleRootSign(envelope).catch(e => logger.error('StateAnchorPublisher: XANCROOT_SIGN error: ' + (e && e.message))); break;
+            case XANCROWS_REQ: Promise.resolve(this.handleRowsReq(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS_REQ error: ' + (e && e.message))); break;
+            case XANCROWS: Promise.resolve(this.handleRows(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS error: ' + (e && e.message))); break;
             case XANCREWARD:           this.handleRewardAttestation(envelope).catch(e => logger.error('StateAnchorPublisher: XANCREWARD error: ' + (e && e.message)));               break;
         }
     },

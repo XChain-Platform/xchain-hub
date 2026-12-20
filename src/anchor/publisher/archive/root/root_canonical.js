@@ -13,9 +13,10 @@ const checkpointForms = require('../../../checkpoint_engine/canonical_forms.js')
 const { hasSupersedeFields } = require('../../../checkpoint_engine/supersede_suffix.js');
 const eq = require('../../../../consensus/equivocation_header.js');
 const { rootArchiveSuffix } = require('../../fold/wrapper_canonical.js');
+const { ROOT_ROUND_MARKER } = require('../../constants.js');
 
 function rootArchiveRoundId(checkpoint, batchSeq){
-    return checkpointForms.archiveRoundId(checkpoint, batchSeq) + '|R';
+    return checkpointForms.archiveRoundId(checkpoint, batchSeq) + '|' + ROOT_ROUND_MARKER;
 }
 
 function rootArchiveCanonical(checkpoint, batchSeq, rowCount, matchCount, rowRoot){

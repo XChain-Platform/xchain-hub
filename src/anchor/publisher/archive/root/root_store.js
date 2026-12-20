@@ -14,50 +14,18 @@
 
 'use strict';
 
-const crypto = require('crypto');
 const constants = require('../../constants.js');
+const { canonicalMerkle } = require('./merkle_source.js');
 const { getLogger } = require('../../../../observability');
 const logger = getLogger();
 
-const ROW_KINDS = [
-    'matches', 'calls', 'rewards', 'bridge_transfers', 'policy_snapshots',
-    'state_checkpoints', 'price_snapshots', 'price_tombstones', 'list_snapshots',
-    'capability_snapshots'
-];
 const ROOT = /^[0-9a-f]{64}$/;
 const AUTHOR = /^[A-Za-z0-9]{1,64}$/;
 const NETWORKS = new Set(['mainnet', 'testnet', 'regtest']);
 const STATUSES = new Set(['proposed', 'signed', 'anchored', 'abandoned']);
 const REQUEST_TTL_MS = 5 * 60 * 1000;
 const REQUEST_CAP = 128;
-const XANCROWS_REQ = constants.XANCROWS_REQ || 'XANCROWS_REQ';
-const XANCROWS = constants.XANCROWS || 'XANCROWS';
-
-function sha256(bytes) {
-    return crypto.createHash('sha256').update(bytes).digest();
-}
-
-function leafHash(kind, rowJson) {
-    const joined = Buffer.from(['XCAROW', '1', kind, rowJson].join('\0'), 'utf8');
-    return sha256(Buffer.concat([Buffer.from([0]), joined]));
-}
-
-function nodeHash(left, right) {
-    return sha256(Buffer.concat([Buffer.from([1]), left, right]));
-}
-
-function fixedRoot(leaves) {
-    const empty = sha256(Buffer.concat([Buffer.from([2]), Buffer.from('XCHAIN_EMPTY_LEAF')]));
-    let width = 1;
-    while (width < leaves.length) width *= 2;
-    let level = leaves.concat(Array.from({ length: width - leaves.length }, () => empty));
-    while (level.length > 1) {
-        const next = [];
-        for (let i = 0; i < level.length; i += 2) next.push(nodeHash(level[i], level[i + 1]));
-        level = next;
-    }
-    return level[0].toString('hex');
-}
+const { XANCROWS_REQ, XANCROWS, ANCHOR_ROOT_MAX_ROWS } = constants;
 
 function value(row, names) {
     return names.map(name => row && row[name] != null ? String(row[name]) : '');
@@ -83,19 +51,22 @@ function archiveMaterial(bodyJson) {
     let body;
     try { body = JSON.parse(bodyJson); } catch (_) { throw new Error('archive body is not valid JSON'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('archive body must be an object');
+    const merkle = canonicalMerkle();
     const rows = [];
-    for (const kind of ROW_KINDS) {
-        if (body[kind] === undefined) continue;
+    for (const kind of merkle.ARCHIVE_ROW_KINDS) {
+        if (body[kind] == null) continue;
         if (!Array.isArray(body[kind])) throw new Error('archive body ' + kind + ' must be an array');
         for (const row of body[kind]) {
             if (!row || typeof row !== 'object' || Array.isArray(row))
                 throw new Error('archive body ' + kind + ' contains a non-object row');
-            const rowJson = JSON.stringify(row);
-            rows.push({ kind, rowKey: rowKey(kind, row), rowJson, leafHash: leafHash(kind, rowJson) });
+            rows.push({ kind, rowKey: rowKey(kind, row), rowJson: JSON.stringify(row) });
         }
     }
     if (rows.length === 0) throw new Error('archive root batch has no rows');
-    return { body, rows, rowRoot: fixedRoot(rows.map(row => row.leafHash)) };
+    const leaves = merkle.archiveRowLeaves(body);
+    if (leaves.length !== rows.length) throw new Error('archive row enumeration differs from the canonical leaves');
+    rows.forEach((row, index) => { row.leafHash = leaves[index]; });
+    return { body, rows, rowRoot: merkle.toHex(merkle.fixedMerkleRoot(leaves)) };
 }
 
 function normalizedArchive(details, status) {
@@ -107,7 +78,7 @@ function normalizedArchive(details, status) {
     const matchCount = Number(details && (details.matchCount != null ? details.matchCount : details.match_count));
     if (!NETWORKS.has(network) || !ROOT.test(rowRoot) || !AUTHOR.test(author))
         throw new Error('archive root batch identity is invalid');
-    if (!Number.isSafeInteger(batchSeq) || batchSeq < 0 || !Number.isSafeInteger(rowCount) || rowCount < 1 ||
+    if (!Number.isSafeInteger(batchSeq) || batchSeq < 0 || !Number.isSafeInteger(rowCount) || rowCount < 1 || rowCount > ANCHOR_ROOT_MAX_ROWS ||
         !Number.isSafeInteger(matchCount) || matchCount < 0 || matchCount > rowCount || !STATUSES.has(status))
         throw new Error('archive root batch counts or status are invalid');
     return { network, rowRoot, author, batchSeq, rowCount, matchCount, status,

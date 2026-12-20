@@ -25,6 +25,7 @@ const crypto = require('crypto');
 const { archiveBodyDigestFields } = require('./content_binding/body_digest_gate.js');
 const { listIdsOf } = require('./list/list_rows_select.js');
 const archivePublishGate = require('../../archive_publish_gate.js');
+const { selfVerifiedArchive } = require('./quarantine.js');
 const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const { selectArchiveRoundInput } = require('./round_selection.js');
@@ -75,23 +76,13 @@ module.exports = {
         if(this.archiveEmptyAfterResolution(rows, rewardRows)) return this.archiveFlushStatus('none', 'empty_after_reward_resolution');
 
         let archive = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
-        const quarantineReady = this.db && typeof this.db.setAnchorRowQuarantine === 'function' &&
-            typeof this.db.doQuery === 'function' && this.db.pool;
-        const selfVerdict = quarantineReady ? await this.verifyArchiveRows(
-            JSON.parse(archive.json), Number(cp.snapshot_block), network) : { ok: true, refused: [] };
-        if(!selfVerdict.ok){
-            if(selfVerdict.refused.length === 0)
-                return this.archiveFlushStatus('none', 'self_verification_deferred');
-            await this.quarantineArchiveRows(network, selfVerdict.refused);
-            this.removeRefusedArchiveRows(rows, selfVerdict.refused);
-            rewardRows = rewardRows.filter(({ row }) => rows.rewards.includes(row));
-            if(this.archiveEmptyAfterResolution(rows, rewardRows))
-                return this.archiveFlushStatus('none', 'empty_after_quarantine');
-            archive = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
-            const remaining = await this.verifyArchiveRows(
-                JSON.parse(archive.json), Number(cp.snapshot_block), network);
-            if(!remaining.ok) return this.archiveFlushStatus('none', 'self_verification_deferred');
-        }
+        const verified = await selfVerifiedArchive.call(this, {
+            network, cp, rows, rewardRows, archive,
+            rebuild: remainingRewards => this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, remainingRewards)
+        });
+        if(verified.status) return this.archiveFlushStatus('none', verified.status);
+        archive = verified.archive;
+        rewardRows = verified.rewardRows;
         this.archiveRankLockReason = null;
         if(this.archiveRankLocked(cp, electionPubkeys, me, electionBlock, batchSeq,
                                   failoverOnly, JSON.parse(archive.json))) return this.archiveFlushStatus('none', this.archiveRankLockReason || 'rank_locked');

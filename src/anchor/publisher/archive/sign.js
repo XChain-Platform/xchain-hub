@@ -27,7 +27,7 @@ const ValidatorIdentity = require('../../../validators/identity.js');
 const StateCheckpointEngine = require('../../checkpoint_engine.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
-const { XANC_SIGN } = require('../constants.js');
+const { XANC_SIGN, XANCROOT_SIGN } = require('../constants.js');
 const { publisherRowRootGateReady } = require('./root/row_root.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
@@ -311,17 +311,34 @@ module.exports = {
         });
     },
 
-    broadcastArchiveRowRefusal(batchSeq, refused){
+    // A root-form refusal rides the root co-sign reply type and names its row root.
+    broadcastArchiveRowRefusal(batchSeq, refused, root){
         if(!this.peerManager || !this.identity) return;
         const rows = this.normalizedRefusedRows(refused);
         if(rows.length === 0) return;
-        this.peerManager.broadcast(XANC_SIGN, {
+        const rowRoot = root ? String(root) : null;
+        this.peerManager.broadcast(rowRoot ? XANCROOT_SIGN : XANC_SIGN, {
             batch_seq: Number(batchSeq),
             sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
             sig: '',
             refused_rows: rows,
-            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows))
+            ...(rowRoot ? { row_root: rowRoot } : {}),
+            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows, rowRoot))
         });
+    },
+
+    // Ends a round that a signed row refusal made unreachable. A root-form round settles its
+    // pending result so the bundle carries on without the archive; the legacy round is
+    // simply dropped.
+    endRefusedArchiveRound(round){
+        this._leaderRetryDue = true;
+        if(Number(round.form) === 2){
+            this.finishFoldArchiveRound(round, null);
+            return;
+        }
+        round.done = true;
+        if(round.timer){ clearTimeout(round.timer); round.timer = null; }
+        if(this._archiveRound === round) this._archiveRound = null;
     },
 
     async recordArchiveRowRefusal(round, pubkey, refused){
@@ -339,10 +356,7 @@ module.exports = {
             const source = (round.archiveBody && round.archiveBody[row.kind] || [])
                 .find(candidate => this.archiveRowKey(row.kind, candidate) === row.key);
             await this.quarantineArchiveRows(round.cp.network, [{ ...row, row: source || {} }]);
-            round.done = true;
-            if(round.timer){ clearTimeout(round.timer); round.timer = null; }
-            if(this._archiveRound === round) this._archiveRound = null;
-            this._leaderRetryDue = true;
+            this.endRefusedArchiveRound(round);
             logger.warn('StateAnchorPublisher: archive row refusal made quorum unreachable for kind=' +
                 row.kind + ' key=' + row.key + '; quarantined and abandoned batch ' + round.batchSeq);
             return;

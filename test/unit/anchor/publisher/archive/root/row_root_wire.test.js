@@ -3,48 +3,13 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-const crypto = require('crypto');
 const { expect } = require('chai');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher.js');
 const canonicalForms = require('../../../../../../src/anchor/publisher/canonical_forms.js');
 const checkpointForms = require('../../../../../../src/anchor/checkpoint_engine/canonical_forms.js');
 const { archiveRootCommitment } = require('../../../../../../src/anchor/publisher/archive/root/row_root.js');
 const { foldArchiveSuffix } = require('../../../../../../src/anchor/publisher/fold/wrapper_canonical.js');
-const { ANCHOR_BUNDLE_MAX_BYTES } = require('../../../../../../src/anchor/publisher/constants.js');
-
-const KINDS = ['matches', 'calls', 'rewards', 'bridge_transfers', 'policy_snapshots',
-    'state_checkpoints', 'price_snapshots', 'price_tombstones', 'list_snapshots',
-    'capability_snapshots'];
-
-function sha(bytes){ return crypto.createHash('sha256').update(bytes).digest(); }
-function leaf(bytes){ return sha(Buffer.concat([Buffer.from([0]), bytes])); }
-function node(left, right){ return sha(Buffer.concat([Buffer.from([1]), left, right])); }
-const empty = sha(Buffer.concat([Buffer.from([2]), Buffer.from('XCHAIN_EMPTY_LEAF')]));
-function join(fields){ return Buffer.from(fields.map(String).join('\0')); }
-function helpers(){
-    return {
-        archiveRowLeaves(body){
-            const leaves = [];
-            for(const kind of KINDS)
-                for(const row of (body[kind] || []))
-                    leaves.push(leaf(join(['XCAROW', '1', kind, JSON.stringify(row)])));
-            return leaves;
-        },
-        fixedMerkleRoot(leaves){
-            let layer = leaves.slice();
-            let width = 1;
-            while(width < layer.length) width *= 2;
-            while(layer.length < width) layer.push(empty);
-            while(layer.length > 1){
-                const next = [];
-                for(let index = 0; index < layer.length; index += 2)
-                    next.push(node(layer[index], layer[index + 1]));
-                layer = next;
-            }
-            return layer[0];
-        }
-    };
-}
+const { ANCHOR_BUNDLE_MAX_BYTES, ROOT_ROUND_MARKER } = require('../../../../../../src/anchor/publisher/constants.js');
 
 function hex(length, value = 'a'){ return value.repeat(length); }
 function signatures(count){
@@ -71,12 +36,12 @@ describe('StateAnchorPublisher row-root wire', function () {
             rewards: [{ reward_type: 'anchor_bundle' }],
             capability_snapshots: [{ signing_pubkey: '11' }]
         };
-        const commitment = archiveRootCommitment(body, helpers());
+        const commitment = archiveRootCommitment(body);
         expect(commitment.rowCount).to.equal(4);
         expect(commitment.matchCount).to.equal(2);
         expect(commitment.rowRoot).to.match(/^[0-9a-f]{64}$/);
         const reordered = Object.assign({}, body, { matches: body.matches.slice().reverse() });
-        expect(archiveRootCommitment(reordered, helpers()).rowRoot).not.to.equal(commitment.rowRoot);
+        expect(archiveRootCommitment(reordered).rowRoot).not.to.equal(commitment.rowRoot);
     });
 
     it('uses the disjoint root suffix and equivocation round marker', function () {
@@ -88,7 +53,7 @@ describe('StateAnchorPublisher row-root wire', function () {
             checkpoint_seq: 9, snapshot_block: 1
         });
         expect(canonicalForms.rootArchiveRoundId(checkpoint, 7))
-            .to.equal(checkpointForms.archiveRoundId(checkpoint, 7) + '|R');
+            .to.equal(checkpointForms.archiveRoundId(checkpoint, 7) + '|' + ROOT_ROUND_MARKER);
     });
 
     it('keeps five- and eight-signer root bundles inside the action budget', function () {

@@ -134,7 +134,7 @@ module.exports = {
     // An anchored batch is terminal: no update or retention path can lower this status.
     async updateAnchorRootBatchAnchored(network, rowRoot, anchorTxid, dogeBlock) {
         return this.doQuery(
-            "UPDATE anchor_root_batches SET status = 'anchored', anchor_txid = ?, doge_block = ? " +
+            "UPDATE anchor_root_batches SET status = 'anchored', anchor_txid = ?, doge_block = COALESCE(?, doge_block) " +
             'WHERE network = ? AND row_root = ?',
             [anchorTxid, dogeBlock, network, rowRoot]);
     },

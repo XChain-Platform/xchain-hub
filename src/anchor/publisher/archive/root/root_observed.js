@@ -40,6 +40,25 @@ module.exports = {
         return byProposer && byProposer.get(String(pubkey || '').toLowerCase()) || null;
     },
 
+    // A root-form head confirmed on chain: the body this hub already holds becomes anchored,
+    // and a hub that never saw the body asks its peers for it. The store accepts a peer
+    // body only when its count and root match the signed values.
+    async settleObservedRootArchive(d, sender){
+        const key = this.observedRootArchiveKey(Number(d.batch_seq), sender);
+        if(!key || !d.txid) return false;
+        const network = String(key.cp.network);
+        const held = await this.db.getAnchorRootBatch(network, key.row_root);
+        if(held && held.length){
+            await this.db.updateAnchorRootBatchAnchored(network, key.row_root, String(d.txid), null);
+            return true;
+        }
+        return this.requestRootArchiveRows({
+            network, row_root: key.row_root, author: String(sender).toLowerCase(),
+            batch_seq: Number(d.batch_seq), row_count: key.row_count,
+            match_count: key.match_count, anchor_txid: String(d.txid)
+        });
+    },
+
     async verifyRootArchiveOnChain(d, key){
         const wrapper = await this.verifyArchiveIdentityOnChain(
             key.cp, String(d.txid), { version: 3 });

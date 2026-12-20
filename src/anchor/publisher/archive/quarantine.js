@@ -56,9 +56,34 @@ module.exports = {
     archiveRowHash,
     normalizedRefusedRows,
 
-    archiveRowRefusalCanonical(batchSeq, rows){
+    // A refusal of a root-form round also names the row root, so it cannot be replayed
+    // against another leader's batch that reuses the same sequence number.
+    archiveRowRefusalCanonical(batchSeq, rows, rowRoot){
         const keys = normalizedRefusedRows(rows).map(row => row.kind + ':' + row.key);
+        if(rowRoot) return 'XANCROOTREF|' + String(batchSeq) + '|' + String(rowRoot) + '|' + keys.join('|');
         return 'XANCROWREF|' + String(batchSeq) + '|' + keys.join('|');
+    },
+
+    // Verifies a built archive against local state before it is proposed. Rows that fail
+    // deterministically are quarantined and dropped, the archive is rebuilt through the
+    // caller's own builder, and the rest still publishes. A verdict with no refused row is a
+    // deferral and a status names why the round must wait.
+    async selfVerifiedArchive({ network, cp, rows, rewardRows, archive, rebuild }){
+        const quarantineReady = this.db && typeof this.db.setAnchorRowQuarantine === 'function' &&
+            typeof this.db.doQuery === 'function' && this.db.pool;
+        const verdict = quarantineReady ? await this.verifyArchiveRows(
+            JSON.parse(archive.json), Number(cp.snapshot_block), network) : { ok: true, refused: [] };
+        if(verdict.ok) return { archive, rewardRows };
+        if(verdict.refused.length === 0) return { status: 'self_verification_deferred' };
+        await this.quarantineArchiveRows(network, verdict.refused);
+        this.removeRefusedArchiveRows(rows, verdict.refused);
+        const remainingRewards = rewardRows.filter(({ row }) => rows.rewards.includes(row));
+        if(this.archiveEmptyAfterResolution(rows, remainingRewards)) return { status: 'empty_after_quarantine' };
+        const rebuilt = await rebuild(remainingRewards);
+        const remaining = await this.verifyArchiveRows(
+            JSON.parse(rebuilt.json), Number(cp.snapshot_block), network);
+        if(!remaining.ok) return { status: 'self_verification_deferred' };
+        return { archive: rebuilt, rewardRows: remainingRewards };
     },
 
     async quarantineArchiveRows(network, refused){

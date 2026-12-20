@@ -11,27 +11,30 @@
 
 const gateRegistry = require('../../../../consensus/gate_registry.js');
 const { ANCHOR_ROOT_MAX_ROWS } = require('../../constants.js');
+const { canonicalMerkle } = require('./merkle_source.js');
 
 const ROW_ROOT_GATE = 'anchor_row_root_activation.ANCHOR_ROW_ROOT_ACTIVATION';
 const ROW_ROOT_REORG_CLEARANCE = 30;
 
-function merkleHelpers(){
-    return require('@dankest-llc/xchain-sdk/src/merkle.js');
+// Rows a body would commit, counted without hashing, so a builder can trim before it commits.
+function archiveRowTotal(body){
+    const kinds = canonicalMerkle().ARCHIVE_ROW_KINDS;
+    return kinds.reduce((total, kind) => total + (Array.isArray(body[kind]) ? body[kind].length : 0), 0);
 }
 
-function archiveRootCommitment(body, helpers){
-    const merkle = helpers || merkleHelpers();
+function archiveRootCommitment(body){
+    const merkle = canonicalMerkle();
     const leaves = merkle.archiveRowLeaves(body);
     const rowCount = leaves.length;
     const matchCount = Array.isArray(body && body.matches) ? body.matches.length : 0;
     if(rowCount < 1 || rowCount > ANCHOR_ROOT_MAX_ROWS)
         throw new RangeError('archive row count outside ANCHOR_ROOT_MAX_ROWS');
-    const root = merkle.fixedMerkleRoot(leaves);
+    const root = merkle.toHex(merkle.fixedMerkleRoot(leaves));
     return {
         leaves,
         rowCount,
         matchCount,
-        rowRoot: Buffer.isBuffer(root) ? root.toString('hex') : String(root).toLowerCase()
+        rowRoot: root
     };
 }
 
@@ -55,6 +58,7 @@ module.exports = {
     ROW_ROOT_GATE,
     ROW_ROOT_REORG_CLEARANCE,
     archiveRootCommitment,
+    archiveRowTotal,
     rowRootGateReady,
     publisherRowRootGateReady
 };

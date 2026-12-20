@@ -171,6 +171,9 @@ const ARCHIVE_CHAIN_BYTES_BUDGET = 90000;
 // Upper bound for every archive stream in one root batch, including derived capability
 // snapshots. This is deliberately above the sum of today's per-stream maxBatch caps.
 const ANCHOR_ROOT_MAX_ROWS = 10000;
+// The last token of a root-form equivocation round id. It keeps a root round disjoint from
+// the legacy round of the same batch, so one honest signer is never slashable across the two.
+const ROOT_ROUND_MARKER = 'R';
 
 module.exports = {
     ANCHOR_FLAG_DAY_REWARD_TYPES,
@@ -209,5 +212,6 @@ module.exports = {
     ARCHIVE_MAX_WIRE_B64_BYTES,
     ARCHIVE_MAX_CHAIN_TXS,
     ARCHIVE_CHAIN_BYTES_BUDGET,
-    ANCHOR_ROOT_MAX_ROWS
+    ANCHOR_ROOT_MAX_ROWS,
+    ROOT_ROUND_MARKER
 };

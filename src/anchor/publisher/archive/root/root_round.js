@@ -11,11 +11,15 @@
 
 const crypto = require('crypto');
 const canonicalForms = require('../../canonical_forms.js');
-const { archiveRootCommitment } = require('./row_root.js');
+const { archiveRootCommitment, archiveRowTotal } = require('./row_root.js');
+const { selfVerifiedArchive } = require('../quarantine.js');
+const { bftQuorumOrSingle } = require('../../../../lib/bft_quorum.js');
 const { listIdsOf } = require('../list/list_rows_select.js');
 const swq = require('../../../../consensus/stake_weighted_quorum.js');
 const { resolveQuorumNetwork } = require('../../../quorum_network.js');
-const { ARCHIVE_MAX_JSON_BYTES, XANCROOT_SIGN_REQ } = require('../../constants.js');
+const { ARCHIVE_MAX_JSON_BYTES, ANCHOR_ROOT_MAX_ROWS, XANCROOT_SIGN_REQ } = require('../../constants.js');
+const { getLogger } = require('../../../../observability');
+const logger = getLogger();
 
 function rootIds(rows, rewardRows){
     return {
@@ -48,10 +52,14 @@ function rootIds(rows, rewardRows){
 async function sizedRootArchive(ctx, network, batchSeq, rows, snapshotBlock, rewards){
     let archive = await ctx.buildArchive(network, batchSeq, rows.matches, snapshotBlock,
         rows.calls, rewards, rows);
-    while(Buffer.byteLength(archive.json, 'utf8') > ARCHIVE_MAX_JSON_BYTES){
-        const ratio = Buffer.byteLength(archive.json, 'utf8') / ARCHIVE_MAX_JSON_BYTES;
-        if(!ctx.trimTrailingArchiveRows(rows, ratio))
-            throw new Error('archive JSON exceeds root body limit');
+    // The body is bounded by bytes and by the one signed row-count cap; trimming drops
+    // trailing eligible rows and they ride the next batch.
+    const overBy = () => Math.max(
+        Buffer.byteLength(archive.json, 'utf8') / ARCHIVE_MAX_JSON_BYTES,
+        archiveRowTotal(JSON.parse(archive.json)) / ANCHOR_ROOT_MAX_ROWS);
+    while(overBy() > 1){
+        if(!ctx.trimTrailingArchiveRows(rows, overBy()))
+            throw new Error('archive exceeds the root body limits');
         rows.cappedOrTrimmed = true;
         archive = await ctx.buildArchive(network, batchSeq, rows.matches, snapshotBlock,
             rows.calls, rewards, rows);
@@ -71,6 +79,14 @@ async function storeRootBody(ctx, section, status){
     });
 }
 
+// A round that reached quorum keeps its body as signed. One that did not drops an
+// unsigned proposal so it can never be mistaken for a batch that may still anchor.
+async function settleRootBody(ctx, round, done){
+    if(done) return storeRootBody(ctx, round, 'signed');
+    if(ctx.db && typeof ctx.db.updateAnchorRootBatchAbandoned === 'function')
+        await ctx.db.updateAnchorRootBatchAbandoned(String(round.cp.network), round.rowRoot);
+}
+
 module.exports = {
     async collectRootArchive(group, network){
         await this.refreshOwnArchiveSeqFloor();
@@ -85,10 +101,20 @@ module.exports = {
         if(this.archiveRoundIntentHeld(await this.getLiveArchiveIntent(network), network)) return null;
         const batchSeq = await this.getNextBatchSeq();
         if(this.ownArchiveSeqFloorUnknown() || this.foldSeqSpentByOwnAddress(batchSeq)) return null;
-        const rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
+        let rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
         if(this.archiveEmptyAfterResolution(rows, rewardRows)) return null;
-        const archive = await sizedRootArchive(this, network, batchSeq, rows,
+        let archive = await sizedRootArchive(this, network, batchSeq, rows,
             cp.snapshot_block, rewardRows);
+        const verified = await selfVerifiedArchive.call(this, {
+            network, cp, rows, rewardRows, archive,
+            rebuild: remaining => sizedRootArchive(this, network, batchSeq, rows, cp.snapshot_block, remaining)
+        });
+        if(verified.status){
+            logger.info('StateAnchorPublisher: root archive deferred: ' + verified.status);
+            return null;
+        }
+        archive = verified.archive;
+        rewardRows = verified.rewardRows;
         const body = JSON.parse(archive.json);
         const commitment = archiveRootCommitment(body);
         const signingSet = await this.archiveSigningSet(cp);
@@ -110,6 +136,7 @@ module.exports = {
             form: 2, cp, batchSeq, wrapperSectionIndex, canonical,
             rowRoot: commitment.rowRoot, rowCount: commitment.rowCount,
             matchCount: commitment.matchCount, count: commitment.matchCount,
+            archiveBody: body, quorum: bftQuorumOrSingle(validators.length, 1),
             bodyJson: archive.json, archive_b64: this.archiveWire(archive.json).b64,
             chunks: [], signatures, validators,
             weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
@@ -140,6 +167,8 @@ module.exports = {
             sig: this.identity.sign(round.canonical)
         };
         this.peerManager.broadcast(XANCROOT_SIGN_REQ, request);
+        round.result.then(done => settleRootBody(this, round, done)).catch(error =>
+            logger.warn('StateAnchorPublisher: root body bookkeeping failed: ' + (error && error.message)));
         round.timer = setTimeout(() => this.finishFoldArchiveRound(round, null), waitMs);
         if(round.timer.unref) round.timer.unref();
         this.checkRootArchiveQuorum(round);

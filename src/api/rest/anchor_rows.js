@@ -11,27 +11,14 @@
 
 'use strict';
 
-const crypto = require('crypto');
 const nodeUtil = require('node:util');
+const { canonicalMerkle } = require('../../anchor/publisher/archive/root/merkle_source.js');
 
 const ROOT = /^[0-9a-f]{64}$/;
 const UINT = /^(?:0|[1-9]\d*)$/;
 const NETWORKS = new Set(['mainnet', 'testnet', 'regtest']);
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
-
-function sha256(bytes) {
-    return crypto.createHash('sha256').update(bytes).digest();
-}
-
-function nodeHash(left, right) {
-    return sha256(Buffer.concat([Buffer.from([1]), left, right]));
-}
-
-function leafHash(kind, rowJson) {
-    const joined = Buffer.from(['XCAROW', '1', kind, rowJson].join('\0'), 'utf8');
-    return sha256(Buffer.concat([Buffer.from([0]), joined]));
-}
 
 function pathParams(req) {
     const network = String(req.params.network || '');
@@ -61,32 +48,31 @@ function oneBatch(rows) {
     return Array.isArray(rows) && rows.length ? rows[0] : null;
 }
 
+// Rebuilds the batch body from the stored rows in leaf order and proves one leaf with
+// the canonical helpers. Every stored leaf hash must equal the canonical hash of its
+// stored row, so a damaged row or leaf is an error and never a served proof.
 function proofFromRows(rows, rowCount, leafIndex) {
     if (!Array.isArray(rows) || rows.length !== rowCount) throw new Error('stored row count mismatch');
-    const leaves = [];
-    for (let index = 0; index < rows.length; index++) {
-        const row = rows[index];
+    const merkle = canonicalMerkle();
+    const body = {};
+    rows.forEach((row, index) => {
         if (Number(row.leaf_index) !== index || !ROOT.test(String(row.leaf_hash)))
             throw new Error('stored leaf sequence is invalid');
-        const hash = leafHash(String(row.kind), String(row.row_json));
-        if (hash.toString('hex') !== String(row.leaf_hash)) throw new Error('stored leaf hash mismatch');
-        leaves.push(hash);
-    }
-    const empty = sha256(Buffer.concat([Buffer.from([2]), Buffer.from('XCHAIN_EMPTY_LEAF')]));
-    let width = 1;
-    while (width < rowCount) width *= 2;
-    let level = leaves.concat(Array.from({ length: width - rowCount }, () => empty));
-    let cursor = leafIndex;
-    const siblings = [];
-    while (level.length > 1) {
-        siblings.push(level[cursor ^ 1].toString('hex'));
-        const next = [];
-        for (let index = 0; index < level.length; index += 2)
-            next.push(nodeHash(level[index], level[index + 1]));
-        level = next;
-        cursor = Math.floor(cursor / 2);
-    }
-    return { root: level[0].toString('hex'), siblings };
+        if (!merkle.ARCHIVE_ROW_KINDS.includes(row.kind)) throw new Error('stored row kind is invalid');
+        if (!body[row.kind]) body[row.kind] = [];
+        body[row.kind].push(JSON.parse(String(row.row_json)));
+    });
+    const leaves = merkle.archiveRowLeaves(body);
+    if (leaves.length !== rowCount) throw new Error('stored leaf sequence is invalid');
+    leaves.forEach((leaf, index) => {
+        if (merkle.toHex(leaf) !== String(rows[index].leaf_hash)) throw new Error('stored leaf hash mismatch');
+    });
+    const root = merkle.toHex(merkle.fixedMerkleRoot(leaves));
+    const { siblings } = merkle.fixedMerkleProof(leaves, leafIndex);
+    const row = rows[leafIndex];
+    if (!merkle.verifyArchiveRowProof(root, rowCount, row.kind, String(row.row_json), leafIndex, siblings))
+        throw new Error('stored row does not verify against its proof');
+    return { root, siblings };
 }
 
 function batchReply(batch) {
