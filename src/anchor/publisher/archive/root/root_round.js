@@ -72,10 +72,10 @@ async function storeRootBody(ctx, section, status){
     if(typeof ctx[method] !== 'function') return;
     const author = ctx.identity ? ctx.identity.getPubkeyHex().toLowerCase() : '';
     await ctx[method]({
-        network: String(section.cp.network), row_root: section.rowRoot,
-        author, batch_seq: section.batchSeq,
-        row_count: section.rowCount, match_count: section.matchCount,
-        body_json: section.bodyJson, status
+        network: String(section.cp.network), rowRoot: section.rowRoot,
+        author, batchSeq: section.batchSeq,
+        rowCount: section.rowCount, matchCount: section.matchCount,
+        bodyJson: section.bodyJson, status
     });
 }
 

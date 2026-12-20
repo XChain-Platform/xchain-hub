@@ -3624,6 +3624,10 @@
       "67a8f94a626b72d6af8c29baa01ccc4d2056988908b676d43f7f2362f7369892",
       "75d00de0809313d0b5ffe43f7d67b75d679c7e7d0ced3f14b574148aefa2fb2e"
     ],
+    "39467bb46bfd7967": [
+      "c674776f3eac19e2ef842833123428ba9e4c6027b60036d0371ac9cbe0eca115",
+      "99d901eff82c7d4116819e54919fdc7bfb05b70e5f4c9a3191518084282e2574"
+    ],
     "3966eaad77022936": [
       "bb1a613f31fd339b3f627186086f860a13213fff88da83427f381fa033d46f6d",
       "c4a48d73c616a1872830d851f74e4ca402a8d2d03768d16eca0735d6dbef0383",
@@ -8751,13 +8755,6 @@
       "1fe5e6a33764e164914e56a389a84404dea5854bb2f0506bcf53fa844c192472",
       "76d6fdb1e5f0809155c987bf5e06a27981141a8ae9365dc261e62eac851f77b8"
     ],
-    "8ebb76599c0b5f49": [
-      "ed85ca8789dc95effc55fdb8e0832d52171289ea5ba3da9f30ed74e04d86e277",
-      "f38527f5be4ac782c12144ffce441d83e89724a34d1ae6fb031272f497a64b93",
-      "c1b1913141245d44352b77b7b6f91a8ae8b78a6907df16f3370db42efd922648",
-      "0555de7de43a5b0cf508e1032fbfefc942cb60a0e5585dea5d6a6f91853149b4",
-      "8d7ce927c672c179def4fc293924ad94758342d85a65d8e4411a5b459f3582bc"
-    ],
     "8ec36ea5164cf0b2": [
       "e19bd21d5bafb109ee9fba10e2f1a1932ada779fa3aa5037c0d0c06a6f36b6be",
       "a655421fac536156b3f242e5c5061ff7e5e727e64e41909ee904b151ec284b11",
@@ -12019,6 +12016,14 @@
       "19ad6de292c21a82dca1cbd2ea9d2cedba5e3c213677bae2fb31a38540570e3a",
       "77c4f13dc93eca08f7a30404ff25be11bd80f08cf2c432d5d5543bc43de46cb5",
       "9f206a99fc11ca4d984e250bd241fdd606512c900e521fdeb96e5d8c25f5ec91"
+    ],
+    "c3549a2faf1fb00e": [
+      "ed85ca8789dc95effc55fdb8e0832d52171289ea5ba3da9f30ed74e04d86e277",
+      "f38527f5be4ac782c12144ffce441d83e89724a34d1ae6fb031272f497a64b93",
+      "c1b1913141245d44352b77b7b6f91a8ae8b78a6907df16f3370db42efd922648",
+      "beb65a251f0d218f90338bcfdcf157cdd3b1e5d6d8df85031f84631d30a92c22",
+      "0555de7de43a5b0cf508e1032fbfefc942cb60a0e5585dea5d6a6f91853149b4",
+      "8d7ce927c672c179def4fc293924ad94758342d85a65d8e4411a5b459f3582bc"
     ],
     "c36bda29b7eb6213": [
       "3a8171c586955d3b0950aab1b07715b61a499cb7a15b16d5188e929dbdc52981",
@@ -15590,8 +15595,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1313,
-      "titleCount": 11482,
+      "fileCount": 1314,
+      "titleCount": 11485,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15715,9 +15720,10 @@
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
+        "test/unit/anchor/publisher/archive/root/root_real_store.test.js": "39467bb46bfd7967",
         "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
-        "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
+        "test/unit/anchor/publisher/archive/root/root_store.test.js": "c3549a2faf1fb00e",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
         "test/unit/anchor/publisher/archive/root/row_root_wire.test.js": "a98dfb2123ce57d2",
         "test/unit/anchor/publisher/archive/round/archive_flush_status_log.test.js": "5f45069115b3e446",
@@ -16963,8 +16969,8 @@
       }
     },
     "test": {
-      "fileCount": 1313,
-      "titleCount": 11482,
+      "fileCount": 1314,
+      "titleCount": 11485,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17088,9 +17094,10 @@
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
+        "test/unit/anchor/publisher/archive/root/root_real_store.test.js": "39467bb46bfd7967",
         "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
-        "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
+        "test/unit/anchor/publisher/archive/root/root_store.test.js": "c3549a2faf1fb00e",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
         "test/unit/anchor/publisher/archive/root/row_root_wire.test.js": "a98dfb2123ce57d2",
         "test/unit/anchor/publisher/archive/round/archive_flush_status_log.test.js": "5f45069115b3e446",
@@ -18282,8 +18289,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1404,
-      "titleCount": 12398,
+      "fileCount": 1405,
+      "titleCount": 12401,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18498,9 +18505,10 @@
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
+        "test/unit/anchor/publisher/archive/root/root_real_store.test.js": "39467bb46bfd7967",
         "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
-        "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
+        "test/unit/anchor/publisher/archive/root/root_store.test.js": "c3549a2faf1fb00e",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
         "test/unit/anchor/publisher/archive/root/row_root_wire.test.js": "a98dfb2123ce57d2",
         "test/unit/anchor/publisher/archive/round/archive_flush_status_log.test.js": "5f45069115b3e446",

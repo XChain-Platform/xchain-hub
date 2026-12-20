@@ -58,6 +58,17 @@ describe('ANCHOR row root store', function () {
         });
     });
 
+    it('reads only the camelCase details its callers build', async function () {
+        const pub = publisher();
+        const { details } = fixture();
+        const snake = { network: details.network, row_root: details.rowRoot, author: details.author,
+            batch_seq: 7, row_count: 1, match_count: 1, body_json: details.bodyJson };
+        let error;
+        try { await pub.storeProposedRootArchive(snake); } catch (caught) { error = caught; }
+        expect(error).to.be.an('error').with.property('message', 'archive root batch identity is invalid');
+        expect(pub.db.createAnchorRootBatch.called).to.equal(false);
+    });
+
     it('refuses a body whose recomputed root differs', async function () {
         const pub = publisher();
         const { details } = fixture();
@@ -77,7 +88,7 @@ describe('ANCHOR row root peer fetch', function () {
         const action = {
             network: details.network, row_root: details.rowRoot, author: details.author,
             batch_seq: details.batchSeq, row_count: 1, match_count: 1,
-            txid: 'b'.repeat(64), block_index: 90
+            anchor_txid: 'b'.repeat(64), doge_block: 90
         };
         expect(pub.requestRootArchiveRows(action)).to.equal(true);
         expect(pub.peerManager.broadcast.calledOnceWithExactly('XANCROWS_REQ', {
@@ -90,7 +101,7 @@ describe('ANCHOR row root peer fetch', function () {
         expect(accepted).to.equal(true);
         expect(pub.db.createAnchorRootBatch.calledOnce).to.equal(true);
         expect(pub.db.createAnchorRootBatch.firstCall.args[0]).to.include({
-            status: 'anchored', anchorTxid: action.txid, dogeBlock: 90
+            status: 'anchored', anchorTxid: action.anchor_txid, dogeBlock: 90
         });
     });
 

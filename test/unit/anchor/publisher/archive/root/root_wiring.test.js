@@ -224,7 +224,7 @@ describe('row-root leader self-verification', function () {
         expect(state.builds).to.equal(2);
         expect(section.rowCount).to.equal(1);
         expect(state.proposed).to.have.length(1);
-        expect(state.proposed[0].row_count).to.equal(1);
+        expect(state.proposed[0].rowCount).to.equal(1);
     });
 });
 
@@ -290,7 +290,7 @@ describe('row-root store lifecycle', function () {
         await new Promise(resolve => setImmediate(resolve));
         expect(abandoned.called).to.equal(false);
         expect(stored).to.have.length(1);
-        expect(stored[0]).to.include({ row_root: fixture.roots[3], row_count: 3 });
+        expect(stored[0]).to.include({ rowRoot: fixture.roots[3], rowCount: 3 });
     });
 });
 

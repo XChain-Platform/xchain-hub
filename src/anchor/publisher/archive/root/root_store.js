@@ -71,20 +71,20 @@ function archiveMaterial(bodyJson) {
 
 function normalizedArchive(details, status) {
     const network = String(details && details.network || '');
-    const rowRoot = String(details && (details.rowRoot || details.row_root) || '');
+    const rowRoot = String(details && details.rowRoot || '');
     const author = String(details && details.author || '');
-    const batchSeq = Number(details && (details.batchSeq != null ? details.batchSeq : details.batch_seq));
-    const rowCount = Number(details && (details.rowCount != null ? details.rowCount : details.row_count));
-    const matchCount = Number(details && (details.matchCount != null ? details.matchCount : details.match_count));
+    const batchSeq = Number(details && details.batchSeq);
+    const rowCount = Number(details && details.rowCount);
+    const matchCount = Number(details && details.matchCount);
     if (!NETWORKS.has(network) || !ROOT.test(rowRoot) || !AUTHOR.test(author))
         throw new Error('archive root batch identity is invalid');
     if (!Number.isSafeInteger(batchSeq) || batchSeq < 0 || !Number.isSafeInteger(rowCount) || rowCount < 1 || rowCount > ANCHOR_ROOT_MAX_ROWS ||
         !Number.isSafeInteger(matchCount) || matchCount < 0 || matchCount > rowCount || !STATUSES.has(status))
         throw new Error('archive root batch counts or status are invalid');
     return { network, rowRoot, author, batchSeq, rowCount, matchCount, status,
-        bodyJson: details.bodyJson != null ? details.bodyJson : details.body_json,
-        anchorTxid: details.anchorTxid || details.anchor_txid || null,
-        dogeBlock: details.dogeBlock != null ? details.dogeBlock : details.doge_block };
+        bodyJson: details.bodyJson,
+        anchorTxid: details.anchorTxid || null,
+        dogeBlock: details.dogeBlock };
 }
 
 function checkedArchive(details, status) {
@@ -104,17 +104,14 @@ function checkedArchive(details, status) {
     return { batch, rows };
 }
 
+// The request the observed-settle path builds (root_observed.js) is the only caller, so it
+// reads that one snake_case shape; the store's own details are camelCase throughout.
 function expectedAction(action) {
+    const request = action || {};
     return normalizedArchive({
-        network: action && action.network,
-        row_root: action && (action.row_root || action.ROW_ROOT),
-        author: action && action.author,
-        batch_seq: action && (action.batch_seq != null ? action.batch_seq : action.MATCH_BATCH_SEQ),
-        row_count: action && (action.row_count != null ? action.row_count : action.ROW_COUNT),
-        match_count: action && (action.match_count != null ? action.match_count : action.MATCH_COUNT),
-        body_json: '{}',
-        anchor_txid: action && (action.anchor_txid || action.txid),
-        doge_block: action && (action.doge_block != null ? action.doge_block : action.block_index),
+        network: request.network, rowRoot: request.row_root, author: request.author,
+        batchSeq: request.batch_seq, rowCount: request.row_count, matchCount: request.match_count,
+        bodyJson: '{}', anchorTxid: request.anchor_txid, dogeBlock: request.doge_block,
     }, 'anchored');
 }
 
