@@ -1207,6 +1207,13 @@
       "8c6be750487e310fd9fdaec0e2582e4b0310083d7340e111072fc22d19225977",
       "d19712ef78c1de6583bbbeb589ac35de2e1ee6952ccfe5475af2851374311ca4"
     ],
+    "1652da9d9c7cc24c": [
+      "3e956de0c1248176b5cc15b2828cb2410edecca4309e35984b7fc50378bc6c93",
+      "2b07d4d44bb8c85482938310ea75a3c352479de6040c8e9597c971e1c453d2dd",
+      "c1d97e5720e8a094a4c8daecfa50e9e603a61c8caf3ccffe88123d1ff2c0c24b",
+      "60ecd8f59561ea611f776a3bf7dbc936fbffcdd0779406dd30a8fe93c3396a88",
+      "75f8317187cfdeaeafaf8e60691ffc5824d54b9591f69f08630b5450719b2cef"
+    ],
     "16635e1dfac8dbb0": [
       "d49fdf0f142402785354aebb0b9833ceb7ff7e1774e7fb35e3b272e6bd11e0e7",
       "73fc89cdf399d464730d6e8b57571336063fec4d2706ee0104e73082f71156a6"
@@ -15568,8 +15575,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1310,
-      "titleCount": 11466,
+      "fileCount": 1311,
+      "titleCount": 11471,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15691,6 +15698,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
+        "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
         "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
@@ -16938,8 +16946,8 @@
       }
     },
     "test": {
-      "fileCount": 1310,
-      "titleCount": 11466,
+      "fileCount": 1311,
+      "titleCount": 11471,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17061,6 +17069,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
+        "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
         "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
@@ -18254,8 +18263,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1401,
-      "titleCount": 12382,
+      "fileCount": 1402,
+      "titleCount": 12387,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18468,6 +18477,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
+        "test/unit/anchor/publisher/archive/root/root_refusal_canonical.test.js": "1652da9d9c7cc24c",
         "test/unit/anchor/publisher/archive/root/root_sign.test.js": "d18ec43d8132331d",
         "test/unit/anchor/publisher/archive/root/root_store.test.js": "8ebb76599c0b5f49",
         "test/unit/anchor/publisher/archive/root/root_wiring.test.js": "93bc8a8cb05999fb",
