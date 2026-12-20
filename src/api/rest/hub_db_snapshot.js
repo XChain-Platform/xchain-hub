@@ -29,6 +29,7 @@ const { validateLimit, validateSince } = require('../validate');
 const { mountSnapshotQueryValidation } = require('./hub_db_snapshot_query');
 const { mountCapabilitySnapshotProof } = require('./capability_snapshot_proof');
 const { mountSnapshotCheckpointFeed } = require('./snapshot_checkpoint_feed');
+const { mountAnchorRootSnapshots } = require('./anchor_root_snapshot');
 const { mountSnapshotConcurrencyGate, snapshotGet } = require('./snapshot_concurrency_gate');
 
 function mountSnapshotRoutes(app, ctx) {
@@ -42,6 +43,7 @@ function mountSnapshotRoutes(app, ctx) {
     mountCallCheckpointSnapshots(app, ctx, helpers);
     mountBridgeSnapshots(app, ctx, helpers);
     mountAttestSnapshots(app, ctx, helpers);
+    mountAnchorRootSnapshots(app, ctx, { ...helpers, pageQuery });
     mountCapabilitySnapshotProof(app, ctx);
     mountSnapshotCheckpointFeed(app, ctx);
 }

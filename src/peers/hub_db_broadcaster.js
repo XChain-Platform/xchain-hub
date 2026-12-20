@@ -40,6 +40,7 @@ const HubDbAdmissionSampling = require('./hub_db/admission_sampling.js');
 const { LandingWatermark } = require('./hub_db/landing_watermark.js');
 const HubDbDeletionReplay = require('./hub_db/deletion_replay.js');
 const HubDbSubscribers = require('./hub_db/subscribers.js');
+const { subscriberWants } = require('./hub_db/optional_tables.js');
 
 // The ceiling a consumer applies to the interval it adopts from the ready frame, before it
 // drops a socket idle for 3x that (adoptHubWatermarkInterval in the indexer's and explorer's
@@ -270,6 +271,7 @@ class HubDbBroadcaster {
             return;
         }
         for (let ws of this.subscribers) {
+            if (!subscriberWants(ws, event.table)) continue;
             this.send(ws, message);
         }
     }

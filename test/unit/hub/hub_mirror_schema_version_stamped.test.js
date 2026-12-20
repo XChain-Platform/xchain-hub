@@ -17,6 +17,8 @@ const { mountSnapshotRoutes } = require('../../../src/api/rest/hub_db_snapshot.j
 
 const SNAPSHOT_ROUTES = [
     '/hub-db/snapshot/anchor_reward_attestations',
+    '/hub-db/snapshot/anchor_root_batches',
+    '/hub-db/snapshot/anchor_root_rows',
     '/hub-db/snapshot/attestation_responses',
     '/hub-db/snapshot/bridge_transfers',
     '/hub-db/snapshot/capability_snapshots',

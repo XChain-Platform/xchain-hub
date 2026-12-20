@@ -155,6 +155,7 @@ const archiveObservedMethods       = require('./publisher/archive/observed.js');
 const archiveBackfillIdentityMethods = require('./publisher/archive/backfill_identity.js');
 const archiveRowMethods            = require('./publisher/archive/rows.js');
 const archiveRootStoreMethods      = require('./publisher/archive/root/root_store.js');
+const archiveRootMirrorMethods     = require('./publisher/archive/root/root_mirror.js');
 const signerMethods                = require('./publisher/signers.js');
 const broadcastMethods             = require('./publisher/broadcast.js');
 const intentMethods                = require('./publisher/intents.js');
@@ -342,6 +343,7 @@ const PART_METHODS = [
     archiveBackfillIdentityMethods,
     archiveRowMethods,
     archiveRootStoreMethods,
+    archiveRootMirrorMethods,
     signerMethods,
     broadcastMethods,
     intentMethods,

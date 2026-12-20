@@ -118,7 +118,9 @@ function expectedAction(action) {
 module.exports = {
     async storeRootArchive(details, status) {
         const checked = checkedArchive(details, status);
-        await this.db.createAnchorRootBatch(checked.batch, checked.rows);
+        const stored = await this.db.createAnchorRootBatch(checked.batch, checked.rows);
+        if (stored && stored.anchored && typeof this.broadcastAnchoredRootBatch === 'function')
+            await this.broadcastAnchoredRootBatch(checked.batch.network, checked.batch.rowRoot, true);
         return { rowRoot: checked.batch.rowRoot, rowCount: checked.rows.length };
     },
 

@@ -51,7 +51,9 @@ module.exports = {
         const dogeBlock = Number.isSafeInteger(key.doge_block) ? key.doge_block : null;
         const held = await this.db.getAnchorRootBatch(network, key.row_root);
         if(held && held.length){
-            await this.db.updateAnchorRootBatchAnchored(network, key.row_root, String(d.txid), dogeBlock);
+            const moved = await this.db.updateAnchorRootBatchAnchored(network, key.row_root, String(d.txid), dogeBlock);
+            if(moved && moved.changed && typeof this.broadcastAnchoredRootBatch === 'function')
+                await this.broadcastAnchoredRootBatch(network, key.row_root, !!moved.anchored);
             return true;
         }
         return this.requestRootArchiveRows({

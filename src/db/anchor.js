@@ -14,7 +14,8 @@
  *
  * XChain Hub - query methods for the ANCHOR publishing tables.
  *
- * Owns the ANCHOR marker, reward-attestation and root-row store tables.
+ * Owns the ANCHOR marker and reward-attestation tables; the root-row store is
+ * src/db/anchor_root.js.
  * src/db/index.js installs every method below on Database.prototype, so callers
  * keep writing db.<method>() and never see which file the query lives in.
  *
@@ -34,34 +35,6 @@ const ANCHOR_REWARD_MIRROR_COLUMNS = [
     'id', 'chain', 'network', 'reward_type', 'round_reference', 'snapshot_block', 'publisher',
     'reward_amount', 'publisher_attestations', 'doge_anchor_txid', 'created_at'
 ];
-
-const ROOT_BATCH_UPSERT =
-    'INSERT INTO anchor_root_batches (network, row_root, author, batch_seq, row_count, match_count, ' +
-    'body_json, status, anchor_txid, doge_block) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
-    'ON DUPLICATE KEY UPDATE ' +
-    "status = CASE WHEN status = 'anchored' THEN status WHEN VALUES(status) = 'anchored' THEN 'anchored' " +
-    "WHEN status = 'signed' AND VALUES(status) IN ('proposed', 'abandoned') THEN status ELSE VALUES(status) END, " +
-    "author = CASE WHEN VALUES(status) = 'anchored' THEN VALUES(author) ELSE author END, " +
-    "batch_seq = CASE WHEN VALUES(status) = 'anchored' THEN VALUES(batch_seq) ELSE batch_seq END, " +
-    'anchor_txid = COALESCE(VALUES(anchor_txid), anchor_txid), ' +
-    'doge_block = COALESCE(VALUES(doge_block), doge_block)';
-
-function rootBatchArgs(batch) {
-    return [batch.network, batch.rowRoot, batch.author, batch.batchSeq, batch.rowCount,
-        batch.matchCount, batch.bodyJson, batch.status, batch.anchorTxid || null,
-        batch.dogeBlock == null ? null : batch.dogeBlock];
-}
-
-function rootRowsInsert(rows) {
-    const values = rows.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
-    const args = rows.flatMap(row => [row.network, row.rowRoot, row.leafIndex, row.kind,
-        row.rowKey, row.rowJson, row.leafHash]);
-    return {
-        sql: 'INSERT IGNORE INTO anchor_root_rows ' +
-            '(network, row_root, leaf_index, kind, row_key, row_json, leaf_hash) VALUES ' + values,
-        args,
-    };
-}
 
 module.exports = {
     async setAnchorRowQuarantine(network, kind, rowKey, rowHash, reason) {
@@ -93,58 +66,6 @@ module.exports = {
             'UPDATE anchor_row_quarantine SET released_at = NOW(), last_seen = NOW() ' +
             'WHERE network = ? AND kind = ? AND row_key = ? AND released_at IS NULL',
             [network, kind, rowKey]);
-    },
-
-    // Stores a root batch and all of its leaf rows atomically. A duplicate content address
-    // can advance status but cannot replace its immutable body or rows.
-    async createAnchorRootBatch(batch, rows) {
-        if (!Array.isArray(rows) || rows.length === 0)
-            throw new Error('createAnchorRootBatch requires at least one row');
-        return this.withTransaction(async conn => {
-            await conn.query(ROOT_BATCH_UPSERT, rootBatchArgs(batch));
-            const insert = rootRowsInsert(rows);
-            await conn.query(insert.sql, insert.args);
-        });
-    },
-
-    // The batch metadata and exact body used by peer fetches.
-    async getAnchorRootBatch(network, rowRoot) {
-        return this.doQuery(
-            'SELECT network, row_root, author, batch_seq, row_count, match_count, body_json, status, ' +
-            'anchor_txid, doge_block FROM anchor_root_batches WHERE network = ? AND row_root = ? LIMIT 1',
-            [network, rowRoot]);
-    },
-
-    // One paged leaf read for the public rows route.
-    async findAnchorRootRows(network, rowRoot, afterLeafIndex, limit) {
-        return this.doQuery(
-            'SELECT kind, row_key, leaf_index, leaf_hash, row_json FROM anchor_root_rows ' +
-            'WHERE network = ? AND row_root = ? AND leaf_index > ? ORDER BY leaf_index ASC LIMIT ?',
-            [network, rowRoot, afterLeafIndex, limit]);
-    },
-
-    // One bulk read supplies the selected row and every sibling hash for a proof.
-    async findAnchorRootProofRows(network, rowRoot) {
-        return this.doQuery(
-            'SELECT kind, row_key, leaf_index, leaf_hash, row_json FROM anchor_root_rows ' +
-            'WHERE network = ? AND row_root = ? ORDER BY leaf_index ASC',
-            [network, rowRoot]);
-    },
-
-    // An anchored batch is terminal: no update or retention path can lower this status.
-    async updateAnchorRootBatchAnchored(network, rowRoot, anchorTxid, dogeBlock) {
-        return this.doQuery(
-            "UPDATE anchor_root_batches SET status = 'anchored', anchor_txid = ?, doge_block = COALESCE(?, doge_block) " +
-            'WHERE network = ? AND row_root = ?',
-            [anchorTxid, dogeBlock, network, rowRoot]);
-    },
-
-    // Abandon only an unanchored proposal. Signed and anchored copies remain durable.
-    async updateAnchorRootBatchAbandoned(network, rowRoot) {
-        return this.doQuery(
-            "UPDATE anchor_root_batches SET status = 'abandoned' WHERE network = ? AND row_root = ? " +
-            "AND status = 'proposed'",
-            [network, rowRoot]);
     },
 
     // Inserts a row into anchor_reward_attestations.
