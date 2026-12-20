@@ -384,7 +384,9 @@ jobs:
       # budget tests moved under a fake clock, and the explorer path segment now
       # rejects missing values instead of stringifying them. It moves again to
       # the 1.0.6 master merge, where the touched-key cap and activation-split
-      # preflight tests were retitled to mirror the indexer rows.
+      # preflight tests were retitled to mirror the indexer rows. The sync
+      # baseline moves to its 1.0.8 master merge, where the equal-tip epoch
+      # refresh test was retitled when the refresh was limited to missing keys.
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
@@ -402,7 +404,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sync
-          ref: c1640fa5f02a977e6554e9adb0931fdad0e9adfa
+          ref: cdc64eb2ef5b87dda075d64b264894a578c025e2
           path: suite-title-pins/sync/xchain-sync
 
       - name: Verify complete sibling checkout roster
