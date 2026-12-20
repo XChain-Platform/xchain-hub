@@ -23,6 +23,7 @@ const { getLogger } = require('../../../../observability');
 const {
     comparable, archivedIdRefusal, archivedSignaturesRefusal, unheldRowRefusal
 } = require('../unheld_row.js');
+const { unheldHeightRefusal } = require('../verify/unheld_height.js');
 const logger = getLogger();
 
 // Admit only finalized unheld list snapshots because the table has no retraction path.
@@ -109,7 +110,8 @@ module.exports = {
             }
         } else {
             const unheld = unheldRowRefusal(
-                row, this.serializeListSnapshot(row), UNHELD_LIST_STATUSES);
+                row, this.serializeListSnapshot(row), UNHELD_LIST_STATUSES) ||
+                await unheldHeightRefusal(this, row, archive);
             if(unheld){
                 this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive list snapshot ' +

@@ -27,6 +27,7 @@ const { getLogger } = require('../../../../observability');
 const {
     comparable, archivedIdRefusal, archivedSignaturesRefusal, unheldRowRefusal
 } = require('../unheld_row.js');
+const { unheldHeightRefusal } = require('../verify/unheld_height.js');
 const logger = getLogger();
 
 const LIST_SHARE_PRODUCER_GATE = 'list_share_producer_activation.LIST_SHARE_PRODUCER_ACTIVATION';
@@ -68,7 +69,7 @@ function logUnheld(label, id){
 
 module.exports = {
 
-    async verifyArchivedBridgeTransfer(row){
+    async verifyArchivedBridgeTransfer(row, archive){
         // Refuse a row that is not a transfer before any lookup or canonical
         const shape = rowShapeRefusal(row, 'transfer_id', 'snapshot_id');
         if(shape){
@@ -90,7 +91,8 @@ module.exports = {
                 return false;
             }
         } else {
-            const unheld = unheldRowRefusal(row, this.serializeBridgeTransfer(row), UNHELD_BRIDGE_STATUSES);
+            const unheld = unheldRowRefusal(row, this.serializeBridgeTransfer(row), UNHELD_BRIDGE_STATUSES) ||
+                await unheldHeightRefusal(this, row, archive);
             if(unheld){
                 this._archiveVerificationQuarantinable = false;
                 this._archiveVerificationReason = 'bridge transfer ' + unheld;
@@ -105,7 +107,7 @@ module.exports = {
                                                       this.bridgeTransferCanonical(row));
     },
 
-    async verifyArchivedPolicySnapshot(row){
+    async verifyArchivedPolicySnapshot(row, archive){
         // Refuse a row that is not a policy snapshot before any lookup or canonical
         const shape = rowShapeRefusal(row, 'snapshot_id', 'transfer_id');
         if(shape){
@@ -145,7 +147,8 @@ module.exports = {
                 return false;
             }
         } else {
-            const unheld = unheldRowRefusal(row, this.serializePolicySnapshot(row), UNHELD_POLICY_STATUSES);
+            const unheld = unheldRowRefusal(row, this.serializePolicySnapshot(row), UNHELD_POLICY_STATUSES) ||
+                await unheldHeightRefusal(this, row, archive);
             if(unheld){
                 this._archiveVerificationQuarantinable = false;
                 this._archiveVerificationReason = 'policy snapshot ' + unheld;

@@ -31,6 +31,7 @@ const canonicalForms = require('../canonical_forms.js');
 const { archiveCapabilityWants } = require('./capability_wants.js');
 const { archiveWithinRowCaps } = require('./archive_row_caps.js');
 const { archivedSignaturesRefusal, unheldRowRefusal } = require('./unheld_row.js');
+const { unheldHeightRefusal } = require('./verify/unheld_height.js');
 const { supersededBySeq } = require('../../checkpoint_engine/superseded_rule.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
@@ -123,6 +124,8 @@ module.exports = {
             // to re-land. It is a timing deferral, never deterministic quarantine evidence.
             unaddressedFailure = true;
         }
+        // A failing archive is not signed whatever the groups say, so skip their reads.
+        if(refused.length > 0 || unaddressedFailure) return { ok: false, refused };
         const groups = this.archivedSnapshotGroups(archive);
         if(!groups) return { ok: false, refused };
         if(!this.seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock)) return { ok: false, refused };
@@ -131,7 +134,7 @@ module.exports = {
     },
 
     // One archived match against our own row and the cross_chain set at its block.
-    async verifyArchivedMatch(am){
+    async verifyArchivedMatch(am, archive){
         if(!signaturesShapeOk(am, 'match ' + String(am && am.match_id).substring(0, 16) + '...')) return false;
         let rows = await this.db.getCrossChainMatchByMatchId(am.match_id);
         if(rows && rows.length > 0){
@@ -158,7 +161,8 @@ module.exports = {
             // OUR OWN resolved cross_chain set at the row's snapshot_block)
             // is the same proof full-parse recovery accepts, so absence is
             // not divergence. A forged row cannot carry those signatures.
-            const refusal = unheldRowRefusal(am, canonicalForms.serializeMatch(am), UNHELD_MATCH_STATUSES);
+            const refusal = unheldRowRefusal(am, canonicalForms.serializeMatch(am), UNHELD_MATCH_STATUSES) ||
+                await unheldHeightRefusal(this, am, archive);
             if(refusal){
                 this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive match ' + String(am.match_id).substring(0, 16) +
@@ -180,7 +184,7 @@ module.exports = {
     },
 
     // One archived XCALL relay record, the same way.
-    async verifyArchivedCall(ac){
+    async verifyArchivedCall(ac, archive){
         if(!signaturesShapeOk(ac, 'call ' + String(ac && ac.call_id).substring(0, 16) +
            '... (' + String(ac && ac.phase) + ')')) return false;
         let rows = await this.db.getCrossChainCallByCallIdAndPhase(ac.call_id, ac.phase);
@@ -198,7 +202,8 @@ module.exports = {
                 return false;
             }
         } else {
-            const refusal = unheldRowRefusal(ac, canonicalForms.serializeCall(ac), UNHELD_CALL_STATUSES);
+            const refusal = unheldRowRefusal(ac, canonicalForms.serializeCall(ac), UNHELD_CALL_STATUSES) ||
+                await unheldHeightRefusal(this, ac, archive);
             if(refusal){
                 this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive call ' + String(ac.call_id).substring(0, 16) +

@@ -23,6 +23,7 @@ const checkpointForms = require('../../../checkpoint_engine/canonical_forms.js')
 const {
     archivedSignaturesRefusal, reserializeRefusal, priceKeyFold, samePriceKey
 } = require('../unheld_row.js');
+const { unheldHeightRefusal } = require('../verify/unheld_height.js');
 const { priceRecoveryRefusal } = require('./price_recovery_shape.js');
 const { SOURCE_CHAINS } = require('../../../../oracle/price_aggregator/source_chains.js');
 const swq = require('../../../../consensus/stake_weighted_quorum.js');
@@ -219,7 +220,8 @@ module.exports = {
                 return false;
             }
         } else {
-            const shape = reserializeRefusal(row, this.serializeStateCheckpoint(row));
+            const shape = reserializeRefusal(row, this.serializeStateCheckpoint(row)) ||
+                await unheldHeightRefusal(this, row, archive);
             if(shape){
                 this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
