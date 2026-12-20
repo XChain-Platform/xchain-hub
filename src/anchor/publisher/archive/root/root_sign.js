@@ -99,13 +99,15 @@ module.exports = {
         const canonical = canonicalForms.rootArchiveCanonical(cp,
             batchSeq, rowCount, matchCount, rowRoot);
         if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
-        const signingPubkeys = await this.archiveFollowerPubkeys(
-            Number(cp.snapshot_block), resolveQuorumNetwork(cp, this.network), 'archive_publish');
-        if(!signingPubkeys.includes(sender)) return;
+        // Match our own checkpoint row first, so the signer set is only ever read at a
+        // snapshot_block this hub already holds, never at a height the peer picks.
         const local = await this.db.getStateCheckpointByChainAndNetwork(
             cp.chain, cp.network, Number(cp.block_index));
         const mine = this.ownArchiveWrapper(local, cp);
         if(!mine) return;
+        const signingPubkeys = await this.archiveFollowerPubkeys(
+            Number(mine.snapshot_block), resolveQuorumNetwork(cp, this.network), 'archive_publish');
+        if(!signingPubkeys.includes(sender)) return;
         const myNextSeq = await this.getNextBatchSeq();
         if(batchSeq < Number(myNextSeq)) return;
         // The signed identity is recorded before this hub's own signer and body checks, so a

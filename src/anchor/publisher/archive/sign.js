@@ -109,19 +109,21 @@ module.exports = {
 
     // The co-sign eligibility and local byte-match checks, then the co-signature itself.
     async coSignIfLocalMatch(d, sender, cp, cpNet, archive, canonical, myPubkey){
+        // 1. The checkpoint wrapper must equal OUR state_checkpoints row (latest
+        // seq for the height; a reorg-superseded row never co-signs an archive).
+        // Checked first so the signing set below is read only at a snapshot_block
+        // this hub already holds, never at a height the peer picks.
+        let local = await this.db.getStateCheckpointByChainAndNetwork(cp.chain, cp.network, Number(cp.block_index));
+        let mine = this.ownArchiveWrapper(local, cp);
+        if(!mine) return this.noteArchiveSignReqRefusal('local_checkpoint_mismatch', d, sender);
+
         // MY co-sign eligibility, by contrast, is gated on the snapshot_block
         // SIGNING set: the indexer + recovery only count a wrapper signature whose
         // signer holds the gated archive capability AT snapshot_block, so a follower
         // present only in the current election set would contribute a signature that
         // is dropped on-chain and could drag an otherwise-valid archive below quorum.
-        let signingPubkeys = await this.archiveFollowerPubkeys(Number(cp.snapshot_block), cpNet, 'archive_publish');
+        let signingPubkeys = await this.archiveFollowerPubkeys(Number(mine.snapshot_block), cpNet, 'archive_publish');
         if(!signingPubkeys.includes(myPubkey)) return this.noteArchiveSignReqRefusal('signer_not_in_snapshot_set', d, sender);
-
-        // 1. The checkpoint wrapper must equal OUR state_checkpoints row (latest
-        // seq for the height; a reorg-superseded row never co-signs an archive).
-        let local = await this.db.getStateCheckpointByChainAndNetwork(cp.chain, cp.network, Number(cp.block_index));
-        let mine = this.ownArchiveWrapper(local, cp);
-        if(!mine) return this.noteArchiveSignReqRefusal('local_checkpoint_mismatch', d, sender);
 
         // 2. The archive must decompress, CRC-match, and byte-match our own rows.
         if(!archive) return this.noteArchiveSignReqRefusal('archive_invalid', d, sender);

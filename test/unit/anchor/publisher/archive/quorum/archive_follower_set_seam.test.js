@@ -38,7 +38,8 @@ function prepareSignReq(pub, electionBlock, refusals){
     pub.archiveSenderUnlocked = () => true;
     pub.getNextBatchSeq = async () => 0;
     pub.bindObservedArchiveLeader = () => {};
-    pub.ownArchiveWrapper = () => null;
+    // The follower holds the named checkpoint, so the snapshot-set gate is reached.
+    pub.ownArchiveWrapper = (_local, cp) => cp;
 }
 
 async function resolvesFollowerChecksOnCheckpointNetwork(){
@@ -72,7 +73,7 @@ async function resolvesFollowerChecksOnCheckpointNetwork(){
         [electionBlock, 'hubnet'],
         [snapshotBlock, 'hubnet']
     ]);
-    expect(refusals).to.deep.equal(['local_checkpoint_mismatch', 'local_checkpoint_mismatch']);
+    expect(refusals).to.deep.equal(['archive_invalid', 'archive_invalid']);
 }
 
 async function preservesSignRequestRefusals(){

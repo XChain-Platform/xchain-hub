@@ -36,7 +36,8 @@ function prepareSignReq(pub, refusals){
     pub.archiveSenderUnlocked = () => true;
     pub.getNextBatchSeq = async () => 0;
     pub.bindObservedArchiveLeader = () => {};
-    pub.ownArchiveWrapper = () => null;
+    // The follower holds the named checkpoint, so the snapshot-set gate is reached.
+    pub.ownArchiveWrapper = (_local, cp) => cp;
 }
 
 async function signReqUsesGatedArchiveSet(){
@@ -54,7 +55,7 @@ async function signReqUsesGatedArchiveSet(){
     expect(refusals).to.deep.equal([
         'signer_not_in_snapshot_set',
         'sender_not_elected_or_unlocked',
-        'local_checkpoint_mismatch'
+        'archive_invalid'
     ]);
     expect(bus.snapshotReads).to.deep.equal([
         ['archive_publish', 500],
