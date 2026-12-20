@@ -72,7 +72,7 @@ function signPriceBatch(row, keys){
 function buildPublisher(db, sets, rewardSource){
     const identity = new ValidatorIdentity('11'.repeat(32));
     const hub = {
-        db, network: 'regtest', p2pConfig: {},
+        db, network: 'regtest', p2pConfig: {}, resolveBtcLatestBlock: async () => 1000000,
         getIdentity: () => identity,
         getPeerManager: () => ({ broadcast() {} }),
         rewardTracker: { anchorReward: rewardGate.ARCHIVE_REWARD_AMOUNT,
