@@ -29,12 +29,15 @@ const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const { XANC_SIGN } = require('../constants.js');
 const { publisherRowRootGateReady } = require('./root/row_root.js');
+const refusalsPart = require('./sign/refusals.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
 const SIGN_REQ_REFUSAL_LOG_MS = 60000;
 
 module.exports = {
+
+    ...refusalsPart,
 
     // Every follower check of an archive round reads its set here; network is
     // the record's quorum network on which that set is judged.
@@ -101,6 +104,11 @@ module.exports = {
             return this.noteArchiveSignReqRefusal('batch_seq_stale', d, sender,
                 'local_next_seq=' + myNextSeq);
         this.bindObservedArchiveLeader(d, sender, cp, electionPubkeys);
+        await this.coSignIfLocalMatch(d, sender, cp, cpNet, archive, canonical, myPubkey);
+    },
+
+    // The co-sign eligibility and local byte-match checks, then the co-signature itself.
+    async coSignIfLocalMatch(d, sender, cp, cpNet, archive, canonical, myPubkey){
         // MY co-sign eligibility, by contrast, is gated on the snapshot_block
         // SIGNING set: the indexer + recovery only count a wrapper signature whose
         // signer holds the gated archive capability AT snapshot_block, so a follower
@@ -291,90 +299,6 @@ module.exports = {
         this.peerManager.broadcast(XANC_SIGN, {
             batch_seq: Number(d.batch_seq), sig_pubkey: myPubkey, sig: this.identity.sign(canonical)
         });
-    },
-
-    // Answer a SIGN_REQ we refuse on stale-seq grounds. Deliberately rides the EXISTING
-    // XANC_SIGN message as optional fields (`consumed_seq` + `refusal_sig`, with `sig`
-    // empty) rather than introducing a new p2p type: an un-upgraded leader runs this
-    // through handleSign's `ValidatorIdentity.verify(round.canonical, '')`, which is
-    // false, so it drops the message exactly as it drops any other unusable co-signature.
-    // A signed refusal removes that member from the reachable signing set. It ends the
-    // round only once the remaining count or stake can no longer meet quorum.
-    broadcastSeqRefusal(batchSeq, consumedSeq){
-        if(!this.peerManager || !this.identity) return;
-        this.peerManager.broadcast(XANC_SIGN, {
-            batch_seq: Number(batchSeq),
-            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
-            sig: '',
-            consumed_seq: Number(consumedSeq),
-            refusal_sig: this.identity.sign(this.seqRefusalCanonical(Number(batchSeq), Number(consumedSeq)))
-        });
-    },
-
-    broadcastArchiveRowRefusal(batchSeq, refused){
-        if(!this.peerManager || !this.identity) return;
-        const rows = this.normalizedRefusedRows(refused);
-        if(rows.length === 0) return;
-        this.peerManager.broadcast(XANC_SIGN, {
-            batch_seq: Number(batchSeq),
-            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
-            sig: '',
-            refused_rows: rows,
-            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows))
-        });
-    },
-
-    async recordArchiveRowRefusal(round, pubkey, refused){
-        if(!(round.rowRefusals instanceof Map)) round.rowRefusals = new Map();
-        const all = round.validators.map(v => v.pubkey);
-        const reachable = pubkeys => round.weighted
-            ? swq.meetsStakeThreshold(round.validators, pubkeys)
-            : (Number.isSafeInteger(round.quorum) && pubkeys.length >= round.quorum);
-        for(const row of refused){
-            const id = row.kind + '\0' + row.key;
-            if(!round.rowRefusals.has(id)) round.rowRefusals.set(id, new Set());
-            round.rowRefusals.get(id).add(pubkey);
-            const possible = all.filter(key => !round.rowRefusals.get(id).has(key) || round.signatures.has(key));
-            if(reachable(possible)) continue;
-            const source = (round.archiveBody && round.archiveBody[row.kind] || [])
-                .find(candidate => this.archiveRowKey(row.kind, candidate) === row.key);
-            await this.quarantineArchiveRows(round.cp.network, [{ ...row, row: source || {} }]);
-            if(Number(round.form) === 2) return this.endRefusedRootRound(round);
-            round.done = true;
-            if(round.timer){ clearTimeout(round.timer); round.timer = null; }
-            if(this._archiveRound === round) this._archiveRound = null;
-            this._leaderRetryDue = true;
-            logger.warn('StateAnchorPublisher: archive row refusal made quorum unreachable for kind=' +
-                row.kind + ' key=' + row.key + '; quarantined and abandoned batch ' + round.batchSeq);
-            return;
-        }
-    },
-
-    recordArchiveSeqRefusal(round, pubkey, consumedSeq){
-        if(!(round.refusals instanceof Map)) round.refusals = new Map();
-        if(round.refusals.has(pubkey)) return;
-        round.refusals.set(pubkey, consumedSeq);
-        logger.warn('StateAnchorPublisher: archive round (batch ' + round.batchSeq + ') recorded refusal from ' +
-                    pubkey.substring(0, 12) + '..., which holds batch seq ' + consumedSeq + ' as consumed');
-
-        let signatures = round.signatures instanceof Map ? round.signatures : new Map();
-        let all = Array.isArray(round.validators) ? round.validators.map(v => v.pubkey) : [];
-        let reachable = pubkeys => round.weighted
-            ? swq.meetsStakeThreshold(round.validators, pubkeys)
-            : (Number.isSafeInteger(round.quorum) && pubkeys.length >= round.quorum);
-        if(!reachable(all)) return;
-        let possible = all.filter(key => !round.refusals.has(key) || signatures.has(key));
-        if(reachable(possible)) return;
-
-        let counted = all.filter(key => round.refusals.has(key) && !signatures.has(key));
-        let floor = Math.min(...counted.map(key => round.refusals.get(key)));
-        logger.warn('StateAnchorPublisher: archive round (batch ' + round.batchSeq + ') has ' + counted.length +
-                    ' signing-set refusal(s), so quorum is unreachable; abandoning above consumed seq ' + floor);
-        this.noteConsumedBatchSeq(floor, 'blocking co-sign refusals from ' + counted.length + ' signing-set members',
-                                  'archive-refusal-quorum');
-        round.done = true;
-        if(round.timer){ clearTimeout(round.timer); round.timer = null; }
-        if(this._archiveRound === round) this._archiveRound = null;
     },
 
     async handleSign(envelope){

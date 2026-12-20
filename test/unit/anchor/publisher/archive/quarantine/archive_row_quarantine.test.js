@@ -2,10 +2,10 @@
 
 const { expect } = require('chai');
 const sinon = require('sinon');
-const verifyMethods = require('../../../../../src/anchor/publisher/archive/verify.js');
-const quarantineMethods = require('../../../../../src/anchor/publisher/archive/quarantine.js');
-const signMethods = require('../../../../../src/anchor/publisher/archive/sign.js');
-const Publisher = require('../../../../../src/anchor/publisher.js');
+const verifyMethods = require('../../../../../../src/anchor/publisher/archive/verify.js');
+const quarantineMethods = require('../../../../../../src/anchor/publisher/archive/quarantine.js');
+const signMethods = require('../../../../../../src/anchor/publisher/archive/sign.js');
+const Publisher = require('../../../../../../src/anchor/publisher.js');
 
 const ID_A = 'a'.repeat(64);
 const ID_B = 'b'.repeat(64);
@@ -68,6 +68,10 @@ describe('archive row quarantine', function () {
         ]);
     });
 
+});
+
+// One suite title across three blocks keeps each block inside the function-length limit.
+describe('archive row quarantine', function () {
     it('publishes good rows in the cycle that self-verification quarantines a bad row', async function () {
         const db = { pool: {}, doQuery: sinon.stub().resolves([]), setAnchorRowQuarantine: sinon.stub().resolves() };
         const pub = new Publisher({ db, network: 'testnet', p2pConfig: {} });
@@ -109,6 +113,10 @@ describe('archive row quarantine', function () {
         expect(checks).to.equal(2);
     });
 
+});
+
+// One suite title across three blocks keeps each block inside the function-length limit.
+describe('archive row quarantine', function () {
     it('releases a due row after successful re-verification', async function () {
         const db = {
             pool: {}, doQuery() {},

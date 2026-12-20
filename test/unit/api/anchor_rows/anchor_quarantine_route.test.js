@@ -2,7 +2,7 @@
 
 const { expect } = require('chai');
 const sinon = require('sinon');
-const { mountAnchorQuarantineRoutes } = require('../../../src/api/rest/anchor_quarantine.js');
+const { mountAnchorQuarantineRoutes } = require('../../../../src/api/rest/anchor_quarantine.js');
 
 describe('GET /anchor/quarantine', function () {
     it('serves a bounded read-only page for the selected network', async function () {
