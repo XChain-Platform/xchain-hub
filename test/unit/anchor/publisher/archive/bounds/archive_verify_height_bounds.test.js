@@ -5,6 +5,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+const crypto = require('crypto');
 const { expect } = require('chai');
 const sinon = require('sinon');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
@@ -12,6 +13,7 @@ const canonicalForms = require('../../../../../../src/anchor/publisher/canonical
 const { ANCHOR_ROOT_MAX_ROWS } = require('../../../../../../src/anchor/publisher/constants.js');
 const { SNAPSHOT_BLOCK_TOLERANCE } = require('../../../../../../src/cross_chain/bridge/constants.js');
 const { getLogger } = require('../../../../../../src/observability');
+const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 const vectors = require('../../../../../fixtures/anchor_archive_vectors.json');
 
@@ -50,6 +52,37 @@ function bridge(pub, over){
     }, over));
 }
 
+function policyHash(allow, block){
+    const part = (label, list) => [label, String(list.length)].concat(list);
+    const text = part('ALLOW', allow).concat(part('BLOCK', block), ['SLEEP', '0']).join('|');
+    return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function policy(pub, over){
+    return pub.serializePolicySnapshot(Object.assign({
+        id: 2, snapshot_id: 'b'.repeat(64), snapshot_block: 100, network: 'regtest',
+        origin_chain: 'BTC', tick: 'XCP', policy_seq: 3, origin_block: 95,
+        policy_hash: policyHash(['addr1'], ['addr9']), allow_list: JSON.stringify(['addr1']),
+        block_list: JSON.stringify(['addr9']), sleeping: 0, effective_time: 140,
+        admit_block_btc: null, admit_block_ltc: null, admit_block_doge: null,
+        finalizing_view: 0, validator_signatures: '[]', status: 'finalized'
+    }, over));
+}
+
+function list(pub, over){
+    return pub.serializeListSnapshot(Object.assign({
+        id: 1, snapshot_id: 'c0e9a6b57adfc25378343388363aad10498fd201a36cd32dddb1ee35da265f21',
+        snapshot_block: 160000, network: 'regtest', home_chain: 'DOGE', home_list_index: 880001,
+        list_type: 2, seq: 1, kind: 'full', origin_block: 68000000,
+        members_hash: 'ff0e5a860d907b646255b7ab798db5057319b71c20facd02b9856b9a956320cb',
+        added: JSON.stringify(['bc1qmemberalpha', 'ltc1qmemberbeta']), removed: '[]',
+        admit_block_btc: 160010, admit_block_ltc: 4905000, admit_block_doge: 68000010,
+        finalizing_view: 0, validator_signatures: '[]', status: 'finalized',
+        name: 'Alpha list', description: 'Members of alpha',
+        meta_hash: listMetaHash('Alpha list', 'Members of alpha')
+    }, over));
+}
+
 function checkpoint(pub, over){
     return pub.serializeStateCheckpoint(Object.assign(
         JSON.parse(JSON.stringify(vectors.C.inputs.checkpoints[0])), over));
@@ -64,6 +97,8 @@ function buildPub({ held = {}, tip = TIP } = {}){
             getCrossChainMatchByMatchId: async id => (ids.has(id) ? [held.rows.get(id)] : []),
             getCrossChainCallByCallIdAndPhase: async () => [],
             getBridgeTransferByTransferId: async () => [],
+            getPolicySnapshotBySnapshotId: async () => [],
+            getListSnapshotBySnapshotId: async () => [],
             getStateCheckpointByChainAndNetworkAndCheckpointSeq: async () => []
         },
         network: 'regtest', getIdentity: () => null,
@@ -124,6 +159,33 @@ function registerHostileTests(){
         expect(verdict).to.deep.equal({ ok: false, refused: [] });
         expect(reads.length).to.equal(0);
     });
+
+    it('keeps the count cap when this hub has no tip', async () => {
+        const { pub, reads } = buildPub({ tip: null });
+        expect(await pub.verifyArchiveRows(
+            archive({ matches: distinctMatches(ANCHOR_ROOT_MAX_ROWS + 1, 1) }), WRAPPER_BLOCK, 'regtest'))
+            .to.deep.equal({ ok: false, refused: [] });
+        expect(reads.length).to.equal(0);
+    });
+}
+
+// The bridge, policy, list and checkpoint read sites, each above the ceiling.
+function registerHostileKindTests(){
+    for(const [kind, build] of [
+        ['bridge_transfers', (pub, block) => bridge(pub, { snapshot_block: block })],
+        ['policy_snapshots', (pub, block) => policy(pub, { snapshot_block: block })],
+        ['list_snapshots', (pub, block) => list(pub, { snapshot_block: block })],
+        ['state_checkpoints', (pub, block) => checkpoint(pub, { snapshot_block: block })]
+    ]){
+        it('reads no capability set for an unheld ' + kind + ' row far above this hub\'s tip', async () => {
+            const { pub, reads } = buildPub();
+            const height = TIP + 100000;
+            const verdict = await pub.verifyArchiveRows(
+                archive({ [kind]: [build(pub, height)] }), WRAPPER_BLOCK, 'regtest');
+            expect(verdict).to.deep.equal({ ok: false, refused: [] });
+            expect(reads.filter(key => key.endsWith('|' + height))).to.deep.equal([]);
+        });
+    }
 }
 
 function registerHonestTests(){
@@ -133,10 +195,13 @@ function registerHonestTests(){
             matches: [match({ snapshot_block: 1 })],
             calls: [call({ snapshot_block: 2 })],
             bridge_transfers: [bridge(pub, { snapshot_block: 3 })],
+            policy_snapshots: [policy(pub, { snapshot_block: 5 })],
+            list_snapshots: [list(pub)],
             state_checkpoints: [checkpoint(pub, { snapshot_block: 4 })]
         }), WRAPPER_BLOCK, 'regtest');
         expect(verdict).to.deep.equal({ ok: true, refused: [] });
-        for(const key of ['cross_chain|1', 'cross_chain|2', 'cross_chain|3', 'oracle_publish|4'])
+        for(const key of ['cross_chain|1', 'cross_chain|2', 'cross_chain|3', 'cross_chain|5',
+            'cross_chain|160000', 'oracle_publish|4'])
             expect(reads, key).to.include(key);
     });
 
@@ -156,17 +221,11 @@ function registerHonestTests(){
         expect(new Set(reads).size).to.equal(ANCHOR_ROOT_MAX_ROWS + 1);
     });
 
-    it('keeps the count cap but skips the tip bound when this hub has no tip', async () => {
-        const noTip = buildPub({ tip: null });
-        const height = TIP + 100000;
-        expect(await noTip.pub.verifyArchiveRows(
-            archive({ matches: [match({ snapshot_block: height })] }), WRAPPER_BLOCK, 'regtest'))
+    it('skips the tip bound when this hub has no tip, as no-BTC regtest stamps an override', async () => {
+        const { pub } = buildPub({ tip: null });
+        expect(await pub.verifyArchiveRows(
+            archive({ matches: [match({ snapshot_block: TIP + 100000 })] }), WRAPPER_BLOCK, 'regtest'))
             .to.deep.equal({ ok: true, refused: [] });
-        const over = buildPub({ tip: null });
-        expect(await over.pub.verifyArchiveRows(
-            archive({ matches: distinctMatches(ANCHOR_ROOT_MAX_ROWS + 1, 1) }), WRAPPER_BLOCK, 'regtest'))
-            .to.deep.equal({ ok: false, refused: [] });
-        expect(over.reads.length).to.equal(0);
     });
 }
 
@@ -200,6 +259,7 @@ describe('archive verifier capability height bounds', () => {
     });
 
     describe('hostile proposer', registerHostileTests);
+    describe('hostile proposer, per read site', registerHostileKindTests);
     describe('honest producers', registerHonestTests);
     describe('leader self-check', registerLeaderTests);
 });
