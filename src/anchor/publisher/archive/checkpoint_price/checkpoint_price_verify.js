@@ -170,7 +170,7 @@ function priceTombstoneRefusal(row){
 }
 
 // Every honest tombstone names a row an earlier archive carried, and every price row was
-// written at or below its writer's schedule round, so a later round cannot be honest.
+// written inside its writer's round band, so a round past ours cannot be honest.
 // Read from this hub's own wall clock, like the ingest and PROPOSE fences; a hub with no
 // oracle schedule has no opinion.
 function tombstoneRoundRefusal(pub, row){
