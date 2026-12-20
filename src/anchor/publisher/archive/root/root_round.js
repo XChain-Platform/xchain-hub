@@ -67,6 +67,13 @@ async function sizedRootArchive(ctx, network, batchSeq, rows, snapshotBlock, rew
     return archive;
 }
 
+// Signs the full wrapper row, roots included, as the fold leader does: every verifier
+// rebuilds the section's plain checkpoint canonical, and cpFromRow drops the roots.
+function rootWrapperCanonical(wrapper, batchSeq, commitment){
+    return canonicalForms.rootArchiveCanonical(wrapper, batchSeq,
+        commitment.rowCount, commitment.matchCount, commitment.rowRoot);
+}
+
 async function storeRootBody(ctx, section, status){
     const method = status === 'proposed' ? 'storeProposedRootArchive' : 'storeSignedRootArchive';
     if(typeof ctx[method] !== 'function') return;
@@ -122,8 +129,7 @@ module.exports = {
         const commitment = archiveRootCommitment(body);
         const signingSet = await this.archiveSigningSet(cp);
         if(!signingSet || this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
-        const canonical = canonicalForms.rootArchiveCanonical(cp, batchSeq,
-            commitment.rowCount, commitment.matchCount, commitment.rowRoot);
+        const canonical = rootWrapperCanonical(wrapper, batchSeq, commitment);
         if(control.expired) return null;
         if(!(await this.claimArchiveWrapperSlot(canonical)) || control.expired) return null;
         const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;

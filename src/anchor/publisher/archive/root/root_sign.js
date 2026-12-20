@@ -45,6 +45,16 @@ function rootRequestFields(data){
     return fields;
 }
 
+// The wrapper canonical over this hub's own checkpoint row, roots included, as the fold
+// follower signs it: the wire checkpoint carries no roots, and the roots signed are ours.
+// Null for a row the root canonical refuses, such as one carrying supersession fields.
+function ownRootCanonical(row, fields){
+    try {
+        return canonicalForms.rootArchiveCanonical(row, fields.batchSeq,
+            fields.rowCount, fields.matchCount, fields.rowRoot);
+    } catch(_error){ return null; }
+}
+
 async function verifiedRootBody(publisher, data, mine, expected){
     const decoded = decodeRootBody(data.archive_b64);
     if(!decoded) return null;
@@ -96,15 +106,14 @@ module.exports = {
         const fields = rootRequestFields(d);
         if(!fields) return;
         const { batchSeq, rowCount, matchCount, rowRoot } = fields;
-        const canonical = canonicalForms.rootArchiveCanonical(cp,
-            batchSeq, rowCount, matchCount, rowRoot);
-        if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
         // Match our own checkpoint row first, so the signer set is only ever read at a
         // snapshot_block this hub already holds, never at a height the peer picks.
         const local = await this.db.getStateCheckpointByChainAndNetwork(
             cp.chain, cp.network, Number(cp.block_index));
         const mine = this.ownArchiveWrapper(local, cp);
         if(!mine) return;
+        const canonical = ownRootCanonical(local[0], fields);
+        if(!canonical || !ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
         const signingPubkeys = await this.archiveFollowerPubkeys(
             Number(mine.snapshot_block), resolveQuorumNetwork(cp, this.network), 'archive_publish');
         if(!signingPubkeys.includes(sender)) return;
