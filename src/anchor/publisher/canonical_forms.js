@@ -268,22 +268,32 @@ const foldPublisherMethods = {
             if(wrapperIndex < 0) wrapperIndex = 0;
             const wrapper = ordered[wrapperIndex];
             const cp = wrapper && this.cpFromRow(wrapper);
-            if(cp && await publisherRowRootGateReady(this, cp))
-                return this.collectRootArchive(group, network);
+            if(cp && await publisherRowRootGateReady(this, cp)){
+                // Refresh the own spent seq before the subdeadline starts, so the read never eats it
+                await this.refreshOwnArchiveSeqFloor();
+                return this.raceFoldDeadline(control => this.collectRootArchive(group, network, control));
+            }
         }
         // Refresh the own spent seq before the subdeadline starts, so the read never eats it
         await this.refreshOwnArchiveSeqFloor();
+        let draft = await this.raceFoldDeadline(() => this.buildFoldArchiveSection(group, network));
+        return draft ? this.finalizeFoldArchiveSection(draft) : null;
+    },
+
+    // Runs one archive collection against the fold sub-deadline and answers null when the
+    // deadline wins. The collection gets an expiry flag so one that finishes late can stop
+    // before it claims a wrapper slot or stores a body for a section nobody will publish.
+    async raceFoldDeadline(collect){
         let waitMs = Math.max(1, Math.min(Number(this.archiveFoldSubdeadlineMs) || 1000,
                                          Number(this.roundTimeoutMs) || 30000));
+        let control = { expired: false };
         let timer;
         let timeout = new Promise(resolve => {
-            timer = setTimeout(() => resolve(null), waitMs);
+            timer = setTimeout(() => { control.expired = true; resolve(null); }, waitMs);
             if(timer.unref) timer.unref();
         });
-        let draft;
-        try { draft = await Promise.race([this.buildFoldArchiveSection(group, network), timeout]); }
+        try { return await Promise.race([collect(control), timeout]); }
         finally { if(timer) clearTimeout(timer); }
-        return draft ? this.finalizeFoldArchiveSection(draft) : null;
     },
 
     suppressLegacyArchiveLeg(){

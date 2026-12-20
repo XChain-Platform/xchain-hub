@@ -88,8 +88,10 @@ async function settleRootBody(ctx, round, done){
 }
 
 module.exports = {
-    async collectRootArchive(group, network){
-        await this.refreshOwnArchiveSeqFloor();
+    // The caller refreshes the own seq floor and races this against the fold sub-deadline;
+    // `control.expired` turns true when the deadline wins, and a late finish then stops
+    // before it claims the wrapper slot or stores a body.
+    async collectRootArchive(group, network, control = {}){
         let rows = await this.gatherArchiveRows(network);
         if(!rows) return null;
         const ordered = this.orderedBundleSections(group);
@@ -113,6 +115,7 @@ module.exports = {
             logger.info('StateAnchorPublisher: root archive deferred: ' + verified.status);
             return null;
         }
+        if(control.expired) return null;
         archive = verified.archive;
         rewardRows = verified.rewardRows;
         const body = JSON.parse(archive.json);
@@ -121,7 +124,8 @@ module.exports = {
         if(!signingSet || this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
         const canonical = canonicalForms.rootArchiveCanonical(cp, batchSeq,
             commitment.rowCount, commitment.matchCount, commitment.rowRoot);
-        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
+        if(control.expired) return null;
+        if(!(await this.claimArchiveWrapperSlot(canonical)) || control.expired) return null;
         const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
         const validators = signingSet.map(member => ({
             pubkey: String(member.pubkey).toLowerCase(),
