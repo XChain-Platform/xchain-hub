@@ -14,15 +14,19 @@ const canonicalForms = require('../../canonical_forms.js');
 const ValidatorIdentity = require('../../../../validators/identity.js');
 const { resolveQuorumNetwork } = require('../../../quorum_network.js');
 const { archiveRootCommitment, publisherRowRootGateReady } = require('./row_root.js');
-const { XANCROOT_SIGN } = require('../../constants.js');
+const { XANCROOT_SIGN, ARCHIVE_MAX_JSON_BYTES } = require('../../constants.js');
 
+// The leader's body is at most ARCHIVE_MAX_JSON_BYTES of UTF-8 (root_round.js sizedRootArchive),
+// gzipped as is (selection.js archiveWire). The decoded string is measured again because
+// invalid UTF-8 grows when it is replaced, and the store refuses anything past the cap.
 function decodeRootBody(encoded){
     let json;
     try {
         json = zlib.gunzipSync(Buffer.from(String(encoded || ''), 'base64url'), {
-            maxOutputLength: 16 * 1024 * 1024
+            maxOutputLength: ARCHIVE_MAX_JSON_BYTES
         }).toString('utf8');
     } catch(_error){ return null; }
+    if(Buffer.byteLength(json, 'utf8') > ARCHIVE_MAX_JSON_BYTES) return null;
     try { return { json, body: JSON.parse(json) }; }
     catch(_error){ return null; }
 }

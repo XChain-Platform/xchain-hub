@@ -27,7 +27,7 @@ const NETWORKS = new Set(['mainnet', 'testnet', 'regtest']);
 const STATUSES = new Set(['proposed', 'signed', 'anchored', 'abandoned']);
 const REQUEST_TTL_MS = 5 * 60 * 1000;
 const REQUEST_CAP = 128;
-const { XANCROWS_REQ, XANCROWS, ANCHOR_ROOT_MAX_ROWS } = constants;
+const { XANCROWS_REQ, XANCROWS, ANCHOR_ROOT_MAX_ROWS, ARCHIVE_MAX_JSON_BYTES } = constants;
 
 function archiveMaterial(bodyJson) {
     if (typeof bodyJson !== 'string') throw new Error('archive body must be its exact JSON string');
@@ -70,9 +70,18 @@ function normalizedArchive(details, status) {
         dogeBlock: details.dogeBlock };
 }
 
+// The builder trims every body to this cap in UTF-8 bytes (root_round.js sizedRootArchive),
+// so a larger body never came from an honest leader and no store path keeps one.
+function boundedBodyJson(bodyJson) {
+    if (typeof bodyJson !== 'string') throw new Error('archive body must be its exact JSON string');
+    if (Buffer.byteLength(bodyJson, 'utf8') > ARCHIVE_MAX_JSON_BYTES)
+        throw new Error('archive body exceeds ' + ARCHIVE_MAX_JSON_BYTES + ' bytes');
+    return bodyJson;
+}
+
 function checkedArchive(details, status) {
     const batch = normalizedArchive(details, status);
-    const material = archiveMaterial(batch.bodyJson);
+    const material = archiveMaterial(boundedBodyJson(batch.bodyJson));
     if (material.rowRoot !== batch.rowRoot) throw new Error('archive body row root differs from announced root');
     if (material.rows.length !== batch.rowCount) throw new Error('archive body row count differs from announced count');
     if (!Array.isArray(material.body.matches) || material.body.matches.length !== batch.matchCount)

@@ -1941,6 +1941,14 @@
       "54e95b11442622dde80f8a35734a069f5cb926aea3b3469046dc048a294969f1",
       "894a7c73e4f5c0606b65b801437924b5b4b0e80cfdbbcf091570987e7aecf8dc"
     ],
+    "2118e319abd280b4": [
+      "429202426c2bcf98c17f5144e082aa24de892e4d84f6e005d0073749e1ad6423",
+      "c089b051aaced7df7b75ac72995eb70584ca6dd7057aaecd4b4fb8f37c987c26",
+      "f91c5f3ee47535d5e58eb82604124e04b0433c3b4e4cae8ad0e0a1c688a858ce",
+      "b5f654d605014bd9f55958f53694ca344a2696cc89728cc6ec6039bf0ce9e000",
+      "c4c94d2f1e331f6cc897e542dfb84c3c6a0934504ab5fdc1ab0ccdc7ab8c9a32",
+      "d6d2be76e83c58857ac8e5975fc22dd120542431e2a23ebf8df507b0a08ea524"
+    ],
     "21421321dd0d2706": [
       "f6534294c5b4ebdcf8cc1b85a5574c2cdbfa4fdf4f4ac81f960e6e13253ed358",
       "ce408bf2620335bd4d447ce4c4fe5b258cf9a45b358bac747d1dc7920215db0c",
@@ -8261,6 +8269,20 @@
       "cccc9e874c7bd1ce346997148bc48e0a6086abaacc4f1a5481c94c391c760d4c",
       "de1e0025dd541b6d138e0226ff9c5c9284a1e87ded8cbc980904e7cc0ba4f1d0",
       "711f414ee5109fc7010e00dc84894a48386691c47a6671a36bcd878327fae516"
+    ],
+    "83052e812740ebe0": [
+      "e0f2d048848e3021bbca25ef0266fcae51e0efb6b922faa0a949b2cda37a725d",
+      "aedd4ea5d216bd8bfe8c3aee26a4f7b7b42aad8e9d4d38ec21520dc8d15cb431",
+      "26ccc4ef057bf56ed00c0c0bce12601550aedd442d87b2e3bd2b23d9a88916d6",
+      "ebd5844e65cf1f2b34250df3977924fcc230dd2c4a337c9d2fe9364f82b89c0b",
+      "01b34aa5361cedee817f707cdcf1f0031d2ae410ad67a6208320daff6e3cdff3",
+      "d44ea560886f15cf2c4a0588038d5ab04fe43dead55d281d654cd5e14ad5fbbd",
+      "fd6c626968efd248e119eee8face2bcfa451c69a495ccb1e0938e027f32930f4",
+      "d2eebd7322dd41218c82d3c314289ea800ad2f3040927b111e23b0fe0f00e8aa",
+      "47b401249236d59941410cfa58c1383ead7e170668efeb2d7ea9be71aee0bc52",
+      "96074f9003887781308d8534c194b362c6aca91d9f672f1ca75da8f52d0eaf01",
+      "ff6d86884480d93348722789f7a74324db1ed4f232fd914d831f59a9ccdeb57a",
+      "d5d4c8337ce96b52a193283efd8bec134aa1a129067832f4e173a11c20bfc6ea"
     ],
     "8355eabd69ba56ba": [
       "5989f0eb1bb5e8097ae29d972ed3e1a033a1013de44dc7339a38438562f59b82",
@@ -15718,8 +15740,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1327,
-      "titleCount": 11582,
+      "fileCount": 1329,
+      "titleCount": 11600,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15843,6 +15865,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_completeness.test.js": "d0fecb90a8e3248a",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
+        "test/unit/anchor/publisher/archive/root/root_body_cap.test.js": "83052e812740ebe0",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
@@ -16475,6 +16498,7 @@
         "test/unit/db/anchor_root/anchor_root_charset.test.js": "91a5b7220f12bb4a",
         "test/unit/db/anchor_root/anchor_root_feed.test.js": "5924de533af063eb",
         "test/unit/db/anchor_root/anchor_root_page_bound.test.js": "adc8633f80b571a8",
+        "test/unit/db/anchor_root/anchor_root_rows_page_bound.test.js": "2118e319abd280b4",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
         "test/unit/db/archive/db_archive_checkpoint_price_columns.test.js": "e01a5f764117dc18",
         "test/unit/db/archive/db_archive_price_legacy_proof_excluded.test.js": "fbc022b021ea503e",
@@ -17105,8 +17129,8 @@
       }
     },
     "test": {
-      "fileCount": 1327,
-      "titleCount": 11582,
+      "fileCount": 1329,
+      "titleCount": 11600,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17230,6 +17254,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_completeness.test.js": "d0fecb90a8e3248a",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
+        "test/unit/anchor/publisher/archive/root/root_body_cap.test.js": "83052e812740ebe0",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
@@ -17862,6 +17887,7 @@
         "test/unit/db/anchor_root/anchor_root_charset.test.js": "91a5b7220f12bb4a",
         "test/unit/db/anchor_root/anchor_root_feed.test.js": "5924de533af063eb",
         "test/unit/db/anchor_root/anchor_root_page_bound.test.js": "adc8633f80b571a8",
+        "test/unit/db/anchor_root/anchor_root_rows_page_bound.test.js": "2118e319abd280b4",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
         "test/unit/db/archive/db_archive_checkpoint_price_columns.test.js": "e01a5f764117dc18",
         "test/unit/db/archive/db_archive_price_legacy_proof_excluded.test.js": "fbc022b021ea503e",
@@ -18438,8 +18464,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1418,
-      "titleCount": 12498,
+      "fileCount": 1420,
+      "titleCount": 12516,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18654,6 +18680,7 @@
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_completeness.test.js": "d0fecb90a8e3248a",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_finalized.test.js": "5ff72c1fea92f810",
         "test/unit/anchor/publisher/archive/quorum/state_anchor_publisher_archive_quorum_tables_round.test.js": "d1af30c335a3162c",
+        "test/unit/anchor/publisher/archive/root/root_body_cap.test.js": "83052e812740ebe0",
         "test/unit/anchor/publisher/archive/root/root_canonical_merkle.test.js": "5980fe4759fbc29f",
         "test/unit/anchor/publisher/archive/root/root_doge_block.test.js": "906f9c7898dd8196",
         "test/unit/anchor/publisher/archive/root/root_fold_deadline.test.js": "96926b7ef35f7fd9",
@@ -19286,6 +19313,7 @@
         "test/unit/db/anchor_root/anchor_root_charset.test.js": "91a5b7220f12bb4a",
         "test/unit/db/anchor_root/anchor_root_feed.test.js": "5924de533af063eb",
         "test/unit/db/anchor_root/anchor_root_page_bound.test.js": "adc8633f80b571a8",
+        "test/unit/db/anchor_root/anchor_root_rows_page_bound.test.js": "2118e319abd280b4",
         "test/unit/db/archive/db_archive_bridge_policy_columns.test.js": "6803d16576822b9c",
         "test/unit/db/archive/db_archive_checkpoint_price_columns.test.js": "e01a5f764117dc18",
         "test/unit/db/archive/db_archive_price_legacy_proof_excluded.test.js": "fbc022b021ea503e",

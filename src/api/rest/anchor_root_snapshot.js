@@ -37,18 +37,23 @@ const { snapshotGet } = require('./snapshot_concurrency_gate');
 const ROOT_BATCH_PAGE_MAX_ROWS = 10;
 const ROOT_BATCH_PAGE_MAX_BODY_BYTES = ROOT_BATCH_PAGE_MAX_ROWS * ARCHIVE_MAX_JSON_BYTES;
 
-function bodyBytes(row) {
-    const body = row && row.body_json;
+// A leaf row carries one row of its batch body. Mirrors ask for 10000 leaves, and leaves of
+// many batches can share a page, so no byte budget fits every honest page; this one matches
+// the batch page and a page it ends early says capped so mirrors keep paging.
+const ROOT_ROWS_PAGE_MAX_BYTES = ROOT_BATCH_PAGE_MAX_BODY_BYTES;
+
+function bodyBytes(row, column) {
+    const body = row && row[column];
     if (Buffer.isBuffer(body)) return body.length;
     return Buffer.byteLength(body == null ? '' : String(body), 'utf8');
 }
 
 // The id-ordered prefix whose bodies fit the budget. The first row is always kept so an
 // oversized body is served alone and the cursor still moves past it.
-function boundedRootBatchPage(rows, budget) {
+function boundedRootBatchPage(rows, budget, column = 'body_json') {
     let bytes = 0;
     for (let i = 0; i < rows.length; i++) {
-        bytes += bodyBytes(rows[i]);
+        bytes += bodyBytes(rows[i], column);
         if (i > 0 && bytes > budget) return rows.slice(0, i);
     }
     return rows;
@@ -62,9 +67,15 @@ async function rootBatchPage(db, since, limit) {
     return { rows, capped: rows.length < fetched.length || (asked < limit && fetched.length === asked) };
 }
 
+async function rootRowsPage(db, since, limit) {
+    const fetched = await db.findAnchorRootRowsAnchored(since, limit);
+    const rows = boundedRootBatchPage(fetched, ROOT_ROWS_PAGE_MAX_BYTES, 'row_json');
+    return { rows, capped: rows.length < fetched.length };
+}
+
 const ROOT_SNAPSHOT_READS = {
     anchor_root_batches: rootBatchPage,
-    anchor_root_rows: async (db, since, limit) => ({ rows: await db.findAnchorRootRowsAnchored(since, limit) }),
+    anchor_root_rows: rootRowsPage,
 };
 
 function mountAnchorRootSnapshots(app, ctx, helpers) {
@@ -87,4 +98,4 @@ function mountAnchorRootSnapshots(app, ctx, helpers) {
 }
 
 module.exports = { mountAnchorRootSnapshots, ROOT_SNAPSHOT_TABLES: Object.keys(ROOT_SNAPSHOT_READS),
-    boundedRootBatchPage, ROOT_BATCH_PAGE_MAX_ROWS, ROOT_BATCH_PAGE_MAX_BODY_BYTES };
+    boundedRootBatchPage, ROOT_BATCH_PAGE_MAX_ROWS, ROOT_BATCH_PAGE_MAX_BODY_BYTES, ROOT_ROWS_PAGE_MAX_BYTES };
