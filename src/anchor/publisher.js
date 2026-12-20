@@ -111,6 +111,7 @@ const { classifyAnchorSendFailure, markNeverSent } = require('./publisher/send_f
 const { ANCHOR_BUNDLE_MAX_BYTES, DEFAULT_ANCHOR_MARKER_RETENTION_MS,
         MATCH_KEYS, XANC_SIGN_REQ, XANC_SIGN, XANC_FINALIZED, XANC_BUNDLE_DONE,
         XANCPUB_SIGN_REQ, XANCPUB_SIGN, XANCARCHPUB_SIGN_REQ, XANCARCHPUB_SIGN,
+        XANCROOT_SIGN_REQ, XANCROOT_SIGN, XANCROWS_REQ, XANCROWS,
         XANCREWARD } = require('./publisher/constants.js');
 const canonicalForms = require('./publisher/canonical_forms.js');
 // One method group per behaviour, installed on the prototype below in the order the
@@ -142,6 +143,9 @@ const archivePriceLandingMethods   = require('./publisher/archive/checkpoint_pri
 const bundleDoneMethods            = require('./publisher/bundle_done.js');
 const lookupMethods                = require('./publisher/lookups.js');
 const archiveSignMethods           = require('./publisher/archive/sign.js');
+const archiveRootRoundMethods      = require('./publisher/archive/root/root_round.js');
+const archiveRootSignMethods       = require('./publisher/archive/root/root_sign.js');
+const archiveRootObservedMethods   = require('./publisher/archive/root/root_observed.js');
 const archiveVerifyMethods         = require('./publisher/archive/verify.js');
 const archiveQuarantineMethods     = require('./publisher/archive/quarantine.js');
 const archivePublishMethods        = require('./publisher/archive/publish.js');
@@ -326,12 +330,15 @@ const PART_METHODS = [
     bundleDoneMethods,
     lookupMethods,
     archiveSignMethods,
+    archiveRootRoundMethods,
+    archiveRootSignMethods,
     archiveVerifyMethods,
     archiveQuarantineMethods,
     archivePublishMethods,
     archiveFinalizedMethods,
     archiveFinalizedApplyMethods,
     archiveObservedMethods,
+    archiveRootObservedMethods,
     archiveBackfillIdentityMethods,
     archiveRowMethods,
     archiveRootStoreMethods,
@@ -352,6 +359,10 @@ module.exports = Object.assign(StateAnchorPublisher, {
     XANCPUB_SIGN,
     XANCARCHPUB_SIGN_REQ,
     XANCARCHPUB_SIGN,
+    XANCROOT_SIGN_REQ,
+    XANCROOT_SIGN,
+    XANCROWS_REQ,
+    XANCROWS,
     XANCREWARD,
     MATCH_KEYS
 });

@@ -28,6 +28,7 @@ const StateCheckpointEngine = require('../../checkpoint_engine.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const { XANC_SIGN } = require('../constants.js');
+const { publisherRowRootGateReady } = require('./root/row_root.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -76,6 +77,8 @@ module.exports = {
         if(sender === myPubkey) return this.noteArchiveSignReqRefusal('self_request', d, sender);
 
         let cp = d.checkpoint;
+        if(await publisherRowRootGateReady(this, cp))
+            return this.noteArchiveSignReqRefusal('legacy_form_after_root_gate', d, sender);
         // The publisher is elected by the CURRENT BTC block (not the checkpoint's
         // possibly hours-old snapshot_block). The REQ carries its election block;
         // we verify the SENDER's rank against it, bounded to our own view of the

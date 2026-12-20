@@ -29,6 +29,8 @@ function canonicalBatchCrc(crc){
 
 // Build the archive batch suffix, the one copy the v1 archive and the v3 fold canonicals share.
 function foldArchiveSuffix(archive){
+    if(Number(archiveField(archive, 'ARCHIVE_COUNT')) === 2 ||
+       archiveField(archive, 'ROW_ROOT') !== undefined) return rootArchiveSuffix(archive);
     const field = name => String(archiveField(archive, name));
     const fields = [field('MATCH_BATCH_SEQ'), field('MATCH_COUNT'),
         canonicalBatchCrc(archiveField(archive, 'BATCH_CRC32')), field('TOTAL_CHUNKS')];
@@ -37,10 +39,16 @@ function foldArchiveSuffix(archive){
     return '|' + fields.join('|');
 }
 
+function rootArchiveSuffix(archive){
+    const field = name => String(archiveField(archive, name));
+    return '|XCAROOT1|' + [field('MATCH_BATCH_SEQ'), field('ROW_COUNT'),
+        field('MATCH_COUNT'), field('ROW_ROOT').toLowerCase()].join('|');
+}
+
 function extendWrapperCanonicalBase(base, sectionIndex, archive){
     if(archive === null || archive === undefined) return base;
     const wrapperIndex = archiveField(archive, 'WRAPPER_SECTION_INDEX');
     return Number(wrapperIndex) === Number(sectionIndex) ? base + foldArchiveSuffix(archive) : base;
 }
 
-module.exports = { canonicalBatchCrc, foldArchiveSuffix, extendWrapperCanonicalBase };
+module.exports = { canonicalBatchCrc, foldArchiveSuffix, rootArchiveSuffix, extendWrapperCanonicalBase };

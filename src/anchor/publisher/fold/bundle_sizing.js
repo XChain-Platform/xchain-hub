@@ -11,8 +11,20 @@
 // contact legal@dankest.llc.
 
 const { ANCHOR_BUNDLE_MAX_BYTES, ANCHOR_SIG_PAIR_BYTES } = require('../constants.js');
+const gateRegistry = require('../../../consensus/gate_registry.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
+const ROOT_ARCHIVE_HEAD_ALLOWANCE = 90;
+const ROW_ROOT_GATE = 'anchor_row_root_activation.ANCHOR_ROW_ROOT_ACTIVATION';
+
+function rootHeadAllowance(sections) {
+    if(!gateRegistry.has(ROW_ROOT_GATE)) return 0;
+    const rows = sections || [];
+    const block = rows.reduce((max, row) => Math.max(max, Number(row.snapshot_block) || 0), 0);
+    const network = String(rows[0] && rows[0].network || '');
+    return gateRegistry.activeAt(ROW_ROOT_GATE, network, 'BTC', block, null)
+        ? ROOT_ARCHIVE_HEAD_ALLOWANCE : 0;
+}
 
 function estimatedTailBytes(payload, attestSigCount) {
     const n = Math.max(0, Number(attestSigCount) || 0);
@@ -31,7 +43,8 @@ module.exports = {
     // wider than v0 and must be the fold-active split floor.
     v3Bytes(sections, publisher, attestSigCount) {
         return estimatedTailBytes(
-            this.buildV3Payload(null, sections, null, publisher, []), attestSigCount);
+            this.buildV3Payload(null, sections, null, publisher, []), attestSigCount) +
+            rootHeadAllowance(sections);
     },
 
     bundleBytes(sections, publisher, attestSigCount, foldActive) {

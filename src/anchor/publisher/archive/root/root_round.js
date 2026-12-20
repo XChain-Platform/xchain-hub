@@ -1,0 +1,156 @@
+/*********************************************************************
+ *
+ * Copyright © 2025-2026 Dankest, LLC
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * XChain Hub - row-root archive leader round
+ *
+ ********************************************************************/
+
+'use strict';
+
+const crypto = require('crypto');
+const canonicalForms = require('../../canonical_forms.js');
+const { archiveRootCommitment } = require('./row_root.js');
+const { listIdsOf } = require('../list/list_rows_select.js');
+const swq = require('../../../../consensus/stake_weighted_quorum.js');
+const { resolveQuorumNetwork } = require('../../../quorum_network.js');
+const { ARCHIVE_MAX_JSON_BYTES, XANCROOT_SIGN_REQ } = require('../../constants.js');
+
+function rootIds(rows, rewardRows){
+    return {
+        matchIds: rows.matches.map(row => ({ match_id: row.match_id, status: row.status })),
+        callIds: rows.calls.map(row => ({ call_id: row.call_id, phase: row.phase, status: row.status })),
+        rewardIds: rewardRows.map(({row}) => ({
+            reward_type: String(row.reward_type), round_number: Number(row.round_number),
+            validator_pubkey: String(row.validator_pubkey).toLowerCase(),
+            round_qualifier: Number(row.round_qualifier || 0)
+        })),
+        bridgeIds: rows.bridges.map(row => ({ transfer_id: String(row.transfer_id), status: String(row.status) })),
+        policyIds: rows.policies.map(row => ({ snapshot_id: String(row.snapshot_id) })),
+        listIds: listIdsOf(rows.lists),
+        checkpointIds: rows.checkpoints.map(row => ({
+            chain: String(row.chain), network: String(row.network), checkpoint_seq: Number(row.checkpoint_seq)
+        })),
+        priceIds: rows.prices.map(row => ({
+            round_number: Number(row.round_number), coin_pair: String(row.coin_pair),
+            status: String(row.status), batch_block_time: Number(row.batch_block_time),
+            reference_block: Number(row.reference_block),
+            source_action_index: row.source_action_index == null ? null : Number(row.source_action_index),
+            proof_sha: crypto.createHash('sha256').update(String(row.consensus_proof)).digest('hex')
+        })),
+        tombstoneIds: rows.tombstones.map(row => ({
+            round_number: Number(row.round_number), coin_pair: String(row.coin_pair)
+        }))
+    };
+}
+
+async function sizedRootArchive(ctx, network, batchSeq, rows, snapshotBlock, rewards){
+    let archive = await ctx.buildArchive(network, batchSeq, rows.matches, snapshotBlock,
+        rows.calls, rewards, rows);
+    while(Buffer.byteLength(archive.json, 'utf8') > ARCHIVE_MAX_JSON_BYTES){
+        const ratio = Buffer.byteLength(archive.json, 'utf8') / ARCHIVE_MAX_JSON_BYTES;
+        if(!ctx.trimTrailingArchiveRows(rows, ratio))
+            throw new Error('archive JSON exceeds root body limit');
+        rows.cappedOrTrimmed = true;
+        archive = await ctx.buildArchive(network, batchSeq, rows.matches, snapshotBlock,
+            rows.calls, rewards, rows);
+    }
+    return archive;
+}
+
+async function storeRootBody(ctx, section, status){
+    const method = status === 'proposed' ? 'storeProposedRootArchive' : 'storeSignedRootArchive';
+    if(typeof ctx[method] !== 'function') return;
+    const author = ctx.identity ? ctx.identity.getPubkeyHex().toLowerCase() : '';
+    await ctx[method]({
+        network: String(section.cp.network), row_root: section.rowRoot,
+        author, batch_seq: section.batchSeq,
+        row_count: section.rowCount, match_count: section.matchCount,
+        body_json: section.bodyJson, status
+    });
+}
+
+module.exports = {
+    async collectRootArchive(group, network){
+        await this.refreshOwnArchiveSeqFloor();
+        let rows = await this.gatherArchiveRows(network);
+        if(!rows) return null;
+        const ordered = this.orderedBundleSections(group);
+        let wrapperSectionIndex = ordered.findIndex(section => String(section.chain) === 'BTC');
+        if(wrapperSectionIndex < 0) wrapperSectionIndex = 0;
+        const wrapper = ordered[wrapperSectionIndex];
+        if(!wrapper) return null;
+        const cp = this.cpFromRow(wrapper);
+        if(this.archiveRoundIntentHeld(await this.getLiveArchiveIntent(network), network)) return null;
+        const batchSeq = await this.getNextBatchSeq();
+        if(this.ownArchiveSeqFloorUnknown() || this.foldSeqSpentByOwnAddress(batchSeq)) return null;
+        const rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
+        if(this.archiveEmptyAfterResolution(rows, rewardRows)) return null;
+        const archive = await sizedRootArchive(this, network, batchSeq, rows,
+            cp.snapshot_block, rewardRows);
+        const body = JSON.parse(archive.json);
+        const commitment = archiveRootCommitment(body);
+        const signingSet = await this.archiveSigningSet(cp);
+        if(!signingSet || this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
+        const canonical = canonicalForms.rootArchiveCanonical(cp, batchSeq,
+            commitment.rowCount, commitment.matchCount, commitment.rowRoot);
+        if(!(await this.claimArchiveWrapperSlot(canonical))) return null;
+        const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
+        const validators = signingSet.map(member => ({
+            pubkey: String(member.pubkey).toLowerCase(),
+            source: String(member.source != null ? member.source : ''),
+            weight: String(member.amount != null ? member.amount : '0')
+        }));
+        if(signingSet.truncated === true) validators.truncated = true;
+        const signatures = [];
+        if(me && validators.some(member => member.pubkey === me))
+            signatures.push({ pubkey: me, sig: this.identity.sign(canonical) });
+        const section = Object.assign({
+            form: 2, cp, batchSeq, wrapperSectionIndex, canonical,
+            rowRoot: commitment.rowRoot, rowCount: commitment.rowCount,
+            matchCount: commitment.matchCount, count: commitment.matchCount,
+            bodyJson: archive.json, archive_b64: this.archiveWire(archive.json).b64,
+            chunks: [], signatures, validators,
+            weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
+                resolveQuorumNetwork(cp, this.network)),
+            headChars: 90
+        }, rootIds(rows, rewardRows));
+        if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
+        await storeRootBody(this, section, 'proposed');
+        return section;
+    },
+
+    armRootArchiveRound(round, bundle){
+        const waitMs = Math.max(1, Math.min(Number(this.archiveFoldSubdeadlineMs) || 1000,
+            Number(this.roundTimeoutMs) || 30000));
+        round.bundleNetwork = String(bundle.network);
+        round.bundleSnapshotBlock = Number(bundle.snapshot_block);
+        round.signatures = new Map(round.signatures.map(signature => [signature.pubkey, signature.sig]));
+        round.done = false;
+        round.result = new Promise(resolve => { round.resolve = resolve; });
+        this._foldArchiveRound = round;
+        const request = {
+            network: round.bundleNetwork, snapshot_block: round.bundleSnapshotBlock,
+            checkpoint: round.cp, wrapper_section_index: round.wrapperSectionIndex,
+            batch_seq: round.batchSeq, row_count: round.rowCount,
+            match_count: round.matchCount, row_root: round.rowRoot,
+            archive_b64: round.archive_b64,
+            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
+            sig: this.identity.sign(round.canonical)
+        };
+        this.peerManager.broadcast(XANCROOT_SIGN_REQ, request);
+        round.timer = setTimeout(() => this.finishFoldArchiveRound(round, null), waitMs);
+        if(round.timer.unref) round.timer.unref();
+        this.checkRootArchiveQuorum(round);
+    },
+
+    checkRootArchiveQuorum(round){
+        if(!round || round.done) return;
+        const signatures = Array.from(round.signatures,
+            ([pubkey, sig]) => ({ pubkey, sig }));
+        if(!this.quorumVerified(round.canonical, signatures, round.validators, round.weighted)) return;
+        round.signatures = signatures;
+        this.finishFoldArchiveRound(round, round);
+    }
+};

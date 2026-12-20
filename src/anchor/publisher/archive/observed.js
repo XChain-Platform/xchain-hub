@@ -349,6 +349,8 @@ module.exports = {
             return this.verifyObservedV1ArchiveHead(d, sender);
         }
         if(legacy !== 'absent' && legacy !== 'absent:other-anchor') return legacy;
+        const root = this.observedRootArchiveKey && this.observedRootArchiveKey(batchSeq, sender);
+        if(root) return this.verifyRootArchiveOnChain(d, root);
         return this.verifyFoldedArchiveOnChain(d, sender, this.observedArchiveCheckpoint(batchSeq), legacy);
     },
 

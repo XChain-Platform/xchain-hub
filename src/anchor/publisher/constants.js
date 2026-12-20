@@ -48,6 +48,10 @@ const XANCPUB_SIGN     = 'XANCPUB_SIGN';
 // XANCPUB_SIGN_REQ/SIGN for the archive leg.
 const XANCARCHPUB_SIGN_REQ = 'XANCARCHPUB_SIGN_REQ';
 const XANCARCHPUB_SIGN     = 'XANCARCHPUB_SIGN';
+const XANCROOT_SIGN_REQ = 'XANCROOT_SIGN_REQ';
+const XANCROOT_SIGN = 'XANCROOT_SIGN';
+const XANCROWS_REQ = 'XANCROWS_REQ';
+const XANCROWS = 'XANCROWS';
 
 // Reward-attestation federation (derive-relocation flag-day). The
 // anchor_reward_attestations row is written ONLY by the elected publisher, and hub_db_sync
@@ -164,6 +168,9 @@ const ARCHIVE_MAX_JSON_BYTES = 8 * 1024 * 1024;
 const ARCHIVE_MAX_WIRE_B64_BYTES = 768 * 1024;
 const ARCHIVE_MAX_CHAIN_TXS = 24;
 const ARCHIVE_CHAIN_BYTES_BUDGET = 90000;
+// Upper bound for every archive stream in one root batch, including derived capability
+// snapshots. This is deliberately above the sum of today's per-stream maxBatch caps.
+const ANCHOR_ROOT_MAX_ROWS = 10000;
 
 module.exports = {
     ANCHOR_FLAG_DAY_REWARD_TYPES,
@@ -176,6 +183,10 @@ module.exports = {
     XANCPUB_SIGN,
     XANCARCHPUB_SIGN_REQ,
     XANCARCHPUB_SIGN,
+    XANCROOT_SIGN_REQ,
+    XANCROOT_SIGN,
+    XANCROWS_REQ,
+    XANCROWS,
     XANCREWARD,
     MAX_ACTION_DATA_LENGTH,
     OP_RETURN_PUSH_OVERHEAD,
@@ -197,5 +208,6 @@ module.exports = {
     ARCHIVE_MAX_JSON_BYTES,
     ARCHIVE_MAX_WIRE_B64_BYTES,
     ARCHIVE_MAX_CHAIN_TXS,
-    ARCHIVE_CHAIN_BYTES_BUDGET
+    ARCHIVE_CHAIN_BYTES_BUDGET,
+    ANCHOR_ROOT_MAX_ROWS
 };

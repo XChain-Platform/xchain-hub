@@ -17,7 +17,10 @@ async function prepareFoldArchive(ctx, group, network, snapshotBlock, active) {
         );
         return null;
     });
-    if (section) ctx.armFoldArchiveRound(section, { network, snapshot_block: snapshotBlock });
+    if (section) {
+        const arm = Number(section.form) === 2 ? 'armRootArchiveRound' : 'armFoldArchiveRound';
+        ctx[arm](section, { network, snapshot_block: snapshotBlock });
+    }
     return section;
 }
 

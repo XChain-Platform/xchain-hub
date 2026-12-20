@@ -37,6 +37,8 @@ const { foldArchiveSplitter, NO_HEAD_ROOM } = require('./fold/archive_head_budge
 const { foldArchiveAnchorRequest, foldArchiveRowMatches } = require('./fold/archive_existence.js');
 const { listIdsOf } = require('./archive/list/list_rows_select.js');
 const recordShapes = require('./canonical/record_shapes.js');
+const { publisherRowRootGateReady } = require('./archive/root/row_root.js');
+const { rootArchiveCanonical, rootArchiveRoundId } = require('./archive/root/root_canonical.js');
 const ANCHOR_FOLD_GATE = 'anchor_fold_activation.ANCHOR_FOLD_ACTIVATION';
 // Folds send and reward only v3; a non-v3 row (say a v1 archive head) is undetermined, never adopted
 const FOLD_SECTION_VERSION = 3;
@@ -78,6 +80,7 @@ function foldArchiveCanonical(checkpoint, batchSeq, count, crc, totalChunks, bod
             checkpointForms.archiveRoundId(checkpoint, batchSeq), 0, raw);
     return raw;
 }
+
 function foldArchiveResult(ctx, cp, batchSeq, archive, wire, splitter, wrapperSectionIndex,
                            signatures, canonical, signingSet, rows, rewardRows){
     return {
@@ -259,6 +262,15 @@ const foldPublisherMethods = {
     },
 
     async collectFoldArchive(group, network){
+        if(typeof this.collectRootArchive === 'function'){
+            const ordered = this.orderedBundleSections(group);
+            let wrapperIndex = ordered.findIndex(section => String(section.chain) === 'BTC');
+            if(wrapperIndex < 0) wrapperIndex = 0;
+            const wrapper = ordered[wrapperIndex];
+            const cp = wrapper && this.cpFromRow(wrapper);
+            if(cp && await publisherRowRootGateReady(this, cp))
+                return this.collectRootArchive(group, network);
+        }
         // Refresh the own spent seq before the subdeadline starts, so the read never eats it
         await this.refreshOwnArchiveSeqFloor();
         let waitMs = Math.max(1, Math.min(Number(this.archiveFoldSubdeadlineMs) || 1000,
@@ -306,7 +318,9 @@ const foldPublisherMethods = {
         }
         if(archiveSection){
             let requested = foldArchiveAnchorRequest(archiveSection, this.dogeAddress);
-            let row = await this.indexerCall('DOGE', 'getarchiveanchor', requested);
+            let method = Number(archiveSection.form) === 2
+                ? 'getarchiveanchorbyroot' : 'getarchiveanchor';
+            let row = await this.indexerCall('DOGE', method, requested);
             let found = accept(row, r => foldArchiveRowMatches(r, requested, archiveSection));
             if(found === null) return null;
             if(txid === null) txid = found;
@@ -322,8 +336,9 @@ const foldPublisherMethods = {
         await this.markArchiveSent(String(archiveSection.cp.network), archiveSection.batchSeq, txid);
         let broadcaster = signer && signer.broadcastFn
             ? signer.broadcastFn : ((p) => this.defaultBroadcast(p, signer, { allowUnconfirmed: true }));
-        let lostChunks = await this.broadcastArchiveChunks(archiveSection, archiveSection.batchSeq,
-                                                           broadcaster, archiveSection.cp);
+        let lostChunks = Number(archiveSection.form) === 2 ? 0 :
+            await this.broadcastArchiveChunks(archiveSection, archiveSection.batchSeq,
+                                              broadcaster, archiveSection.cp);
         // Count a partial archive's seq as consumed, as followers do from our FINALIZED: its
         // rows may stamp nothing, and the fold co-sign needs every hub to draw the same next seq
         if(lostChunks > 0) this.noteConsumedBatchSeq(archiveSection.batchSeq, 'own partial fold archive ' + txid,
@@ -334,6 +349,13 @@ const foldPublisherMethods = {
                             ids.priceIds, ids.tombstoneIds];
         if(ids.listIds && ids.listIds.length) backfillArgs.push(ids.listIds);
         await this.backfillBatch(...backfillArgs);
+        if(Number(archiveSection.form) === 2 && typeof this.storeAnchoredRootArchive === 'function')
+            await this.storeAnchoredRootArchive({
+                network: String(archiveSection.cp.network), rowRoot: archiveSection.rowRoot,
+                author: this.identity.getPubkeyHex().toLowerCase(), batchSeq: archiveSection.batchSeq,
+                rowCount: archiveSection.rowCount, matchCount: archiveSection.matchCount,
+                bodyJson: archiveSection.bodyJson, anchorTxid: String(txid)
+            });
         await this.settleArchiveIntent(String(archiveSection.cp.network), archiveSection.batchSeq);
         this.announceArchiveFinalized(archiveSection, txid, ids);
     }
@@ -346,6 +368,8 @@ module.exports = {
     isCheckpointAnchorRow,
     hasSupersedeFields,
     foldArchiveCanonical,
+    rootArchiveCanonical,
+    rootArchiveRoundId,
     foldPublisherMethods,
     ...recordShapes,
 

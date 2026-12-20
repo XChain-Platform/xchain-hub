@@ -1,0 +1,124 @@
+/*********************************************************************
+ *
+ * Copyright © 2025-2026 Dankest, LLC
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * XChain Hub - row-root archive follower signing
+ *
+ ********************************************************************/
+
+'use strict';
+
+const zlib = require('zlib');
+const canonicalForms = require('../../canonical_forms.js');
+const ValidatorIdentity = require('../../../../validators/identity.js');
+const { resolveQuorumNetwork } = require('../../../quorum_network.js');
+const { archiveRootCommitment, publisherRowRootGateReady } = require('./row_root.js');
+const { XANCROOT_SIGN } = require('../../constants.js');
+
+function decodeRootBody(encoded){
+    let json;
+    try {
+        json = zlib.gunzipSync(Buffer.from(String(encoded || ''), 'base64url'), {
+            maxOutputLength: 16 * 1024 * 1024
+        }).toString('utf8');
+    } catch(_error){ return null; }
+    try { return { json, body: JSON.parse(json) }; }
+    catch(_error){ return null; }
+}
+
+function rootRequestFields(data){
+    const fields = {
+        batchSeq: Number(data.batch_seq),
+        rowCount: Number(data.row_count),
+        matchCount: Number(data.match_count),
+        rowRoot: String(data.row_root || '').toLowerCase()
+    };
+    if(!Number.isSafeInteger(fields.batchSeq) || !Number.isSafeInteger(fields.rowCount) ||
+       !Number.isSafeInteger(fields.matchCount) || !/^[0-9a-f]{64}$/.test(fields.rowRoot)){
+        return null;
+    }
+    return fields;
+}
+
+async function archiveSignerAllowed(publisher, checkpoint, sender, myPubkey){
+    const cpNet = resolveQuorumNetwork(checkpoint, publisher.network);
+    const signingPubkeys = await publisher.archiveFollowerPubkeys(
+        Number(checkpoint.snapshot_block), cpNet, 'archive_publish');
+    return signingPubkeys.includes(sender) && signingPubkeys.includes(myPubkey);
+}
+
+async function verifiedRootBody(publisher, data, mine, expected){
+    const decoded = decodeRootBody(data.archive_b64);
+    if(!decoded) return null;
+    let commitment;
+    try { commitment = archiveRootCommitment(decoded.body); }
+    catch(_error){ return null; }
+    if(commitment.rowCount !== expected.rowCount ||
+       commitment.matchCount !== expected.matchCount ||
+       commitment.rowRoot !== expected.rowRoot) return null;
+    if(typeof publisher.verifyArchiveRows === 'function'){
+        const verdict = await publisher.verifyArchiveRows(decoded.body,
+            Number(mine.snapshot_block), mine.network);
+        return verdict && verdict.ok === true ? decoded : null;
+    }
+    const verified = await publisher.verifyArchiveAgainstLocal(decoded.body,
+        Number(mine.snapshot_block), mine.network);
+    return verified ? decoded : null;
+}
+
+module.exports = {
+    async handleRootSignReq(envelope){
+        const d = envelope && envelope.data;
+        if(!this.identity || !d || !d.checkpoint) return;
+        const cp = d.checkpoint;
+        if(!(await publisherRowRootGateReady(this, cp))) return;
+        const sender = String(d.sig_pubkey || '').toLowerCase();
+        const myPubkey = this.identity.getPubkeyHex().toLowerCase();
+        if(!sender || sender === myPubkey) return;
+        const fields = rootRequestFields(d);
+        if(!fields) return;
+        const { batchSeq, rowCount, matchCount, rowRoot } = fields;
+        const canonical = canonicalForms.rootArchiveCanonical(cp,
+            batchSeq, rowCount, matchCount, rowRoot);
+        if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
+        if(!(await archiveSignerAllowed(this, cp, sender, myPubkey))) return;
+        const local = await this.db.getStateCheckpointByChainAndNetwork(
+            cp.chain, cp.network, Number(cp.block_index));
+        const mine = this.ownArchiveWrapper(local, cp);
+        if(!mine) return;
+        const decoded = await verifiedRootBody(this, d, mine, fields);
+        if(!decoded) return;
+        const myNextSeq = await this.getNextBatchSeq();
+        if(batchSeq < Number(myNextSeq)) return;
+        this.recordObservedArchiveLeader(batchSeq, sender, cp);
+        this.recordObservedArchiveContent(batchSeq, sender, decoded.body);
+        this.recordObservedRootArchiveKey(batchSeq, sender, {
+            cp, rowRoot, rowCount, matchCount
+        });
+        if(!(await this.claimArchiveWrapperSlot(canonical))) return;
+        await this.storeSignedRootArchive({
+            network: String(cp.network), author: sender,
+            cp, batchSeq, rowRoot, rowCount, matchCount,
+            bodyJson: decoded.json
+        });
+        this.peerManager.broadcast(XANCROOT_SIGN, {
+            network: String(d.network), snapshot_block: Number(d.snapshot_block),
+            batch_seq: batchSeq, row_root: rowRoot,
+            sig_pubkey: myPubkey, sig: this.identity.sign(canonical)
+        });
+    },
+
+    handleRootSign(envelope){
+        const d = envelope && envelope.data;
+        const round = this._foldArchiveRound;
+        if(!round || round.done || Number(round.form) !== 2 || !d) return;
+        if(Number(d.batch_seq) !== round.batchSeq ||
+           String(d.row_root || '').toLowerCase() !== round.rowRoot) return;
+        const pubkey = String(d.sig_pubkey || '').toLowerCase();
+        if(!round.validators.some(member => member.pubkey === pubkey)) return;
+        if(!ValidatorIdentity.verify(round.canonical, String(d.sig || ''), pubkey)) return;
+        round.signatures.set(pubkey, String(d.sig));
+        this.checkRootArchiveQuorum(round);
+    }
+};

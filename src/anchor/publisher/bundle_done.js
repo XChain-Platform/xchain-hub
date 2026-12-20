@@ -26,7 +26,7 @@ const ValidatorIdentity = require('../../validators/identity.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { activeAt } = require('../../consensus/gate_registry.js');
 const { serialPass } = require('./drain_serial.js');
-const { XANC_SIGN_REQ, XANC_SIGN, XANC_FINALIZED, XANC_BUNDLE_DONE, XANCPUB_SIGN_REQ, XANCPUB_SIGN, XANCARCHPUB_SIGN_REQ, XANCARCHPUB_SIGN, XANCREWARD } = require('./constants.js');
+const { XANC_SIGN_REQ, XANC_SIGN, XANC_FINALIZED, XANC_BUNDLE_DONE, XANCPUB_SIGN_REQ, XANCPUB_SIGN, XANCARCHPUB_SIGN_REQ, XANCARCHPUB_SIGN, XANCROOT_SIGN_REQ, XANCROOT_SIGN, XANCROWS_REQ, XANCROWS, XANCREWARD } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -45,6 +45,10 @@ module.exports = {
             case XANCPUB_SIGN:     this.handleAttestSign(envelope).catch(e => logger.error('StateAnchorPublisher: XANCPUB_SIGN error: ' + (e && e.message)));         break;
             case XANCARCHPUB_SIGN_REQ: this.handleArchiveAttestSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: XANCARCHPUB_SIGN_REQ error: ' + (e && e.message))); break;
             case XANCARCHPUB_SIGN:     this.handleArchiveAttestSign(envelope).catch(e => logger.error('StateAnchorPublisher: XANCARCHPUB_SIGN error: ' + (e && e.message)));         break;
+            case XANCROOT_SIGN_REQ: this.handleRootSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: XANCROOT_SIGN_REQ error: ' + (e && e.message))); break;
+            case XANCROOT_SIGN: Promise.resolve(this.handleRootSign(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROOT_SIGN error: ' + (e && e.message))); break;
+            case XANCROWS_REQ: if(typeof this.handleRowsReq === 'function') Promise.resolve(this.handleRowsReq(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS_REQ error: ' + (e && e.message))); break;
+            case XANCROWS: if(typeof this.handleRows === 'function') Promise.resolve(this.handleRows(envelope)).catch(e => logger.error('StateAnchorPublisher: XANCROWS error: ' + (e && e.message))); break;
             case XANCREWARD:           this.handleRewardAttestation(envelope).catch(e => logger.error('StateAnchorPublisher: XANCREWARD error: ' + (e && e.message)));               break;
         }
     },
