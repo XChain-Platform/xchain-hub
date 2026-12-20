@@ -169,7 +169,9 @@ const ARCHIVE_MAX_WIRE_B64_BYTES = 768 * 1024;
 const ARCHIVE_MAX_CHAIN_TXS = 24;
 const ARCHIVE_CHAIN_BYTES_BUDGET = 90000;
 // Upper bound for every archive stream in one root batch, including derived capability
-// snapshots. This is deliberately above the sum of today's per-stream maxBatch caps.
+// snapshots. The indexer enforces the same figure, so the hub and the indexer share one cap.
+// Price rows per round and capability snapshot rows have no per-stream cap, and maxBatch is
+// operator-set, so a sum of the stream caps is not a bound and a fixed ceiling stands instead.
 const ANCHOR_ROOT_MAX_ROWS = 10000;
 // The last token of a root-form equivocation round id. It keeps a root round disjoint from
 // the legacy round of the same batch, so one honest signer is never slashable across the two.
