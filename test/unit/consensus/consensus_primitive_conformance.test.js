@@ -229,6 +229,21 @@ describe('consensus-primitive conformance: archive row merkle byte-identity to t
     });
 });
 
+describe('consensus-primitive conformance: archive row key byte-identity in every mirror @regression', function(){
+    // This repo owns the archive row key mapping, and each hub-DB mirror refuses a leaf whose
+    // row_key its own copy does not derive, so an edit here alone must turn this suite red.
+    ['xchain-indexer', 'xchain-explorer'].forEach(function(repo){
+        it('consensus/archive_row/row_key.js is byte-identical to ' + repo + '/src/consensus', function(){
+            const copyPath = path.join(__dirname, '..', '..', '..', '..', repo, 'src', 'consensus', 'archive_row', 'row_key.js');
+            if (!skipOrFail(this, siblingCheckout(__dirname, copyPath), 'the sibling parity guard')) return;
+            const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', 'archive_row', 'row_key.js'), 'utf8');
+            assert.strictEqual(fs.readFileSync(copyPath, 'utf8'), local,
+                repo + '/src/consensus/archive_row/row_key.js differs from this repo\'s canonical copy; ' +
+                'copy this repo\'s consensus/archive_row/row_key.js to every mirror at the same tail.');
+        });
+    });
+});
+
 /** List the regular .js files of one side's consensus/gate_registry/, sorted; empty when absent. */
 function registryParts(root){
     const dir = path.join(root, 'consensus', 'gate_registry');

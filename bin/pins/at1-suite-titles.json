@@ -5078,25 +5078,6 @@
       "5da2fdd5539d41acb87e2cefd0f7a89da0c00665c15c6ab4fd984fb7f4bf08d6",
       "6c786e3bb6ca6653b72ebd81b15fec96913bc6ae4f2cb9ac9b563ff76cc53a57"
     ],
-    "5261afa90dab1db9": [
-      "944be63a98ad92c21764edbddbe5ee4ab71e47ef3a6ad9deae89414440d6b6b0",
-      "1f38268c56a45b11a09a501109965f50d1e4e0f19159028ca3eb771e69af3857",
-      "1a917e55b08eed6c011e164f958dae9ef4016ac1d3e7cba6caf62153c616512b",
-      "2cce37eb5d3bfead7027e3bc5a6c428db9801fb301c1841fda26a44a2730c256",
-      "491db5e92872e57978678342bf3051918063a0a5af200d8053fb75312d30c2bd",
-      "a4e6b180ce9074c6bb554861c8e9d20ac1e7b8ef0ee888a4903e089f4297d1f5",
-      "13bcbd9074366bc27fbc0c74e0816c4ec5ff4681c21bc624c68087b4268ad0c0",
-      "b555a19f142d582383e1b907f877ee2effa7f14cdfd2f4a65d902f1fabe07070",
-      "00840a332e1b43bea92192972ede3bff6c00067c92f5393448c0b0aa0cdf5a68",
-      "9ef9dbb699faf7975ed5fe06170d30bba502da882dc1b4e724b29960c53e27b2",
-      "0fa36dc517a8117c75bcf73f64f0f0e63215a68a67dcd65fc3deb69aa4bbe880",
-      "531ffb265a68d64dd2f2d1abc372ebc68afd6ae4deb28d6e9f92695ab939f3fb",
-      "83bde15412523f81ac888ba38f6152114ad4a983fced9c84a5dcc9cbcd7e3ad3",
-      "498bdd458b878b34cfb366e436d025049e66a7d6937663113fc047b2704c5abf",
-      "896d0441b3eb01bc47de2028cb99b5feee724d95becafa449a2773be210bea0e",
-      "62b92046f3a61f41d07e084fa736356e1ab3bec0d550c985d4d823fc22343acf",
-      "4346830e2ec9374feb25dac3c5c03ba5e3e72c058d21b07ca8b5687ca728fccb"
-    ],
     "527bf876db4054fb": [
       "63c4a175114a64abc39bff0e8f4acc2f1667aae336f278e6d2e99aacf118f5ad",
       "6c7bc901c55cf96249057241bbd48882589525f6b603b726ef5ee802921734a2"
@@ -6099,6 +6080,27 @@
       "1a41444a3976b6b4b4ea7c37c390b2d3e4f43234d8cf45201076c8ebec4b5592",
       "12a808beb5fdc2a398f2653c8b03d4f62fbf914ed3383c76db97f99222906e1c",
       "256d0143bbd7cece678d709b32b228e7908bf81f23dba57e84d812b81eef108f"
+    ],
+    "63692f83506141cb": [
+      "944be63a98ad92c21764edbddbe5ee4ab71e47ef3a6ad9deae89414440d6b6b0",
+      "0ed234be3ca14b2f374a5153cd6188c7faddf6b9b39f15bfc3645117edadcd87",
+      "e342e0ee9f17b1a305309a83dc916f4e9a7f7d1ee41bbda3a77a8956fc9da59c",
+      "1f38268c56a45b11a09a501109965f50d1e4e0f19159028ca3eb771e69af3857",
+      "1a917e55b08eed6c011e164f958dae9ef4016ac1d3e7cba6caf62153c616512b",
+      "2cce37eb5d3bfead7027e3bc5a6c428db9801fb301c1841fda26a44a2730c256",
+      "491db5e92872e57978678342bf3051918063a0a5af200d8053fb75312d30c2bd",
+      "a4e6b180ce9074c6bb554861c8e9d20ac1e7b8ef0ee888a4903e089f4297d1f5",
+      "13bcbd9074366bc27fbc0c74e0816c4ec5ff4681c21bc624c68087b4268ad0c0",
+      "b555a19f142d582383e1b907f877ee2effa7f14cdfd2f4a65d902f1fabe07070",
+      "00840a332e1b43bea92192972ede3bff6c00067c92f5393448c0b0aa0cdf5a68",
+      "9ef9dbb699faf7975ed5fe06170d30bba502da882dc1b4e724b29960c53e27b2",
+      "0fa36dc517a8117c75bcf73f64f0f0e63215a68a67dcd65fc3deb69aa4bbe880",
+      "531ffb265a68d64dd2f2d1abc372ebc68afd6ae4deb28d6e9f92695ab939f3fb",
+      "83bde15412523f81ac888ba38f6152114ad4a983fced9c84a5dcc9cbcd7e3ad3",
+      "498bdd458b878b34cfb366e436d025049e66a7d6937663113fc047b2704c5abf",
+      "896d0441b3eb01bc47de2028cb99b5feee724d95becafa449a2773be210bea0e",
+      "62b92046f3a61f41d07e084fa736356e1ab3bec0d550c985d4d823fc22343acf",
+      "4346830e2ec9374feb25dac3c5c03ba5e3e72c058d21b07ca8b5687ca728fccb"
     ],
     "637366ac03d9525c": [
       "bb611fa781c76fc356cee2ea8c7f130d7041953e7a742a277ca6434e3ebe5b55",
@@ -15717,7 +15719,7 @@
         "ci:regression"
       ],
       "fileCount": 1327,
-      "titleCount": 11580,
+      "titleCount": 11582,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16282,7 +16284,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "5261afa90dab1db9",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "63692f83506141cb",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",
@@ -17104,7 +17106,7 @@
     },
     "test": {
       "fileCount": 1327,
-      "titleCount": 11580,
+      "titleCount": 11582,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17669,7 +17671,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "5261afa90dab1db9",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "63692f83506141cb",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",
@@ -18437,7 +18439,7 @@
     },
     "test:all": {
       "fileCount": 1418,
-      "titleCount": 12496,
+      "titleCount": 12498,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -19093,7 +19095,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "5261afa90dab1db9",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "63692f83506141cb",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",
