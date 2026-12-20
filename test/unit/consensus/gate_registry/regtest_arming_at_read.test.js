@@ -42,12 +42,12 @@ const SHARED_ROWS_DIR = path.resolve(__dirname, '../../../../src/consensus/gate_
 const INDEXER_DIR = process.env.XCHAIN_INDEXER_DIR || path.resolve(__dirname, '../../../../../xchain-indexer');
 const INDEXER_SHARED_ROWS_DIR = path.join(INDEXER_DIR, 'src', 'protocol_changes');
 const CANONICAL_SHARED_ROWS_SHA256 = Object.freeze({
-    'shared_rows.js': '0254f4ce8e68ffebc9701062ff61f5a7f0ba32fff90b184d4d183c13a4f0e281',
+    'shared_rows.js': 'f76b237d538fe519e51c83501c5568ca113e715a709c33dea641998b4a1d1845',
     'shared_rows_1.js': '9f5e50407eb9e3a13785c7f15e716e50849fdff1be853ed3080904e1d90e7267',
     'shared_rows_2.js': 'f9a773b6b9b343b9774bc13bd9a4d62c08235a9bec1e1511bb423ef4aa6a54c4',
     'shared_rows_3.js': '383eb2c9428da240376f2c2045f327fa606f64754a70bab3d5d759ba5e6b3c84',
     'shared_rows_4.js': '08ac0daf9b23d58149f066f4e1ee7817ab3a4237f44a2ced6c42e1d30a359356',
-    'shared_rows_5.js': 'bde89a72080f910794eda78b0b5652ed404ff5ff6353ed7240fd82a94e777a06',
+    'shared_rows_5.js': '6f78f986fb1bc3529f4a924ac8eb24753773dfa3c7153c37fc7c122274e8bdd1',
 });
 
 function sha256(bytes) {
