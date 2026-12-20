@@ -16,6 +16,8 @@
 
 const constants = require('../../constants.js');
 const { canonicalMerkle } = require('./merkle_source.js');
+// Mirrors re-derive each leaf's row_key with the byte twin of this module.
+const { rowKey } = require('../../../../consensus/archive_row/row_key.js');
 const { getLogger } = require('../../../../observability');
 const logger = getLogger();
 
@@ -26,25 +28,6 @@ const STATUSES = new Set(['proposed', 'signed', 'anchored', 'abandoned']);
 const REQUEST_TTL_MS = 5 * 60 * 1000;
 const REQUEST_CAP = 128;
 const { XANCROWS_REQ, XANCROWS, ANCHOR_ROOT_MAX_ROWS } = constants;
-
-function value(row, names) {
-    return names.map(name => row && row[name] != null ? String(row[name]) : '');
-}
-
-function rowKey(kind, row) {
-    const keys = {
-        matches: ['match_id'], calls: ['call_id', 'phase'],
-        rewards: ['reward_type', 'round_number', 'validator_pubkey', 'round_qualifier'],
-        bridge_transfers: ['transfer_id'], policy_snapshots: ['snapshot_id'],
-        state_checkpoints: ['chain', 'network', 'block_index', 'checkpoint_seq'],
-        price_snapshots: ['round_number', 'coin_pair'],
-        price_tombstones: ['round_number', 'coin_pair'], list_snapshots: ['snapshot_id'],
-        capability_snapshots: ['snapshot_block', 'capability', 'signing_pubkey', 'source']
-    };
-    const key = JSON.stringify(value(row, keys[kind]));
-    if (key.length > 512) throw new Error('archive row key exceeds 512 characters');
-    return key;
-}
 
 function archiveMaterial(bodyJson) {
     if (typeof bodyJson !== 'string') throw new Error('archive body must be its exact JSON string');

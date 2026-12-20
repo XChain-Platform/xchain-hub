@@ -47,6 +47,10 @@
       "why": "the byte layer merkle.js requires by relative path, a byte twin of the indexer copy"
     },
     {
+      "glob": "src/consensus/archive_row/**",
+      "why": "the archive row key mapping, canonical here and byte-twinned at this one tail by every hub-DB mirror"
+    },
+    {
       "glob": "src/consensus_rules_digest.js",
       "why": "the module that computes the requires"
     },
@@ -94,7 +98,7 @@
   "movable": [
     "src/coins/fullnodeComment.test.js"
   ],
-  "fileCount": 73,
+  "fileCount": 74,
   "files": [
     "src/attest_leader_silence_skip_activation.js",
     "src/coins/BTC.js",
@@ -102,6 +106,7 @@
     "src/coins/LTC.js",
     "src/coins/consensus_pin.js",
     "src/coins/index.js",
+    "src/consensus/archive_row/row_key.js",
     "src/consensus/equivocation_header.js",
     "src/consensus/gate_registry.js",
     "src/consensus/gate_registry/core.js",
