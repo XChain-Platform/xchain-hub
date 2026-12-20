@@ -4083,6 +4083,12 @@
       "c20201adfbdba6930beb093e22cdcfe9a0e5ba6854f68c64aa59663b063c24cb",
       "3fa81b223c4186ef936fcfe38eb59c0208595dcb2fa3dfbbd05736d44e6e3d90"
     ],
+    "40eebb473dc00ce9": [
+      "77ab419cef807d89d72a5232e0b680f5986475897b4412bc1625a494c62476ab",
+      "b3fe02424434882977d84b0a1d92f23be4904c848a64988715415d31d0b05eac",
+      "df7c8bc7225ff13641f817d29ffbbf8869f3cfbd8259b12a4652f5833cb0fbb3",
+      "41fe294a4502fdcec59f9ffdf433718ca599b94c63b42280a0e29814da1c5155"
+    ],
     "414b54ebfddfcdcb": [
       "e79518c461adad72b9accba65a7f1e507fd07e85fe513d2eb7c85673a390c4b9",
       "f725a2e840f091d3a8d6744b64fc4e068c96f4247aa2d22453c13303251d604a",
@@ -5993,6 +5999,14 @@
     "617f94702c970a80": [
       "617f94702c970a800c58b765404f3df74cbdb04d58d27d26934a514d040e8a7d"
     ],
+    "6223693aeef8a458": [
+      "b04e5bdf96f62b9d68781d62610e173c975fc961b1ff310a4d165e3b80249366",
+      "02c481a2177dd544011520709f0d9b9282b9b4f051b65585d53979b20a67bfc3",
+      "4945f3e4925334a3c97e1f585b0820d36405fc2f69aeba79e564d0d3719688dd",
+      "f4108961ed55c34de55c081d49d2fe65714ea2aae64ec625fe59c001a4076738",
+      "60f2305b8401c904fbe58a31c27824f1431e90dfff83393be114971bf1b5b78c",
+      "f15816464a5081bee0184704d462a9e5dc169429de1c476a70e70fdd11c9bc52"
+    ],
     "6226aae9e1cdc9cf": [
       "baa5a20ad32ccc5be9aeb25833a7a44fcb0854104b235662446f65742c85d7a0",
       "5239d17731d6c39b53bc392fabdbae839bc4c2662583fc9e11a656cf4ad8b641",
@@ -7569,6 +7583,15 @@
       "e16812e0b4b9dfe1469e745e6ce5452c1eb7e124ab336d2cd38abb08f69c7b3f",
       "bb832b898e082fdf07e6e66ac730f1561170ec08f821ae4a9b1094f37b252fb9",
       "52df50f45fba8b389540df602e76064de0503205e9f9bd259e8471f195a376b8"
+    ],
+    "76cde95b56439ca3": [
+      "f7a9c6e9240133f5f364b7347d237e5c422d62aefa7ef4611b8d5fcca614d0b4",
+      "9b1e7d3b3be2d5ab321e5a80015be6aeca802a4bfbb82d9e27f67bfa953e70b4",
+      "98e5f9ca2fec28fbd35be3b482325b4830a47ffc3da96e6181ef445a92e8eb08",
+      "b2779b1658ea2903d1a8ec7efaa392e4ea646d69b54f0e312fb999f6e4a17738",
+      "e9eeaba537a189d3d840afdea3a90ea938b5c15de0c6c3824b7e917fde194a56",
+      "5c16089bb916a24b142b934707ba36c3411bfb9e818a17c0f58286c2f308d760",
+      "235658e069e604e724de70446da06c2f99582c991f282072fb5d04e5fe188858"
     ],
     "76d021eea1711bdb": [
       "094579de1c20fed48afd0b037a6d0b60428b4a7e26e8ac48cd1f8176db801c61",
@@ -10794,6 +10817,10 @@
       "caf2073a34d1d536c5f6bf82a3e2ddc1f8e152358835d5e9c8b871cfc423a538",
       "47d42970c70ce030d2d464f1f95dc8db6576d13f982841d5d2b664c3607658d3"
     ],
+    "acfd24bc74de78cd": [
+      "0a12a6e38e8bca025dc8cc3885a4504663e27496de6759475b623a3270db0ec5",
+      "9bc978f40aa794445f964eca384fd99307d959fc64196ff82770b3434a24c190"
+    ],
     "ad14e108a48dca25": [
       "5b2851a0b5c064a4c7302da10bb34cf9e3ef555d1261a7d80ed824bd6b0a2491",
       "55ee2f87f2084f8d172693f5fdc283db684616e242a087d943462a0e695b9c7a",
@@ -12610,6 +12637,11 @@
     ],
     "ccdc27b762996a2a": [
       "ccdc27b762996a2a89c465bf904b0839e1439276b1178464058978e31d8560be"
+    ],
+    "cd2d895fa660d1fc": [
+      "da81a707df018a76f461c3f0926476008c1f3f7020d09d146471048b6224736b",
+      "057f3115d1f3b3bffc202242de2253c055165b7240e527c5a19822257120f4c8",
+      "6075f2d5dc33432a0f043d71b1f4957f7e113de3204eb5893164470c48051a61"
     ],
     "cd6fc21361cc1abb": [
       "a43a0644891b289556d99fdbfacb5c93b8d1ccfbd753a8b38e65fbad386ba6ed",
@@ -15675,8 +15707,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1321,
-      "titleCount": 11551,
+      "fileCount": 1326,
+      "titleCount": 11573,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15786,6 +15818,7 @@
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_build.test.js": "6d09115193e0c90f",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_verify.test.js": "31f9faa8b70feaab",
+        "test/unit/anchor/publisher/archive/quarantine/archive_refusal_inherited_kind.test.js": "cd2d895fa660d1fc",
         "test/unit/anchor/publisher/archive/quarantine/archive_row_quarantine.test.js": "e8862a431450f545",
         "test/unit/anchor/publisher/archive/quorum/archive_body_network_binding.test.js": "ba24fa6935492775",
         "test/unit/anchor/publisher/archive/quorum/archive_checkpoint_cobatch_defer.test.js": "5bc21e77a81220ec",
@@ -16350,6 +16383,7 @@
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_17_get_call_list_calls_relay_row_surfacing.test.js": "6674ab3dae9883f9",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_insert_window_retraction.test.js": "29fcb28dcd01d066",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_poll_failure_counters.test.js": "4526819bd84077a6",
+        "test/unit/cross_chain/call_engine/validation/cross_chain_call_inherited_phase.test.js": "40eebb473dc00ce9",
         "test/unit/cross_chain/call_engine/validation/cross_chain_call_string_field_shape.test.js": "5981c8d058ae783a",
         "test/unit/cross_chain/chain_tip_chain_id.test.js": "689a8740011a2f0f",
         "test/unit/cross_chain/chain_tip_chain_id_purge.test.js": "278e80463cb8656f",
@@ -16560,6 +16594,7 @@
         "test/unit/oracle/batch_signer/batch_signer_sign_timeout_env.test.js": "780fd656e1b06782",
         "test/unit/oracle/batch_signer/batch_signer_stop_fence.test.js": "cfa643c6a8c47792",
         "test/unit/oracle/batch_signer/fill_request_gate.test.js": "9580e37d2875dfed",
+        "test/unit/oracle/batch_signer/inherited_type_dispatch.test.js": "6223693aeef8a458",
         "test/unit/oracle/batch_signer/restarted_leader_window_bounds.test.js": "3ef570c629c3cc8d",
         "test/unit/oracle/batch_signer_missing_round.test.js": "912f45b12c5a74f7",
         "test/unit/oracle/consensus/clamp/oracle_consensus_clamp.test.js": "1446c78e48757120",
@@ -16739,6 +16774,7 @@
         "test/unit/oracle/round/btc_network/oracle_round_btc_network_kept.test.js": "46a4747c168bd320",
         "test/unit/oracle/round/cadence/batch_window_config.test.js": "22a05e11666cb09b",
         "test/unit/oracle/round/cadence/round_cadence_readers.test.js": "fc5d25f2b7d8c1e8",
+        "test/unit/oracle/round/diagnostics/submissions_info_sender_key.test.js": "acfd24bc74de78cd",
         "test/unit/oracle/round/isolation/oracle_round_cosign_isolation.test.js": "2c21bade9657ea07",
         "test/unit/oracle/round/oracle_dashboard_contract.test.js": "82123534cfda346b",
         "test/unit/oracle/round/oracle_round.test.js": "72b454c688bcb440",
@@ -16845,6 +16881,7 @@
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",
         "test/unit/peers/manager/peer_manager_listener_ceiling_live_boot.test.js": "1c82cfafcd8d64c8",
+        "test/unit/peers/manager/peer_manager_listener_throw_containment.test.js": "76cde95b56439ca3",
         "test/unit/peers/manager/peer_manager_rate_key.test.js": "07d0051cec4d5835",
         "test/unit/peers/manager/peer_manager_relay_feed_url.test.js": "49189ce1a3cef5d5",
         "test/unit/peers/manager/peer_manager_relayed_third_hub_identity.test.js": "4ea91f34cdae7cfb",
@@ -17056,8 +17093,8 @@
       }
     },
     "test": {
-      "fileCount": 1321,
-      "titleCount": 11551,
+      "fileCount": 1326,
+      "titleCount": 11573,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17167,6 +17204,7 @@
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_build.test.js": "6d09115193e0c90f",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_verify.test.js": "31f9faa8b70feaab",
+        "test/unit/anchor/publisher/archive/quarantine/archive_refusal_inherited_kind.test.js": "cd2d895fa660d1fc",
         "test/unit/anchor/publisher/archive/quarantine/archive_row_quarantine.test.js": "e8862a431450f545",
         "test/unit/anchor/publisher/archive/quorum/archive_body_network_binding.test.js": "ba24fa6935492775",
         "test/unit/anchor/publisher/archive/quorum/archive_checkpoint_cobatch_defer.test.js": "5bc21e77a81220ec",
@@ -17731,6 +17769,7 @@
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_17_get_call_list_calls_relay_row_surfacing.test.js": "6674ab3dae9883f9",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_insert_window_retraction.test.js": "29fcb28dcd01d066",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_poll_failure_counters.test.js": "4526819bd84077a6",
+        "test/unit/cross_chain/call_engine/validation/cross_chain_call_inherited_phase.test.js": "40eebb473dc00ce9",
         "test/unit/cross_chain/call_engine/validation/cross_chain_call_string_field_shape.test.js": "5981c8d058ae783a",
         "test/unit/cross_chain/chain_tip_chain_id.test.js": "689a8740011a2f0f",
         "test/unit/cross_chain/chain_tip_chain_id_purge.test.js": "278e80463cb8656f",
@@ -17941,6 +17980,7 @@
         "test/unit/oracle/batch_signer/batch_signer_sign_timeout_env.test.js": "780fd656e1b06782",
         "test/unit/oracle/batch_signer/batch_signer_stop_fence.test.js": "cfa643c6a8c47792",
         "test/unit/oracle/batch_signer/fill_request_gate.test.js": "9580e37d2875dfed",
+        "test/unit/oracle/batch_signer/inherited_type_dispatch.test.js": "6223693aeef8a458",
         "test/unit/oracle/batch_signer/restarted_leader_window_bounds.test.js": "3ef570c629c3cc8d",
         "test/unit/oracle/batch_signer_missing_round.test.js": "912f45b12c5a74f7",
         "test/unit/oracle/consensus/clamp/oracle_consensus_clamp.test.js": "1446c78e48757120",
@@ -18120,6 +18160,7 @@
         "test/unit/oracle/round/btc_network/oracle_round_btc_network_kept.test.js": "46a4747c168bd320",
         "test/unit/oracle/round/cadence/batch_window_config.test.js": "22a05e11666cb09b",
         "test/unit/oracle/round/cadence/round_cadence_readers.test.js": "fc5d25f2b7d8c1e8",
+        "test/unit/oracle/round/diagnostics/submissions_info_sender_key.test.js": "acfd24bc74de78cd",
         "test/unit/oracle/round/isolation/oracle_round_cosign_isolation.test.js": "2c21bade9657ea07",
         "test/unit/oracle/round/oracle_dashboard_contract.test.js": "82123534cfda346b",
         "test/unit/oracle/round/oracle_round.test.js": "72b454c688bcb440",
@@ -18226,6 +18267,7 @@
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",
         "test/unit/peers/manager/peer_manager_listener_ceiling_live_boot.test.js": "1c82cfafcd8d64c8",
+        "test/unit/peers/manager/peer_manager_listener_throw_containment.test.js": "76cde95b56439ca3",
         "test/unit/peers/manager/peer_manager_rate_key.test.js": "07d0051cec4d5835",
         "test/unit/peers/manager/peer_manager_relay_feed_url.test.js": "49189ce1a3cef5d5",
         "test/unit/peers/manager/peer_manager_relayed_third_hub_identity.test.js": "4ea91f34cdae7cfb",
@@ -18383,8 +18425,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1412,
-      "titleCount": 12467,
+      "fileCount": 1417,
+      "titleCount": 12489,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18585,6 +18627,7 @@
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_build.test.js": "6d09115193e0c90f",
         "test/unit/anchor/publisher/archive/price/state_anchor_publisher_archive_checkpoint_price_verify.test.js": "31f9faa8b70feaab",
+        "test/unit/anchor/publisher/archive/quarantine/archive_refusal_inherited_kind.test.js": "cd2d895fa660d1fc",
         "test/unit/anchor/publisher/archive/quarantine/archive_row_quarantine.test.js": "e8862a431450f545",
         "test/unit/anchor/publisher/archive/quorum/archive_body_network_binding.test.js": "ba24fa6935492775",
         "test/unit/anchor/publisher/archive/quorum/archive_checkpoint_cobatch_defer.test.js": "5bc21e77a81220ec",
@@ -19149,6 +19192,7 @@
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_17_get_call_list_calls_relay_row_surfacing.test.js": "6674ab3dae9883f9",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_insert_window_retraction.test.js": "29fcb28dcd01d066",
         "test/unit/cross_chain/call_engine/cross_chain_call_engine_poll_failure_counters.test.js": "4526819bd84077a6",
+        "test/unit/cross_chain/call_engine/validation/cross_chain_call_inherited_phase.test.js": "40eebb473dc00ce9",
         "test/unit/cross_chain/call_engine/validation/cross_chain_call_string_field_shape.test.js": "5981c8d058ae783a",
         "test/unit/cross_chain/chain_tip_chain_id.test.js": "689a8740011a2f0f",
         "test/unit/cross_chain/chain_tip_chain_id_purge.test.js": "278e80463cb8656f",
@@ -19359,6 +19403,7 @@
         "test/unit/oracle/batch_signer/batch_signer_sign_timeout_env.test.js": "780fd656e1b06782",
         "test/unit/oracle/batch_signer/batch_signer_stop_fence.test.js": "cfa643c6a8c47792",
         "test/unit/oracle/batch_signer/fill_request_gate.test.js": "9580e37d2875dfed",
+        "test/unit/oracle/batch_signer/inherited_type_dispatch.test.js": "6223693aeef8a458",
         "test/unit/oracle/batch_signer/restarted_leader_window_bounds.test.js": "3ef570c629c3cc8d",
         "test/unit/oracle/batch_signer_missing_round.test.js": "912f45b12c5a74f7",
         "test/unit/oracle/consensus/clamp/oracle_consensus_clamp.test.js": "1446c78e48757120",
@@ -19538,6 +19583,7 @@
         "test/unit/oracle/round/btc_network/oracle_round_btc_network_kept.test.js": "46a4747c168bd320",
         "test/unit/oracle/round/cadence/batch_window_config.test.js": "22a05e11666cb09b",
         "test/unit/oracle/round/cadence/round_cadence_readers.test.js": "fc5d25f2b7d8c1e8",
+        "test/unit/oracle/round/diagnostics/submissions_info_sender_key.test.js": "acfd24bc74de78cd",
         "test/unit/oracle/round/isolation/oracle_round_cosign_isolation.test.js": "2c21bade9657ea07",
         "test/unit/oracle/round/oracle_dashboard_contract.test.js": "82123534cfda346b",
         "test/unit/oracle/round/oracle_round.test.js": "72b454c688bcb440",
@@ -19644,6 +19690,7 @@
         "test/unit/peers/manager/peer_manager_feed_route.test.js": "44bd50e44e3f6f46",
         "test/unit/peers/manager/peer_manager_listener_ceiling.test.js": "27d0e62c46e0ff0c",
         "test/unit/peers/manager/peer_manager_listener_ceiling_live_boot.test.js": "1c82cfafcd8d64c8",
+        "test/unit/peers/manager/peer_manager_listener_throw_containment.test.js": "76cde95b56439ca3",
         "test/unit/peers/manager/peer_manager_rate_key.test.js": "07d0051cec4d5835",
         "test/unit/peers/manager/peer_manager_relay_feed_url.test.js": "49189ce1a3cef5d5",
         "test/unit/peers/manager/peer_manager_relayed_third_hub_identity.test.js": "4ea91f34cdae7cfb",
