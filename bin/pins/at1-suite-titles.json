@@ -15028,6 +15028,13 @@
       "a6c23d93608d73d181e5c4e2defb8585e8a972cb6d9e9366a8575607d6456e0a",
       "7850a22e27e8f86e6192f1f4f1276a823354f4da3d613c11698207dba71b857a"
     ],
+    "f4e6a839ed3365b4": [
+      "6b8ea9fbcd79d3d2f2db2246ea250dd3df738548564c0cda172bd5311558ccf6",
+      "c3378f873c98100f7ac512cf4e3471df36ea52b049c436cc3e58fcdf12f65c3e",
+      "c59b0076a15bbc05fc1bade90a602bb5833ecef030018b7402cce4ca03c9ced5",
+      "047655c8ec488c93b62fae549da6bf8ba24e920b12520380009c1e08d025f012",
+      "e80c8351ed5186464ee29abe99efff164260464703d0a252c57640a7353af7fa"
+    ],
     "f5041eb83e83f9ac": [
       "f8c66e33c199f44f45c3e15c33b2f42db481b77972be4e7da157f9de15adeac5",
       "746463cb98e0ad96faeb70b897296548c1d8fc3a3b18b91fb43d11a01812654e",
@@ -15756,8 +15763,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1331,
-      "titleCount": 11612,
+      "fileCount": 1332,
+      "titleCount": 11617,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16048,6 +16055,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
+        "test/unit/api/capability_snapshot_proof/batch_route.test.js": "f4e6a839ed3365b4",
         "test/unit/api/capability_snapshot_proof/config_free_hub.test.js": "4736067f5ed6d14f",
         "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
@@ -17147,8 +17155,8 @@
       }
     },
     "test": {
-      "fileCount": 1331,
-      "titleCount": 11612,
+      "fileCount": 1332,
+      "titleCount": 11617,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17439,6 +17447,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
+        "test/unit/api/capability_snapshot_proof/batch_route.test.js": "f4e6a839ed3365b4",
         "test/unit/api/capability_snapshot_proof/config_free_hub.test.js": "4736067f5ed6d14f",
         "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",
@@ -18484,8 +18493,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1422,
-      "titleCount": 12528,
+      "fileCount": 1423,
+      "titleCount": 12533,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18867,6 +18876,7 @@
         "test/unit/api/boot_guard/oracle_epoch_env_baseline.test.js": "26bf32bc8528aff4",
         "test/unit/api/boot_guard/oracle_epoch_pin.test.js": "f9d907af79b8c92c",
         "test/unit/api/boot_guard/oracle_epoch_pin_guard.test.js": "d7e26a56ca77185a",
+        "test/unit/api/capability_snapshot_proof/batch_route.test.js": "f4e6a839ed3365b4",
         "test/unit/api/capability_snapshot_proof/config_free_hub.test.js": "4736067f5ed6d14f",
         "test/unit/api/capability_snapshot_proof/miss_log.test.js": "2ea3ae0f6880788f",
         "test/unit/api/capability_snapshot_proof/params.test.js": "8761d137520f9a2c",

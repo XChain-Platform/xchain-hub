@@ -63,6 +63,7 @@ function mountSnapshots() {
     // The proof and checkpoint routes are parameterised reads that answer 400 without their
     // query, not mirror feeds.
     delete routes['/hub-db/snapshot/capability_snapshot_proof'];
+    delete routes['/hub-db/snapshot/capability_snapshot_proofs'];
     delete routes['/hub-db/snapshot/snapshot_checkpoints'];
     return routes;
 }

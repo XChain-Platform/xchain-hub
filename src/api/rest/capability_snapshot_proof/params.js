@@ -50,4 +50,30 @@ function parseCapabilityProofQuery(query, configuredCapabilities) {
     return { snapshotBlock, capability, pubkeys };
 }
 
-module.exports = { parseCapabilityProofQuery };
+// Snapshot blocks one batch request may name; the BTC indexer proves at most this many per call.
+const MAX_PROOF_BLOCKS = 32;
+
+// Distinct snapshot blocks from a comma list of 1 to MAX_PROOF_BLOCKS, or null.
+function parseSnapshotBlocks(value) {
+    if (typeof value !== 'string' || value.length === 0) return null;
+    const parts = value.split(',');
+    if (parts.length > MAX_PROOF_BLOCKS) return null;
+    const blocks = parts.map(parseSnapshotBlock);
+    if (blocks.some(block => block === null)) return null;
+    return new Set(blocks).size === blocks.length ? blocks : null;
+}
+
+// The batch route's query: one capability, its snapshot blocks and the keys to prove.
+// Keys are required here, since the client always names the rows it holds.
+function parseCapabilityProofBatchQuery(query, configuredCapabilities) {
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return BAD_PARAMS;
+    const capability = query.capability;
+    if (typeof capability !== 'string' || capability.length === 0 || capability.length > 64 ||
+        !hasCapability(configuredCapabilities, capability)) return BAD_PARAMS;
+    const snapshotBlocks = parseSnapshotBlocks(query.snapshot_blocks);
+    const pubkeys = parsePubkeys(query);
+    if (snapshotBlocks === null || !pubkeys) return BAD_PARAMS;
+    return { snapshotBlocks, capability, pubkeys };
+}
+
+module.exports = { MAX_PROOF_BLOCKS, parseCapabilityProofQuery, parseCapabilityProofBatchQuery };
