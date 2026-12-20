@@ -26,6 +26,14 @@ const { legacyAnchorRewardAmount, frozenAnchorRewardAmount } = require('../../..
 const { getLogger } = require('../../../../observability');
 const logger = getLogger();
 
+// The one reward type whose round is its own height.
+const BUNDLE_REWARD_TYPE = 'anchor_bundle';
+
+// True for a JSON number that is a whole, safe height or round of 0 or more.
+function wholeNumber(value){
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 module.exports = {
 
     // One archived reward row, re-derived field by field (see verifyArchiveAgainstLocal).
@@ -35,6 +43,8 @@ module.exports = {
             logger.warn('StateAnchorPublisher: archive reward ' + tag + ' has a non-anchor reward_type; NOT signing');
             return false;
         }
+        if(!this.archivedRewardRoundDerives(rr, tag)) return false;
+        if(!(await this.archivedRewardHeightWithinTip(rr, tag))) return false;
         let pubkey = String(rr.validator_pubkey || '').toLowerCase();
         // Resolve the RECORD's network once, and use it for the
         // capability set AND both flag-day gates below.
@@ -73,6 +83,42 @@ module.exports = {
         return this.archivedRewardAgreesWithLocal(rr, tag, pubkey, local);
     },
 
+    // The height and round as the builder writes them (serializeReward: whole numbers
+    // read from BIGINT columns), checked before the height picks any set or source read.
+    // A bundle reward's round is its snapshot block (recordOwnBundleReward and the
+    // BUNDLE_DONE mirror both pass that block twice). Every other type keeps a round
+    // that is not a height: a batch seq for anchor_archive, a checkpoint seq for the
+    // retired per-chain types.
+    archivedRewardRoundDerives(rr, tag){
+        if(!wholeNumber(rr.block_index) || !wholeNumber(rr.round_number)){
+            logger.warn('StateAnchorPublisher: archive reward ' + tag + ' height ' + rr.block_index +
+                         ' or round is not a whole number; NOT signing');
+            return false;
+        }
+        if(String(rr.reward_type) === BUNDLE_REWARD_TYPE && rr.round_number !== rr.block_index){
+            logger.warn('StateAnchorPublisher: archive reward ' + tag + ' names round ' + rr.round_number +
+                         ' for height ' + rr.block_index + ', and a bundle reward\'s round is its height; NOT signing');
+            return false;
+        }
+        return true;
+    },
+
+    // A reward height is a checkpoint snapshot block, which the cadence leader drew from
+    // its own BTC tip. A co-signer is already within electionToleranceBlocks of the
+    // leader's tip (resolveArchiveElectionBlock), so no honest row sits above our tip by
+    // more than that. A lagging tip is timing, not a bad row, so this refusal defers the
+    // round and never quarantines the row.
+    async archivedRewardHeightWithinTip(rr, tag){
+        let tip = this.hub && this.hub.resolveBtcLatestBlock ? await this.hub.resolveBtcLatestBlock() : null;
+        tip = tip == null ? NaN : Number(tip);
+        let ceiling = tip + (Number(this.electionToleranceBlocks) || 0);
+        if(Number.isFinite(tip) && rr.block_index <= ceiling) return true;
+        this._archiveVerificationQuarantinable = false;
+        logger.warn('StateAnchorPublisher: archive reward ' + tag + ' height ' + rr.block_index +
+                     ' is above our BTC tip ' + tip + ' plus tolerance; NOT signing');
+        return false;
+    },
+
     // A derived reward (per-chain at/above the ANCHOR_REWARD flag-day,
     // anchor_archive at/above the ARCHIVE_REWARD flag-day) carries the FROZEN consensus
     // amount that every indexer credits and recovery restores; below each flag-day the
@@ -107,8 +153,9 @@ module.exports = {
     //                                        winner, so the archived pubkey
     //                                        is a misattributed/inflated
     //                                        credit -> NOT signing
-    //   - no rows at all                  -> late joiner; re-derivation
-    //                                        above already bounds it
+    //   - no rows at all                  -> late joiner; re-derivation,
+    //                                        the round shape and the tip
+    //                                        ceiling above bound it
     // True unless our own rows for the round contradict the archived credit.
     archivedRewardAgreesWithLocal(rr, tag, pubkey, local){
         if(local && local.length > 0){

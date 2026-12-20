@@ -77,6 +77,8 @@ function makePublisher(localRewardRows, oraclePublishSet) {
         db,
         network: '',
         p2pConfig: { ANCHOR_ENABLED: 'false' },
+        // A BTC tip above every fixture height, which archived reward heights must not pass.
+        resolveBtcLatestBlock: async () => 1000000,
         capabilitySnapshot: {
             async getSnapshot()       { return { validators: setRows }; },
             async getWeightSnapshot() { return { validators: setRows }; }

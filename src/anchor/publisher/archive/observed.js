@@ -263,6 +263,18 @@ module.exports = {
         return null;
     },
 
+    // The announced rewards the body we verified for this (batch_seq, proposer) carries,
+    // or none when we hold no such body. Unlike the abstain above, a reward stamp is
+    // permanent (its only pending test is batch_seq IS NULL), so a hub that never checked
+    // the body leaves its reward rows pending; a later archive re-carries them and
+    // recovery's INSERT IGNORE on the reward key drops the repeat.
+    finalizedRewardsInObservedArchive(batchSeq, sender, rewards){
+        let byProposer = this._observedArchiveContents.get(Number(batchSeq));
+        let entry = byProposer && byProposer.get(String(sender || '').toLowerCase());
+        if(!entry) return [];
+        return (rewards || []).filter(r => r && entry.rewards.has(canonicalForms.finalizedRewardKey(r)));
+    },
+
     // The checkpoint identity we stashed for this batch_seq's archive round (from
     // the SIGN_REQ), or null if we never observed it.
     observedArchiveCheckpoint(batchSeq){
