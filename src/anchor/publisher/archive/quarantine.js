@@ -31,7 +31,8 @@ function archiveRowKey(kind, row){
         price_snapshots: [row.round_number, row.coin_pair],
         price_tombstones: [row.round_number, row.coin_pair]
     };
-    const parts = keys[kind];
+    // A refusal names its kind, so an inherited name must read as unknown.
+    const parts = Object.hasOwn(keys, kind) ? keys[kind] : null;
     if(!parts || parts.some(value => value === undefined || value === null || value === '')) return null;
     return parts.map(String).join(':');
 }

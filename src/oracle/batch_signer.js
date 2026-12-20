@@ -241,11 +241,18 @@ class OracleBatchSigner {
 
     // ---------------------------------------------------------------- peers
 
+    // The type is peer-chosen, so only an own entry names a handler: an inherited name
+    // such as constructor would resolve to a non-handler and throw. This runs on the
+    // socket's 'message' event, where a synchronous throw exits the hub, so a handler
+    // fault is logged and the message dropped, as PBFT's handleSync does.
     handleMessage(envelope){
-        let handler = envelope && envelope.data ? MESSAGE_HANDLERS[envelope.type] : null;
+        let handler = envelope && envelope.data && Object.hasOwn(MESSAGE_HANDLERS, envelope.type)
+            ? MESSAGE_HANDLERS[envelope.type] : null;
         if(!handler) return;
-        this[handler](envelope).catch(e =>
-            logger.error('OracleBatchSigner: ' + envelope.type + ' error: ' + (e && e.message)));
+        const logFault = e =>
+            logger.error('OracleBatchSigner: ' + envelope.type + ' error: ' + (e && e.message));
+        try { Promise.resolve(this[handler](envelope)).catch(logFault); }
+        catch(e){ logFault(e); }
     }
 
     async handleSign(envelope){

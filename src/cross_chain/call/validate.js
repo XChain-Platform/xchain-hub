@@ -34,10 +34,17 @@ const CALL_WRITER_SCALAR_FIELDS = [
     'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'
 ];
 
+// The row's phase is peer-chosen: only an own entry counts, so an inherited name such as
+// constructor reads as an unknown phase instead of a non-iterable field list.
+function phaseEntry(map, row){
+    const phase = row && row.phase;
+    return typeof phase === 'string' && Object.hasOwn(map, phase) ? map[phase] : null;
+}
+
 module.exports = {
     signedFieldTypesOk(row){
-        let fields = CANONICAL_STRING_FIELDS[row && row.phase];
-        let nullable = CANONICAL_NULLABLE_STRING_FIELDS[row && row.phase];
+        let fields = phaseEntry(CANONICAL_STRING_FIELDS, row);
+        let nullable = phaseEntry(CANONICAL_NULLABLE_STRING_FIELDS, row);
         return !!fields && allCanonicalStrings(row, fields) &&
             allCanonicalStringsOrNull(row, nullable) &&
             noObjectFields(row, CALL_WRITER_SCALAR_FIELDS);
@@ -65,8 +72,8 @@ module.exports = {
         // rebuild - permanently stranding the call, because rowExists still sees it.
         // Fail closed BEFORE any numeric comparison; honest leaders build these with
         // Number(), so this never fires on an honest round.
-        if(!CANONICAL_INT_FIELDS[row.phase]) return false;
-        if(!allCanonicalInts(row, CANONICAL_INT_FIELDS[row.phase])) return false;
+        const intFields = phaseEntry(CANONICAL_INT_FIELDS, row);
+        if(!intFields || !allCanonicalInts(row, intFields)) return false;
 
         // Leader-choice fields are adopted (not byte-matched) by followers, so
         // bound them: effective_time in a window ahead of our clock, snapshot_block

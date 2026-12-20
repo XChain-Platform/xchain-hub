@@ -25,6 +25,13 @@ const { XANC_SIGN } = require('../../constants.js');
 const { getLogger } = require('../../../../observability');
 const logger = getLogger();
 
+// The rows of one kind in the archive body. The kind comes from a signed refusal, so an
+// inherited name or a body field that is not a row list reads as no rows.
+function archiveRowsOfKind(body, kind){
+    const rows = body && Object.hasOwn(body, kind) ? body[kind] : null;
+    return Array.isArray(rows) ? rows : [];
+}
+
 module.exports = {
 
     // Answer a SIGN_REQ we refuse on stale-seq grounds. Deliberately rides the EXISTING
@@ -70,7 +77,7 @@ module.exports = {
             round.rowRefusals.get(id).add(pubkey);
             const possible = all.filter(key => !round.rowRefusals.get(id).has(key) || round.signatures.has(key));
             if(reachable(possible)) continue;
-            const source = (round.archiveBody && round.archiveBody[row.kind] || [])
+            const source = archiveRowsOfKind(round.archiveBody, row.kind)
                 .find(candidate => this.archiveRowKey(row.kind, candidate) === row.key);
             await this.quarantineArchiveRows(round.cp.network, [{ ...row, row: source || {} }]);
             if(Number(round.form) === 2) return this.endRefusedRootRound(round);
