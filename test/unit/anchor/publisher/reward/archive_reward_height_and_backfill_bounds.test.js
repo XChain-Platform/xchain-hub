@@ -28,6 +28,7 @@ describe('StateAnchorPublisher archived reward bounds', function () {
     registerMeshHooks();
     describe('verifyArchivedReward honest rows', registerHonestVerifyCases);
     describe('verifyArchivedReward hostile rows', registerHostileVerifyCases);
+    describe('leader self-verify of a row above its own tip', registerSelfVerifyTipCase);
     describe('FINALIZED reward back-fill', registerBackfillTieCases);
     describe('back-fill round shape', registerBackfillShapeCases);
 });
@@ -97,6 +98,30 @@ function registerHostileVerifyCases() {
             expect(reads, 'no capability read at a body-chosen height').to.equal(0);
         });
     }
+}
+
+// The cost side of a non-quarantinable refusal: a built body whose reward sits above the
+// verifier's tip defers the whole round and names no row to quarantine.
+function registerSelfVerifyTipCase() {
+    async function builtBody(node, height) {
+        let row = rewardRow(node.pubkey, { reward_type: 'anchor_bundle', round_number: height, block_index: height });
+        row.amount = node.pub.expectedArchivedRewardAmount(row, node.pub.network);
+        let built = await node.pub.buildArchive(node.pub.network, 1, [], TIP, [], [{ row, source: srcOf(node.pubkey) }], {});
+        return JSON.parse(built.json);
+    }
+
+    it('verifies a built body whose reward is at the tip', async function () {
+        let { follower } = pair();
+        let verdict = await follower.pub.verifyArchiveRows(await builtBody(follower, TIP), TIP, follower.pub.network);
+        expect(verdict.ok).to.equal(true);
+    });
+
+    it('defers a built body whose reward is above the tip, quarantining nothing', async function () {
+        let { follower } = pair();
+        let verdict = await follower.pub.verifyArchiveRows(await builtBody(follower, 900000), TIP, follower.pub.network);
+        expect(verdict.ok).to.equal(false);
+        expect(verdict.refused).to.deep.equal([]);
+    });
 }
 
 function finalized(follower, leader, rewards) {
