@@ -67,9 +67,15 @@ module.exports = Object.assign({
     },
 
     async findListSnapshotsByBatchSeq(network, limit){
-        return this.doQuery(
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery(
             'SELECT * FROM list_snapshots WHERE network = ? AND batch_seq IS NULL ORDER BY snapshot_id ASC LIMIT ?',
-            [String(network || ''), limit]);
+            [net, limit]);
+        return this.doQuery(
+            'SELECT * FROM list_snapshots l WHERE network = ? AND batch_seq IS NULL ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'list_snapshots' " +
+            'AND q.row_key = l.snapshot_id AND q.released_at IS NULL) ORDER BY snapshot_id ASC LIMIT ?',
+            [net, net, limit]);
     },
 
     async updateListSnapshotArchiveBatchSeq(batchSeq, txid, snapshotId){

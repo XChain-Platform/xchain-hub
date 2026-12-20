@@ -34,6 +34,7 @@ const { mountRpcSnapshotResponseDeadline } = require('./rest/snapshot_concurrenc
 const { snapshotCapWarnings } = require('./snapshot_read_caps');
 const { mountTelemetryRoutes } = require('./rest/telemetry');
 const { mountRegistryRoutes } = require('./rest/registry');
+const { mountAnchorQuarantineRoutes } = require('./rest/anchor_quarantine');
 const { boundedErrorCode } = require('../observability/bounded_error_code.js');
 const wsServerRegistry = require('../peers/request_resource_caps/websocket_server_registry.js');
 const { HUB_DB_SUBSCRIBER_MAX_PAYLOAD, websocketServerFactories } = wsServerRegistry;
@@ -51,6 +52,7 @@ function createApp(ctx) {
     mountSnapshotRoutes(app, ctx);
     mountTelemetryRoutes(app, ctx);
     mountRegistryRoutes(app, ctx);
+    mountAnchorQuarantineRoutes(app, ctx);
     // Bound the Promise.all dispatcher to 20 calls by default. This sits directly
     // in front of JSON-RPC so REST routes with array bodies remain unaffected.
     app.use(makeRpcBatchGuard(resolveMaxBatch(hubConfig.HUB_MAX_RPC_BATCH, 20)));

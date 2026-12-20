@@ -1,0 +1,173 @@
+/*********************************************************************
+ *
+ * Copyright © 2025-2026 Dankest, LLC
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * ANCHOR publisher - deterministic archive row quarantine
+ *
+ ********************************************************************/
+
+'use strict';
+
+const crypto = require('crypto');
+const canonicalForms = require('../canonical_forms.js');
+const ark = require('../../anchor_reward_key.js');
+const { getLogger } = require('../../../observability');
+const logger = getLogger();
+
+const REVERIFY_MS = 6 * 60 * 60 * 1000;
+
+function archiveRowKey(kind, row){
+    row = row || {};
+    const keys = {
+        matches: [row.match_id],
+        calls: [row.call_id, row.phase],
+        rewards: [row.reward_type, row.round_number, row.validator_pubkey,
+            ark.rewardRoundQualifier(row.reward_type, row.block_index)],
+        bridge_transfers: [row.transfer_id],
+        policy_snapshots: [row.snapshot_id],
+        list_snapshots: [row.snapshot_id],
+        state_checkpoints: [row.chain, row.network, row.checkpoint_seq],
+        price_snapshots: [row.round_number, row.coin_pair],
+        price_tombstones: [row.round_number, row.coin_pair]
+    };
+    const parts = keys[kind];
+    if(!parts || parts.some(value => value === undefined || value === null || value === '')) return null;
+    return parts.map(String).join(':');
+}
+
+function archiveRowHash(row){
+    return crypto.createHash('sha256').update(JSON.stringify(row)).digest('hex');
+}
+
+function normalizedRefusedRows(rows){
+    const unique = new Map();
+    for(const row of (rows || [])){
+        if(!row || !row.kind || !row.key || !row.reason) continue;
+        const normalized = { kind: String(row.kind), key: String(row.key), reason: String(row.reason) };
+        unique.set(normalized.kind + '\0' + normalized.key, normalized);
+    }
+    return Array.from(unique.values()).sort((a, b) =>
+        (a.kind + '\0' + a.key).localeCompare(b.kind + '\0' + b.key));
+}
+
+module.exports = {
+    archiveRowKey,
+    archiveRowHash,
+    normalizedRefusedRows,
+
+    archiveRowRefusalCanonical(batchSeq, rows){
+        const keys = normalizedRefusedRows(rows).map(row => row.kind + ':' + row.key);
+        return 'XANCROWREF|' + String(batchSeq) + '|' + keys.join('|');
+    },
+
+    async quarantineArchiveRows(network, refused){
+        const rows = normalizedRefusedRows(refused);
+        for(const row of rows){
+            const sourceEntry = (refused || []).find(candidate => candidate &&
+                String(candidate.kind) === row.kind && String(candidate.key) === row.key);
+            const source = sourceEntry && sourceEntry.row || {};
+            await this.db.setAnchorRowQuarantine(
+                String(network || ''), row.kind, row.key, archiveRowHash(source), row.reason);
+            logger.warn('StateAnchorPublisher: quarantined archive row network=' + String(network || '') +
+                ' kind=' + row.kind + ' key=' + row.key + ' reason=' + row.reason);
+        }
+        if(rows.length) this._archiveQuarantineCount = Math.max(0, Number(this._archiveQuarantineCount) || 0) + rows.length;
+        return rows.length;
+    },
+
+    async reverifyArchiveQuarantine(network, verifyOne){
+        if(!this.db || typeof this.db.findAnchorRowQuarantineDue !== 'function' ||
+           typeof this.db.doQuery !== 'function' || !this.db.pool) return 0;
+        const now = Date.now();
+        if(this._archiveQuarantineCheckedAt && now - this._archiveQuarantineCheckedAt < REVERIFY_MS) return 0;
+        this._archiveQuarantineCheckedAt = now;
+        const rows = await this.db.findAnchorRowQuarantineDue(String(network || ''), Math.floor(REVERIFY_MS / 1000));
+        let released = 0;
+        for(const row of (rows || [])){
+            const ok = verifyOne ? await verifyOne(row) : await this.reverifyQuarantinedArchiveRow(row);
+            if(!ok) continue;
+            await this.db.releaseAnchorRowQuarantine(row.network, row.kind, row.row_key);
+            released++;
+            logger.info('StateAnchorPublisher: released archive quarantine network=' + row.network +
+                ' kind=' + row.kind + ' key=' + row.row_key);
+        }
+        if(released) this._archiveQuarantineCount = Math.max(0, (Number(this._archiveQuarantineCount) || 0) - released);
+        return released;
+    },
+
+    async reverifyQuarantinedArchiveRow(entry){
+        let held;
+        let row;
+        const parts = String(entry.row_key || '').split(':');
+        if(entry.kind === 'matches'){
+            held = await this.db.getCrossChainMatchByMatchId(entry.row_key);
+            row = held && held[0] ? canonicalForms.serializeMatch(held[0]) : null;
+            return !!row && this.verifyArchivedMatch(row);
+        }
+        if(entry.kind === 'calls'){
+            const phase = parts.pop();
+            held = await this.db.getCrossChainCallByCallIdAndPhase(parts.join(':'), phase);
+            row = held && held[0] ? canonicalForms.serializeCall(held[0]) : null;
+            return !!row && this.verifyArchivedCall(row);
+        }
+        if(entry.kind === 'rewards'){
+            const qualifier = parts.pop();
+            const pubkey = parts.pop();
+            const round = parts.pop();
+            const rewardType = parts.join(':');
+            held = await this.db.findValidatorRewardsByRewardType(rewardType, Number(round), Number(qualifier));
+            const reward = (held || []).find(candidate =>
+                String(candidate.validator_pubkey).toLowerCase() === String(pubkey).toLowerCase());
+            if(!reward || !this.hub || !this.hub.rewardTracker) return false;
+            const source = await this.hub.rewardTracker.resolveSourceByPubkey(
+                String(pubkey).toLowerCase(), Number(reward.block_index));
+            row = canonicalForms.serializeReward(reward, source);
+            return this.verifyArchivedReward(row, { network: entry.network });
+        }
+        if(entry.kind === 'bridge_transfers'){
+            held = await this.db.getBridgeTransferByTransferId(entry.row_key);
+            row = held && held[0] ? this.serializeBridgeTransfer(held[0]) : null;
+            return !!row && this.verifyArchivedBridgeTransfer(row);
+        }
+        if(entry.kind === 'policy_snapshots'){
+            held = await this.db.getPolicySnapshotBySnapshotId(entry.row_key);
+            row = held && held[0] ? this.serializePolicySnapshot(held[0]) : null;
+            return !!row && this.verifyArchivedPolicySnapshot(row);
+        }
+        if(entry.kind === 'list_snapshots'){
+            held = await this.db.getListSnapshotBySnapshotId(entry.row_key);
+            row = held && held[0] ? this.serializeListSnapshot(held[0]) : null;
+            return !!row && this.verifyArchivedListSnapshot(row, { network: entry.network });
+        }
+        if(entry.kind === 'state_checkpoints'){
+            const checkpointSeq = parts.pop();
+            const network = parts.pop();
+            held = await this.db.getStateCheckpointByChainAndNetworkAndCheckpointSeq(
+                parts.join(':'), network, Number(checkpointSeq));
+            row = held && held[0] ? this.serializeStateCheckpoint(held[0]) : null;
+            return !!row && this.verifyArchivedStateCheckpoint(row, { network: entry.network });
+        }
+        if(entry.kind === 'price_tombstones'){
+            const coinPair = parts.slice(1).join(':');
+            held = await this.db.getPriceTombstoneByRoundAndPair(Number(parts[0]), coinPair);
+            row = held && held[0] ? this.serializePriceTombstone(held[0]) : null;
+            return !!row && this.verifyArchivedPriceTombstone(row, { price_snapshots: [] });
+        }
+        return false;
+    },
+
+    removeRefusedArchiveRows(rows, refused){
+        const blocked = new Set(normalizedRefusedRows(refused).map(row => row.kind + '\0' + row.key));
+        const selectionKinds = {
+            matches: 'matches', calls: 'calls', rewards: 'rewards', bridge_transfers: 'bridges',
+            policy_snapshots: 'policies', list_snapshots: 'lists', state_checkpoints: 'checkpoints',
+            price_snapshots: 'prices', price_tombstones: 'tombstones'
+        };
+        for(const [kind, selection] of Object.entries(selectionKinds)){
+            rows[selection] = (rows[selection] || []).filter(row =>
+                !blocked.has(kind + '\0' + archiveRowKey(kind, row)));
+        }
+        return rows;
+    }
+};

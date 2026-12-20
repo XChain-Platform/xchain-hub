@@ -96,9 +96,15 @@ module.exports = {
     // archived_status to re-check: a snapshot the archive already covered never
     // changes, and a superseding policy arrives as a NEW row at a higher policy_seq.
     async findPolicySnapshotsByBatchSeq(network, limit) {
-        return this.doQuery(
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery(
             'SELECT * FROM policy_snapshots WHERE network = ? AND batch_seq IS NULL ORDER BY snapshot_id ASC LIMIT ?',
-            [String(network || ''), limit]);
+            [net, limit]);
+        return this.doQuery(
+            'SELECT * FROM policy_snapshots p WHERE network = ? AND batch_seq IS NULL ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'policy_snapshots' " +
+            'AND q.row_key = p.snapshot_id AND q.released_at IS NULL) ORDER BY snapshot_id ASC LIMIT ?',
+            [net, net, limit]);
     },
 
     // Stamps the ANCHOR archive batch a snapshot was published in. Guarded on

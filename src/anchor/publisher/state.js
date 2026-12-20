@@ -80,6 +80,8 @@ module.exports = {
         // a pattern of losses is surfaced here for operator visibility rather
         // than requiring a log-grep.
         this._archiveChunkLosses = 0;
+        this._archiveQuarantineCount = 0;
+        this._archiveQuarantineCheckedAt = 0;
     },
 
     initCounters(){

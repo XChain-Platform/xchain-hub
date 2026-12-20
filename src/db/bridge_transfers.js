@@ -185,9 +185,15 @@ module.exports = {
     // status a later retraction has since moved past. The same pending predicate
     // cross_chain_matches uses.
     async findBridgeTransfersByBatchSeq(network, limit) {
-        return this.doQuery(
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery(
             'SELECT * FROM bridge_transfers WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ' +
-            'ORDER BY transfer_id ASC LIMIT ?', [String(network || ''), limit]);
+            'ORDER BY transfer_id ASC LIMIT ?', [net, limit]);
+        return this.doQuery(
+            'SELECT * FROM bridge_transfers b WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'bridge_transfers' " +
+            'AND q.row_key = b.transfer_id AND q.released_at IS NULL) ORDER BY transfer_id ASC LIMIT ?',
+            [net, net, limit]);
     },
 
     // Stamps the ANCHOR archive batch a transfer was published in. Guarded on the same

@@ -143,6 +143,7 @@ const bundleDoneMethods            = require('./publisher/bundle_done.js');
 const lookupMethods                = require('./publisher/lookups.js');
 const archiveSignMethods           = require('./publisher/archive/sign.js');
 const archiveVerifyMethods         = require('./publisher/archive/verify.js');
+const archiveQuarantineMethods     = require('./publisher/archive/quarantine.js');
 const archivePublishMethods        = require('./publisher/archive/publish.js');
 const archiveFinalizedMethods      = require('./publisher/archive/finalized.js');
 const archiveFinalizedApplyMethods = require('./publisher/archive/finalized_apply.js');
@@ -325,6 +326,7 @@ const PART_METHODS = [
     lookupMethods,
     archiveSignMethods,
     archiveVerifyMethods,
+    archiveQuarantineMethods,
     archivePublishMethods,
     archiveFinalizedMethods,
     archiveFinalizedApplyMethods,

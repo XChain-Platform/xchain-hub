@@ -74,7 +74,24 @@ module.exports = {
         let rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
         if(this.archiveEmptyAfterResolution(rows, rewardRows)) return this.archiveFlushStatus('none', 'empty_after_reward_resolution');
 
-        const archive  = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
+        let archive = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
+        const quarantineReady = this.db && typeof this.db.setAnchorRowQuarantine === 'function' &&
+            typeof this.db.doQuery === 'function' && this.db.pool;
+        const selfVerdict = quarantineReady ? await this.verifyArchiveRows(
+            JSON.parse(archive.json), Number(cp.snapshot_block), network) : { ok: true, refused: [] };
+        if(!selfVerdict.ok){
+            if(selfVerdict.refused.length === 0)
+                return this.archiveFlushStatus('none', 'self_verification_deferred');
+            await this.quarantineArchiveRows(network, selfVerdict.refused);
+            this.removeRefusedArchiveRows(rows, selfVerdict.refused);
+            rewardRows = rewardRows.filter(({ row }) => rows.rewards.includes(row));
+            if(this.archiveEmptyAfterResolution(rows, rewardRows))
+                return this.archiveFlushStatus('none', 'empty_after_quarantine');
+            archive = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
+            const remaining = await this.verifyArchiveRows(
+                JSON.parse(archive.json), Number(cp.snapshot_block), network);
+            if(!remaining.ok) return this.archiveFlushStatus('none', 'self_verification_deferred');
+        }
         this.archiveRankLockReason = null;
         if(this.archiveRankLocked(cp, electionPubkeys, me, electionBlock, batchSeq,
                                   failoverOnly, JSON.parse(archive.json))) return this.archiveFlushStatus('none', this.archiveRankLockReason || 'rank_locked');
@@ -332,6 +349,7 @@ module.exports = {
             tombstoneIds: rows.tombstones.map(r => ({ round_number: Number(r.round_number), coin_pair: String(r.coin_pair) })),
             validators: roundValidators,
             signatures: signatures, refusals: new Map(),
+            archiveBody: archive && archive.json ? JSON.parse(archive.json) : null, rowRefusals: new Map(),
             done:       false,
             timer:      null
         };

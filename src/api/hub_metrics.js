@@ -329,6 +329,21 @@ function installHubGovernanceOverdueMetrics(observability, hub){
     return true;
 }
 
+function installHubArchiveQuarantineMetrics(observability, hub){
+    const registry = observability && observability.registry;
+    if(!registry || !hub) return false;
+    const quarantined = registry.gauge({
+        name: 'xchain_anchor_quarantined_rows',
+        help: 'Archive rows currently quarantined after deterministic self or follower verification failure'
+    });
+    registry.addCollector(() => {
+        quarantined.reset();
+        const publisher = hub.stateAnchorPublisher;
+        quarantined.set({}, publisher ? Number(publisher._archiveQuarantineCount) || 0 : 0);
+    });
+    return true;
+}
+
 
 module.exports = {
     installHubOracleMetrics,
@@ -337,5 +352,6 @@ module.exports = {
     installHubAttestationMetrics,
     installHubCheckpointMetrics,
     installHubReorgRetractionMetrics,
-    installHubOraclePublisherMetrics
+    installHubOraclePublisherMetrics,
+    installHubArchiveQuarantineMetrics
 };

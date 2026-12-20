@@ -221,6 +221,7 @@ module.exports = {
         } else {
             const shape = reserializeRefusal(row, this.serializeStateCheckpoint(row));
             if(shape){
+                this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
                             row.network + '/' + row.checkpoint_seq + ' ' + shape + '; NOT signing');
                 return false;

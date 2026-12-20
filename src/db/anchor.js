@@ -36,6 +36,37 @@ const ANCHOR_REWARD_MIRROR_COLUMNS = [
 ];
 
 module.exports = {
+    async setAnchorRowQuarantine(network, kind, rowKey, rowHash, reason) {
+        return this.doQuery(
+            'INSERT INTO anchor_row_quarantine (network, kind, row_key, row_hash, reason) VALUES (?, ?, ?, ?, ?) ' +
+            'ON DUPLICATE KEY UPDATE row_hash = VALUES(row_hash), reason = VALUES(reason), ' +
+            'last_seen = NOW(), attempts = attempts + 1, released_at = NULL',
+            [network, kind, rowKey, rowHash, reason]);
+    },
+
+    async findAnchorRowQuarantine(network, limit, offset) {
+        return this.doQuery(
+            'SELECT network, kind, row_key, row_hash, reason, first_seen, last_seen, attempts ' +
+            'FROM anchor_row_quarantine WHERE network = ? AND released_at IS NULL ' +
+            'ORDER BY first_seen ASC, kind ASC, row_key ASC LIMIT ? OFFSET ?',
+            [network, limit, offset]);
+    },
+
+    async findAnchorRowQuarantineDue(network, intervalSec) {
+        return this.doQuery(
+            'SELECT network, kind, row_key, row_hash, reason, first_seen, last_seen, attempts ' +
+            'FROM anchor_row_quarantine WHERE network = ? AND released_at IS NULL ' +
+            'AND last_seen <= DATE_SUB(NOW(), INTERVAL ? SECOND) ORDER BY last_seen ASC LIMIT 1000',
+            [network, intervalSec]);
+    },
+
+    async releaseAnchorRowQuarantine(network, kind, rowKey) {
+        return this.doQuery(
+            'UPDATE anchor_row_quarantine SET released_at = NOW(), last_seen = NOW() ' +
+            'WHERE network = ? AND kind = ? AND row_key = ? AND released_at IS NULL',
+            [network, kind, rowKey]);
+    },
+
     // Inserts a row into anchor_reward_attestations.
     // Moved here from src/anchor/publisher.js:1498.
     async createAnchorRewardAttestation(rowChain, network, rewardType, roundReference, snapshotBlock, publisher, amount, sigsJson, txid) {

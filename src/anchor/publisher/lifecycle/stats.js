@@ -50,6 +50,7 @@ function getAnchorStats(){
         staleFlushLatchAlerts:    this.staleFlushLatchAlerts || 0,
         lastFlushSkippedAt:       this.lastFlushSkippedAt || null,
         archiveChunkLosses:       this._archiveChunkLosses,
+        archiveQuarantinedRows:   this._archiveQuarantineCount || 0,
         anchorMarkerRetentionMs:  this.anchorMarkerRetentionMs,
         anchorMarkersPruned:      this.anchorMarkersPruned,
         dogeAddress:              this.dogeAddress || null,

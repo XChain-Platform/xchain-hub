@@ -40,6 +40,16 @@ const { getLogger } = require('../../../observability');
 const logger = getLogger();
 const UNHELD_MATCH_STATUSES = Object.freeze(['finalized', 'retracted']);
 const UNHELD_CALL_STATUSES = Object.freeze(['finalized', 'retracted']);
+const ROW_VERIFY = Object.freeze([
+    ['matches', 'verifyArchivedMatch'],
+    ['calls', 'verifyArchivedCall'],
+    ['bridge_transfers', 'verifyArchivedBridgeTransfer'],
+    ['policy_snapshots', 'verifyArchivedPolicySnapshot'],
+    ['list_snapshots', 'verifyArchivedListSnapshot'],
+    ['state_checkpoints', 'verifyArchivedStateCheckpoint'],
+    ['price_tombstones', 'verifyArchivedPriceTombstone'],
+    ['rewards', 'verifyArchivedReward']
+]);
 
 function boundToWrapperNetwork(archive, wrapperNetwork){
     if(wrapperNetwork != null && archive && String(archive.network) === String(wrapperNetwork)) return true;
@@ -69,27 +79,34 @@ module.exports = {
     // Callers pass the block and network of their own byte-matched wrapper row. The block picks the
     // required wrapper group; the network must be present and equal the body's, as it picks recovery's quorum rules.
     async verifyArchiveAgainstLocal(archive, wrapperSnapshotBlock, wrapperNetwork){
-        if(!boundToWrapperNetwork(archive, wrapperNetwork)) return false;
-        if(!archiveWithinRowCaps(archive, logger)) return false;
-        for(let am of archive.matches){
-            if(!(await this.verifyArchivedMatch(am))) return false;
-        }
-        for(let ac of (archive.calls || [])){
-            if(!(await this.verifyArchivedCall(ac))) return false;
-        }
-        for(const bridge of (archive.bridge_transfers || [])){
-            if(!(await this.verifyArchivedBridgeTransfer(bridge))) return false;
-        }
-        for(const policy of (archive.policy_snapshots || [])){
-            if(!(await this.verifyArchivedPolicySnapshot(policy))) return false;
-        }
-        for(const list of (archive.list_snapshots || [])){
-            if(!(await this.verifyArchivedListSnapshot(list, archive))) return false;
+        return (await this.verifyArchiveRows(archive, wrapperSnapshotBlock, wrapperNetwork)).ok;
+    },
+
+    // Verify every independently addressable row. Deterministic failures are returned
+    // together so one bad row cannot hide the good rows behind it in array order.
+    async verifyArchiveRows(archive, wrapperSnapshotBlock, wrapperNetwork){
+        if(!boundToWrapperNetwork(archive, wrapperNetwork)) return { ok: false, refused: [] };
+        if(!archiveWithinRowCaps(archive, logger)) return { ok: false, refused: [] };
+        const refused = [];
+        let unaddressedFailure = false;
+        for(const [kind, method] of ROW_VERIFY){
+            for(const row of (archive[kind] || [])){
+                this._archiveVerificationReason = null;
+                this._archiveVerificationQuarantinable = true;
+                let accepted = false;
+                try { accepted = await this[method](row, archive); }
+                catch(e){ this._archiveVerificationReason = 'has malformed shape'; }
+                if(accepted) continue;
+                if(this._archiveVerificationQuarantinable === false){ unaddressedFailure = true; continue; }
+                const key = this.archiveRowKey(kind, row);
+                if(!key){ unaddressedFailure = true; continue; }
+                refused.push({
+                    kind, key, row,
+                    reason: this._archiveVerificationReason || kind.replaceAll('_', ' ') + ' fails deterministic verification'
+                });
+            }
         }
         const checkpoints = archive.state_checkpoints || [];
-        for(const checkpoint of checkpoints){
-            if(!(await this.verifyArchivedStateCheckpoint(checkpoint, archive))) return false;
-        }
         // Match both the builder's deferral rule and recovery's refusal rule.
         for(const checkpoint of checkpoints){
             const supersedingSeq = supersededBySeq(checkpoint, checkpoints);
@@ -97,34 +114,19 @@ module.exports = {
             logger.warn('StateAnchorPublisher: archive checkpoint ' + checkpoint.chain + '/' +
                         checkpoint.network + '/' + checkpoint.checkpoint_seq +
                         ' is superseded by seq ' + supersedingSeq + ' in the same archive; NOT signing');
-            return false;
+            return { ok: false, refused: [] };
         }
-        if(!(await this.verifyArchivedPriceSnapshots(archive.price_snapshots || [], archive))) return false;
-        for(const tombstone of (archive.price_tombstones || [])){
-            if(!(await this.verifyArchivedPriceTombstone(tombstone, archive))) return false;
-        }
-        // Reward rows carry no per-row signatures (they are unilateral local
-        // writes), so they verify by RE-DERIVATION: every field must equal what
-        // this hub derives independently:
-        //   type:      anchor publish rails only; oracle_round/attest_fee are
-        //              indexer-derived and must never ride the archive
-        //   pubkey:    member of OUR oracle_publish set at the earn block
-        //   amount:    exactly OUR configured publish reward
-        //   source:    OUR own block-scoped indexer resolution
-        //   local row: if we hold (type, round), it must agree (a leader
-        //              crediting itself for another hub's publish diverges
-        //              here on every hub that saw the real announcement);
-        //              absence alone is tolerated (late joiner), the
-        //              re-derivation above still bounds what it can say.
-        // Loop var is `rr` (reward row), NOT `ar`: the module import `ar`
-        // (anchor_reward_activation) is what expectedArchivedRewardAmount reads for the frozen-amount gate.
-        for(let rr of (archive.rewards || [])){
-            if(!(await this.verifyArchivedReward(rr, archive))) return false;
+        this._archiveVerificationReason = null;
+        if(!(await this.verifyArchivedPriceSnapshots(archive.price_snapshots || [], archive))){
+            // Price agreement can fail while a follower is waiting for the same round
+            // to re-land. It is a timing deferral, never deterministic quarantine evidence.
+            unaddressedFailure = true;
         }
         const groups = this.archivedSnapshotGroups(archive);
-        if(!groups) return false;
-        if(!this.seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock)) return false;
-        return this.verifyArchivedSnapshotGroups(groups, archive);
+        if(!groups) return { ok: false, refused };
+        if(!this.seedRequiredSnapshotGroups(groups, archive, wrapperSnapshotBlock)) return { ok: false, refused };
+        const snapshotsOk = await this.verifyArchivedSnapshotGroups(groups, archive);
+        return { ok: refused.length === 0 && !unaddressedFailure && snapshotsOk, refused };
     },
 
     // One archived match against our own row and the cross_chain set at its block.
@@ -157,6 +159,7 @@ module.exports = {
             // not divergence. A forged row cannot carry those signatures.
             const refusal = unheldRowRefusal(am, canonicalForms.serializeMatch(am), UNHELD_MATCH_STATUSES);
             if(refusal){
+                this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive match ' + String(am.match_id).substring(0, 16) +
                             '... ' + refusal + '; NOT signing');
                 return false;
@@ -196,6 +199,7 @@ module.exports = {
         } else {
             const refusal = unheldRowRefusal(ac, canonicalForms.serializeCall(ac), UNHELD_CALL_STATUSES);
             if(refusal){
+                this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive call ' + String(ac.call_id).substring(0, 16) +
                             '... (' + ac.phase + ') ' + refusal + '; NOT signing');
                 return false;

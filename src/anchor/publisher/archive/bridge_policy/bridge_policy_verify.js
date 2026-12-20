@@ -72,6 +72,7 @@ module.exports = {
         // Refuse a row that is not a transfer before any lookup or canonical
         const shape = rowShapeRefusal(row, 'transfer_id', 'snapshot_id');
         if(shape){
+            this._archiveVerificationReason = 'bridge transfer ' + shape;
             logger.warn('StateAnchorPublisher: archive bridge transfer ' +
                         String(row && row.transfer_id).substring(0, 16) +
                         '... ' + shape + '; NOT signing');
@@ -82,6 +83,7 @@ module.exports = {
             const local = comparable(this.serializeBridgeTransfer(held[0]));
             const archived = comparable(row);
             if(JSON.stringify(local) !== JSON.stringify(archived)){
+                this._archiveVerificationReason = 'bridge transfer terms differ from the local row';
                 logger.warn('StateAnchorPublisher: archive bridge transfer ' +
                             String(row.transfer_id).substring(0, 16) +
                             '... TERMS differ from our row; NOT signing');
@@ -90,6 +92,8 @@ module.exports = {
         } else {
             const unheld = unheldRowRefusal(row, this.serializeBridgeTransfer(row), UNHELD_BRIDGE_STATUSES);
             if(unheld){
+                this._archiveVerificationQuarantinable = false;
+                this._archiveVerificationReason = 'bridge transfer ' + unheld;
                 logger.warn('StateAnchorPublisher: archive bridge transfer ' +
                             String(row.transfer_id).substring(0, 16) +
                             '... ' + unheld + '; NOT signing');
@@ -105,6 +109,7 @@ module.exports = {
         // Refuse a row that is not a policy snapshot before any lookup or canonical
         const shape = rowShapeRefusal(row, 'snapshot_id', 'transfer_id');
         if(shape){
+            this._archiveVerificationReason = 'policy snapshot ' + shape;
             logger.warn('StateAnchorPublisher: archive policy snapshot ' +
                         String(row && row.snapshot_id).substring(0, 16) +
                         '... ' + shape + '; NOT signing');
@@ -122,6 +127,7 @@ module.exports = {
         if(allow === undefined || block === undefined ||
            policyHash(members(allow), members(block), Number(row.sleeping) === 1, refs) !==
                String(row.policy_hash || '').toLowerCase()){
+            this._archiveVerificationReason = 'policy snapshot membership does not match policy_hash';
             logger.warn('StateAnchorPublisher: archive policy snapshot ' +
                         String(row.snapshot_id).substring(0, 16) +
                         '... membership does not match policy_hash; NOT signing');
@@ -132,6 +138,7 @@ module.exports = {
             const local = comparable(this.serializePolicySnapshot(held[0]));
             const archived = comparable(row);
             if(JSON.stringify(local) !== JSON.stringify(archived)){
+                this._archiveVerificationReason = 'policy snapshot terms differ from the local row';
                 logger.warn('StateAnchorPublisher: archive policy snapshot ' +
                             String(row.snapshot_id).substring(0, 16) +
                             '... TERMS differ from our row; NOT signing');
@@ -140,6 +147,8 @@ module.exports = {
         } else {
             const unheld = unheldRowRefusal(row, this.serializePolicySnapshot(row), UNHELD_POLICY_STATUSES);
             if(unheld){
+                this._archiveVerificationQuarantinable = false;
+                this._archiveVerificationReason = 'policy snapshot ' + unheld;
                 logger.warn('StateAnchorPublisher: archive policy snapshot ' +
                             String(row.snapshot_id).substring(0, 16) +
                             '... ' + unheld + '; NOT signing');
@@ -158,6 +167,8 @@ module.exports = {
         const weighted = swq.isStakeWeightedQuorumActive(Number(row.snapshot_block), network);
         if(!this.quorumVerified(canonical, sigs, set, weighted)){
             const id = row.transfer_id || row.snapshot_id;
+            this._archiveVerificationReason = label + ' fails signature quorum against the cross_chain set at block ' +
+                row.snapshot_block;
             logger.warn('StateAnchorPublisher: archive ' + label + ' ' +
                         String(id).substring(0, 16) +
                         '... fails signature quorum against the cross_chain set at block ' +

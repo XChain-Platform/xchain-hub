@@ -117,8 +117,15 @@ module.exports = {
         // Wrapper block and network come from OUR OWN row (`mine`), never the archive body.
         // They select the capability groups and quorum rules recovery will apply, and
         // `mine` is byte-matched to the wire checkpoint above.
-        if(!(await this.verifyArchiveAgainstLocal(archive, Number(mine.snapshot_block), mine.network))){
-            return this.noteArchiveSignReqRefusal('archive_diverges_from_local', d, sender);
+        const legacyVerifyOverride = Object.prototype.hasOwnProperty.call(this, 'verifyArchiveAgainstLocal') &&
+            !Object.prototype.hasOwnProperty.call(this, 'verifyArchiveRows');
+        const verdict = !legacyVerifyOverride && this.verifyArchiveRows
+            ? await this.verifyArchiveRows(archive, Number(mine.snapshot_block), mine.network)
+            : { ok: await this.verifyArchiveAgainstLocal(archive, Number(mine.snapshot_block), mine.network), refused: [] };
+        if(!verdict.ok){
+            if(verdict.refused.length) this.broadcastArchiveRowRefusal(Number(d.batch_seq), verdict.refused);
+            return this.noteArchiveSignReqRefusal('archive_diverges_from_local', d, sender,
+                verdict.refused.length ? 'refused_rows=' + verdict.refused.length : null);
         }
         await this.coSignArchive(d, sender, archive, canonical, myPubkey);
     },
@@ -301,6 +308,44 @@ module.exports = {
         });
     },
 
+    broadcastArchiveRowRefusal(batchSeq, refused){
+        if(!this.peerManager || !this.identity) return;
+        const rows = this.normalizedRefusedRows(refused);
+        if(rows.length === 0) return;
+        this.peerManager.broadcast(XANC_SIGN, {
+            batch_seq: Number(batchSeq),
+            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
+            sig: '',
+            refused_rows: rows,
+            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows))
+        });
+    },
+
+    async recordArchiveRowRefusal(round, pubkey, refused){
+        if(!(round.rowRefusals instanceof Map)) round.rowRefusals = new Map();
+        const all = round.validators.map(v => v.pubkey);
+        const reachable = pubkeys => round.weighted
+            ? swq.meetsStakeThreshold(round.validators, pubkeys)
+            : (Number.isSafeInteger(round.quorum) && pubkeys.length >= round.quorum);
+        for(const row of refused){
+            const id = row.kind + '\0' + row.key;
+            if(!round.rowRefusals.has(id)) round.rowRefusals.set(id, new Set());
+            round.rowRefusals.get(id).add(pubkey);
+            const possible = all.filter(key => !round.rowRefusals.get(id).has(key) || round.signatures.has(key));
+            if(reachable(possible)) continue;
+            const source = (round.archiveBody && round.archiveBody[row.kind] || [])
+                .find(candidate => this.archiveRowKey(row.kind, candidate) === row.key);
+            await this.quarantineArchiveRows(round.cp.network, [{ ...row, row: source || {} }]);
+            round.done = true;
+            if(round.timer){ clearTimeout(round.timer); round.timer = null; }
+            if(this._archiveRound === round) this._archiveRound = null;
+            this._leaderRetryDue = true;
+            logger.warn('StateAnchorPublisher: archive row refusal made quorum unreachable for kind=' +
+                row.kind + ' key=' + row.key + '; quarantined and abandoned batch ' + round.batchSeq);
+            return;
+        }
+    },
+
     recordArchiveSeqRefusal(round, pubkey, consumedSeq){
         if(!(round.refusals instanceof Map)) round.refusals = new Map();
         if(round.refusals.has(pubkey)) return;
@@ -333,6 +378,15 @@ module.exports = {
         let round = this._archiveRound;
         if(!round || round.done || Number(d.batch_seq) !== round.batchSeq) return;
         let pubkey = String(d.sig_pubkey || '').toLowerCase();
+        if(Array.isArray(d.refused_rows)){
+            if(!round.validators.some(v => v.pubkey === pubkey)) return;
+            const rows = this.normalizedRefusedRows(d.refused_rows);
+            if(rows.length === 0) return;
+            if(!ValidatorIdentity.verify(this.archiveRowRefusalCanonical(round.batchSeq, rows),
+                                         String(d.refusal_sig || ''), pubkey)) return;
+            await this.recordArchiveRowRefusal(round, pubkey, rows);
+            return;
+        }
         // Accept only signed refusals from archive publishers elected for this round.
         // A distinct signing-set refusal counts against quorum reachability.
         if(d.consumed_seq !== undefined && d.consumed_seq !== null){
