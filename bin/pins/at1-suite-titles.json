@@ -841,6 +841,15 @@
       "fe70669d6005b59ea882d6880866a4715abb6f9022b21099e4285e9d16dd9014",
       "f369a45b783649b2075e8ae8c42aeb87ef9296e15fddc67fdff1f6ecf7fe0c79"
     ],
+    "0f831dcf6c98b3bd": [
+      "c387383fa94693dbe0e233cb1daf2a5b6dd8be9c5806b17bcb80520d90c0474c",
+      "6c070a01d348a83d9a73cb09651aada280fb9a451f86e41807a655a4b4908e4e",
+      "01c0a395b576e57d5d5ded0520a7250e3a82c3d909343c1e0dd29ba3d5e8c1c3",
+      "b83bc4d7ec1c08734d9374c090a335c6ebc79edd0ff0617dfd86ccaad53546be",
+      "be0df0bb1264cdf7649ba2669550859fd2a270e19e3facf4a778bc0912180f41",
+      "b9eb97824dba57e1d9d744ad55f440bfc685f20571d001df885a39d427532cfb",
+      "7a3464de075ca38890a5aaf23e664036daa291de23f2e86461fccf58c4a95f56"
+    ],
     "0f9c099b7207a204": [
       "0f9c099b7207a2045138923a489971dad5305e18c00591c861fb3c0684af20cd"
     ],
@@ -15707,8 +15716,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1326,
-      "titleCount": 11573,
+      "fileCount": 1327,
+      "titleCount": 11580,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -15813,6 +15822,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_round_band.test.js": "0f831dcf6c98b3bd",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
@@ -17093,8 +17103,8 @@
       }
     },
     "test": {
-      "fileCount": 1326,
-      "titleCount": 11573,
+      "fileCount": 1327,
+      "titleCount": 11580,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17199,6 +17209,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_round_band.test.js": "0f831dcf6c98b3bd",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
@@ -18425,8 +18436,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1417,
-      "titleCount": 12489,
+      "fileCount": 1418,
+      "titleCount": 12496,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18622,6 +18633,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
+        "test/unit/anchor/publisher/archive/price/archive_price_tombstone_round_band.test.js": "0f831dcf6c98b3bd",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_hub_local_columns.test.js": "6a535f3febeefe0c",
         "test/unit/anchor/publisher/archive/price/archive_price_verify_local_skip.test.js": "7c23903029ef5fd5",
         "test/unit/anchor/publisher/archive/price/orphaned_landing_cosign.test.js": "267f634d55fc1cb0",
