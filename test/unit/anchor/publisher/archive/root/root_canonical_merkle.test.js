@@ -76,6 +76,7 @@ function describeBatch(count) {
         it('matches the indexer helper on root and proof', function () {
             if (!fs.existsSync(INDEXER_MERKLE)) this.skip();
             const indexer = require(INDEXER_MERKLE);
+            if (typeof indexer.archiveRowRoot !== 'function') this.skip();
             const body = vectorBody(count);
             expect(indexer.archiveRowRoot(body)).to.equal(archiveRootCommitment(body).rowRoot);
             expect(indexer.archiveRowProof(body, fixture.proofs[count].index).siblings)

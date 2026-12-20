@@ -64,14 +64,14 @@ describe('StateAnchorPublisher row-root follower signing', function () {
         await state.publisher.handleRootSignReq(request());
         expect(state.sent).to.deep.equal([]);
         expect(state.stored).to.deep.equal([]);
-        expect(state.observed).to.deep.equal([]);
+        expect(state.observed).to.deep.equal(['leader', 'root']);
     });
 
     it('stores and signs a locally verified matching body', async function () {
         const state = follower({ rowCount: 1, matchCount: 1, rowRoot: ROOT });
         await state.publisher.handleRootSignReq(request());
         expect(state.stored).to.have.length(1);
-        expect(state.observed).to.deep.equal(['leader', 'content', 'root']);
+        expect(state.observed).to.deep.equal(['leader', 'root', 'content']);
         expect(state.sent).to.have.length(1);
         expect(state.sent[0].value).to.include({ batch_seq: 7, row_root: ROOT, sig: 'signed' });
     });

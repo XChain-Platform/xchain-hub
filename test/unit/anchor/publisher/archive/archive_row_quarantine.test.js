@@ -129,7 +129,6 @@ describe('archive row quarantine', function () {
         const pub = {
             archiveRowKey: quarantineMethods.archiveRowKey,
             quarantineArchiveRows: quarantined,
-            endRefusedArchiveRound: signMethods.endRefusedArchiveRound,
             _archiveRound: null,
             _leaderRetryDue: false
         };

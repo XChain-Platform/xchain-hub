@@ -41,13 +41,6 @@ function rootRequestFields(data){
     return fields;
 }
 
-async function archiveSignerAllowed(publisher, checkpoint, sender, myPubkey){
-    const cpNet = resolveQuorumNetwork(checkpoint, publisher.network);
-    const signingPubkeys = await publisher.archiveFollowerPubkeys(
-        Number(checkpoint.snapshot_block), cpNet, 'archive_publish');
-    return signingPubkeys.includes(sender) && signingPubkeys.includes(myPubkey);
-}
-
 async function verifiedRootBody(publisher, data, mine, expected){
     const decoded = decodeRootBody(data.archive_b64);
     if(!decoded) return null;
@@ -63,11 +56,31 @@ async function verifiedRootBody(publisher, data, mine, expected){
     // A deterministic per-row failure is answered with a signed refusal naming the rows,
     // so the leader can quarantine them instead of retrying the same batch.
     if(verdict && Array.isArray(verdict.refused) && verdict.refused.length)
-        publisher.broadcastArchiveRowRefusal(expected.batchSeq, verdict.refused, expected.rowRoot);
+        publisher.broadcastRootRowRefusal(expected.batchSeq, verdict.refused, expected.rowRoot);
     return null;
 }
 
 module.exports = {
+    // A refusal of a root-form round names its row root and rides the root reply type.
+    broadcastRootRowRefusal(batchSeq, refused, rowRoot){
+        if(!this.peerManager || !this.identity) return;
+        const rows = this.normalizedRefusedRows(refused);
+        if(rows.length === 0) return;
+        this.peerManager.broadcast(XANCROOT_SIGN, {
+            batch_seq: Number(batchSeq), row_root: String(rowRoot),
+            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(), sig: '',
+            refused_rows: rows,
+            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows, rowRoot))
+        });
+    },
+
+    // A signed row refusal made the root round unreachable: settle its pending result so
+    // the bundle carries on without the archive, and retry the batch without the row.
+    endRefusedRootRound(round){
+        this._leaderRetryDue = true;
+        this.finishFoldArchiveRound(round, null);
+    },
+
     async handleRootSignReq(envelope){
         const d = envelope && envelope.data;
         if(!this.identity || !d || !d.checkpoint) return;
@@ -82,20 +95,25 @@ module.exports = {
         const canonical = canonicalForms.rootArchiveCanonical(cp,
             batchSeq, rowCount, matchCount, rowRoot);
         if(!ValidatorIdentity.verify(canonical, String(d.sig || ''), sender)) return;
-        if(!(await archiveSignerAllowed(this, cp, sender, myPubkey))) return;
+        const signingPubkeys = await this.archiveFollowerPubkeys(
+            Number(cp.snapshot_block), resolveQuorumNetwork(cp, this.network), 'archive_publish');
+        if(!signingPubkeys.includes(sender)) return;
         const local = await this.db.getStateCheckpointByChainAndNetwork(
             cp.chain, cp.network, Number(cp.block_index));
         const mine = this.ownArchiveWrapper(local, cp);
         if(!mine) return;
-        const decoded = await verifiedRootBody(this, d, mine, fields);
-        if(!decoded) return;
         const myNextSeq = await this.getNextBatchSeq();
         if(batchSeq < Number(myNextSeq)) return;
+        // The signed identity is recorded before this hub's own signer and body checks, so a
+        // hub that cannot co-sign still recognizes the leader's later announcement.
         this.recordObservedArchiveLeader(batchSeq, sender, cp);
-        this.recordObservedArchiveContent(batchSeq, sender, decoded.body);
         this.recordObservedRootArchiveKey(batchSeq, sender, {
             cp, rowRoot, rowCount, matchCount
         });
+        if(!signingPubkeys.includes(myPubkey)) return;
+        const decoded = await verifiedRootBody(this, d, mine, fields);
+        if(!decoded) return;
+        this.recordObservedArchiveContent(batchSeq, sender, decoded.body);
         if(!(await this.claimArchiveWrapperSlot(canonical))) return;
         await this.storeSignedRootArchive({
             network: String(cp.network), author: sender,

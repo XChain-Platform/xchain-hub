@@ -131,6 +131,23 @@ function refusal(pubkey) {
         refused_rows: [BAD_ROW], refusal_sig: 'any' } };
 }
 
+describe('row-root observation by a hub outside the signing set', function () {
+    it('records the leader and root key without storing or signing', async function () {
+        const observed = [];
+        const state = follower({ ok: true, refused: [] });
+        Object.assign(state.publisher, {
+            archiveFollowerPubkeys: async () => [LEADER, '3'.repeat(64)],
+            recordObservedArchiveLeader: () => observed.push('leader'),
+            recordObservedRootArchiveKey: () => observed.push('root'),
+            recordObservedArchiveContent: () => observed.push('content'),
+            storeSignedRootArchive: async () => observed.push('stored')
+        });
+        await state.publisher.handleRootSignReq(signRequest(3));
+        expect(observed).to.deep.equal(['leader', 'root']);
+        expect(state.sent).to.deep.equal([]);
+    });
+});
+
 describe('row-root leader refusal', function () {
     it('quarantines the row and settles the round once refusals make quorum unreachable', async function () {
         const round = leaderRound(['a', 'b', 'c']);
@@ -208,6 +225,31 @@ describe('row-root leader self-verification', function () {
         expect(section.rowCount).to.equal(1);
         expect(state.proposed).to.have.length(1);
         expect(state.proposed[0].row_count).to.equal(1);
+    });
+});
+
+describe('row-root leader row cap', function () {
+    it('trims trailing eligible rows until the body fits the one row cap', async function () {
+        const { publisher, rows } = stubbedRootPublisher([{ ok: true, refused: [] }]);
+        rows.bridges = Array.from({ length: constants.ANCHOR_ROOT_MAX_ROWS + 5 }, (_, index) => ({
+            transfer_id: 't' + index
+        }));
+        publisher.buildArchive = async () => ({
+            json: JSON.stringify({ v: 1, network: 'regtest', batch_seq: 7, matches: rows.matches,
+                bridge_transfers: rows.bridges }),
+            count: rows.matches.length
+        });
+        publisher.trimTrailingArchiveRows = StateAnchorPublisher.prototype.trimTrailingArchiveRows;
+        publisher.trimTrailingPriceRounds = StateAnchorPublisher.prototype.trimTrailingPriceRounds;
+        const section = await publisher.collectRootArchive([{
+            chain: 'BTC', network: 'regtest', block_index: 5, checkpoint_seq: 1, snapshot_block: 5,
+            block_hash: 'a'.repeat(64), ledger_hash: 'a'.repeat(64), actions_hash: 'a'.repeat(64),
+            contract_hash: 'a'.repeat(64), state_root: 'a'.repeat(64), state_root_version: 1,
+            block_merkle_root: 'a'.repeat(64), block_merkle_version: 1
+        }], 'regtest');
+        expect(section.rowCount).to.be.at.most(constants.ANCHOR_ROOT_MAX_ROWS);
+        expect(rows.bridges.length).to.be.below(constants.ANCHOR_ROOT_MAX_ROWS + 5);
+        expect(rows.cappedOrTrimmed).to.equal(true);
     });
 });
 
