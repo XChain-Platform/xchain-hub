@@ -28,11 +28,43 @@
 
 const nodeUtil = require('node:util');
 const { HUB_SCHEMA_VERSION } = require('../../hub_schema_version');
+const { ARCHIVE_MAX_JSON_BYTES } = require('../../anchor/publisher/constants');
 const { snapshotGet } = require('./snapshot_concurrency_gate');
 
+// A batch row carries its whole archive body. Mirrors ask for ten rows and read a
+// shorter page as drained, so the byte budget admits ten bodies at the builder's cap
+// and only a body past that cap can end a page early.
+const ROOT_BATCH_PAGE_MAX_ROWS = 10;
+const ROOT_BATCH_PAGE_MAX_BODY_BYTES = ROOT_BATCH_PAGE_MAX_ROWS * ARCHIVE_MAX_JSON_BYTES;
+
+function bodyBytes(row) {
+    const body = row && row.body_json;
+    if (Buffer.isBuffer(body)) return body.length;
+    return Buffer.byteLength(body == null ? '' : String(body), 'utf8');
+}
+
+// The id-ordered prefix whose bodies fit the budget. The first row is always kept so an
+// oversized body is served alone and the cursor still moves past it.
+function boundedRootBatchPage(rows, budget) {
+    let bytes = 0;
+    for (let i = 0; i < rows.length; i++) {
+        bytes += bodyBytes(rows[i]);
+        if (i > 0 && bytes > budget) return rows.slice(0, i);
+    }
+    return rows;
+}
+
+// capped tells a consumer that this page stopped at the server bound, not at the end.
+async function rootBatchPage(db, since, limit) {
+    const asked = Math.min(limit, ROOT_BATCH_PAGE_MAX_ROWS);
+    const fetched = await db.findAnchorRootBatchesAnchored(since, asked);
+    const rows = boundedRootBatchPage(fetched, ROOT_BATCH_PAGE_MAX_BODY_BYTES);
+    return { rows, capped: rows.length < fetched.length || (asked < limit && fetched.length === asked) };
+}
+
 const ROOT_SNAPSHOT_READS = {
-    anchor_root_batches: (db, since, limit) => db.findAnchorRootBatchesAnchored(since, limit),
-    anchor_root_rows: (db, since, limit) => db.findAnchorRootRowsAnchored(since, limit),
+    anchor_root_batches: rootBatchPage,
+    anchor_root_rows: async (db, since, limit) => ({ rows: await db.findAnchorRootRowsAnchored(since, limit) }),
 };
 
 function mountAnchorRootSnapshots(app, ctx, helpers) {
@@ -42,8 +74,8 @@ function mountAnchorRootSnapshots(app, ctx, helpers) {
         snapshotGet(app, '/hub-db/snapshot/' + table, async (req, res) => {
             try {
                 const { limit, since, sent } = pageQuery(req, res); if (sent) return;
-                const rows = await read(hub.db, since, limit);
-                res.type('json').send(JSON.stringify({ table, rows, count: rows.length,
+                const { rows, capped } = await read(hub.db, since, limit);
+                res.type('json').send(JSON.stringify({ table, rows, count: rows.length, capped,
                     heights: admissionHeightsForSnapshot(), landed: landedForSnapshot(),
                     watermark: Math.floor(Date.now() / 1000), schema_version: HUB_SCHEMA_VERSION }, bigIntReplacer));
             } catch (err) {
@@ -54,4 +86,5 @@ function mountAnchorRootSnapshots(app, ctx, helpers) {
     }
 }
 
-module.exports = { mountAnchorRootSnapshots, ROOT_SNAPSHOT_TABLES: Object.keys(ROOT_SNAPSHOT_READS) };
+module.exports = { mountAnchorRootSnapshots, ROOT_SNAPSHOT_TABLES: Object.keys(ROOT_SNAPSHOT_READS),
+    boundedRootBatchPage, ROOT_BATCH_PAGE_MAX_ROWS, ROOT_BATCH_PAGE_MAX_BODY_BYTES };
