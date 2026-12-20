@@ -9,18 +9,10 @@
 
 'use strict';
 
-const merkle = require('@dankest-llc/xchain-sdk/src/merkle.js');
+const merkle = require('../../../../consensus/merkle.js');
 
-// Resolves the one consensus Merkle module the hub reads, and refuses an SDK release
-// that lacks the archive row helpers.
-const REQUIRED = ['ARCHIVE_ROW_KINDS', 'archiveRowLeaves', 'fixedMerkleRoot', 'fixedMerkleProof',
-    'verifyArchiveRowProof', 'toHex'];
-
+// Resolves the one consensus Merkle module the hub reads, the byte twin of the indexer's.
 function canonicalMerkle(){
-    const missing = REQUIRED.filter(name => merkle[name] === undefined);
-    if(missing.length)
-        throw new Error('xchain-sdk merkle lacks ' + missing.join(', ') +
-            ': the hub needs an SDK release carrying the archive row root helpers');
     return merkle;
 }
 

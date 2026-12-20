@@ -3617,23 +3617,6 @@
       "67a8f94a626b72d6af8c29baa01ccc4d2056988908b676d43f7f2362f7369892",
       "75d00de0809313d0b5ffe43f7d67b75d679c7e7d0ced3f14b574148aefa2fb2e"
     ],
-    "395d323c7df6911c": [
-      "944be63a98ad92c21764edbddbe5ee4ab71e47ef3a6ad9deae89414440d6b6b0",
-      "2cce37eb5d3bfead7027e3bc5a6c428db9801fb301c1841fda26a44a2730c256",
-      "491db5e92872e57978678342bf3051918063a0a5af200d8053fb75312d30c2bd",
-      "a4e6b180ce9074c6bb554861c8e9d20ac1e7b8ef0ee888a4903e089f4297d1f5",
-      "13bcbd9074366bc27fbc0c74e0816c4ec5ff4681c21bc624c68087b4268ad0c0",
-      "b555a19f142d582383e1b907f877ee2effa7f14cdfd2f4a65d902f1fabe07070",
-      "00840a332e1b43bea92192972ede3bff6c00067c92f5393448c0b0aa0cdf5a68",
-      "9ef9dbb699faf7975ed5fe06170d30bba502da882dc1b4e724b29960c53e27b2",
-      "0fa36dc517a8117c75bcf73f64f0f0e63215a68a67dcd65fc3deb69aa4bbe880",
-      "531ffb265a68d64dd2f2d1abc372ebc68afd6ae4deb28d6e9f92695ab939f3fb",
-      "83bde15412523f81ac888ba38f6152114ad4a983fced9c84a5dcc9cbcd7e3ad3",
-      "498bdd458b878b34cfb366e436d025049e66a7d6937663113fc047b2704c5abf",
-      "896d0441b3eb01bc47de2028cb99b5feee724d95becafa449a2773be210bea0e",
-      "62b92046f3a61f41d07e084fa736356e1ab3bec0d550c985d4d823fc22343acf",
-      "4346830e2ec9374feb25dac3c5c03ba5e3e72c058d21b07ca8b5687ca728fccb"
-    ],
     "3966eaad77022936": [
       "bb1a613f31fd339b3f627186086f860a13213fff88da83427f381fa033d46f6d",
       "c4a48d73c616a1872830d851f74e4ca402a8d2d03768d16eca0735d6dbef0383",
@@ -4337,6 +4320,25 @@
       "750b72702053760b55f41a30ce7f11f8f9e60ed4b6da41ee7b619c49d86e4ee6",
       "31815dcc705d00e6aa992e3c3b73c498d4e1b2f55f8ad16624eeede05b8b7a20",
       "80dc37b3c08f50e856792f9dd1a41f210afd9e2027ad18f07a208e66a0121f45"
+    ],
+    "456828d3a82d1c70": [
+      "944be63a98ad92c21764edbddbe5ee4ab71e47ef3a6ad9deae89414440d6b6b0",
+      "2cce37eb5d3bfead7027e3bc5a6c428db9801fb301c1841fda26a44a2730c256",
+      "491db5e92872e57978678342bf3051918063a0a5af200d8053fb75312d30c2bd",
+      "a4e6b180ce9074c6bb554861c8e9d20ac1e7b8ef0ee888a4903e089f4297d1f5",
+      "13bcbd9074366bc27fbc0c74e0816c4ec5ff4681c21bc624c68087b4268ad0c0",
+      "b555a19f142d582383e1b907f877ee2effa7f14cdfd2f4a65d902f1fabe07070",
+      "00840a332e1b43bea92192972ede3bff6c00067c92f5393448c0b0aa0cdf5a68",
+      "9ef9dbb699faf7975ed5fe06170d30bba502da882dc1b4e724b29960c53e27b2",
+      "0fa36dc517a8117c75bcf73f64f0f0e63215a68a67dcd65fc3deb69aa4bbe880",
+      "531ffb265a68d64dd2f2d1abc372ebc68afd6ae4deb28d6e9f92695ab939f3fb",
+      "83bde15412523f81ac888ba38f6152114ad4a983fced9c84a5dcc9cbcd7e3ad3",
+      "498bdd458b878b34cfb366e436d025049e66a7d6937663113fc047b2704c5abf",
+      "b7856966bebd8e03d45d76bf8ad778c1674d327a8b7836227e507004ed862a55",
+      "9872b568ed347fae236055f840592f3056b8fd0fd79e11c5bcd5721ee5fdd9d8",
+      "896d0441b3eb01bc47de2028cb99b5feee724d95becafa449a2773be210bea0e",
+      "62b92046f3a61f41d07e084fa736356e1ab3bec0d550c985d4d823fc22343acf",
+      "4346830e2ec9374feb25dac3c5c03ba5e3e72c058d21b07ca8b5687ca728fccb"
     ],
     "45933c942b9bb17d": [
       "c6492ae44debc7177fade18617ab186b85225aa8cf7e52f60a9874f816cc829c",
@@ -15567,7 +15569,7 @@
         "ci:regression"
       ],
       "fileCount": 1310,
-      "titleCount": 11464,
+      "titleCount": 11466,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16124,7 +16126,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "395d323c7df6911c",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "456828d3a82d1c70",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",
@@ -16937,7 +16939,7 @@
     },
     "test": {
       "fileCount": 1310,
-      "titleCount": 11464,
+      "titleCount": 11466,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17494,7 +17496,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "395d323c7df6911c",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "456828d3a82d1c70",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",
@@ -18253,7 +18255,7 @@
     },
     "test:all": {
       "fileCount": 1401,
-      "titleCount": 12380,
+      "titleCount": 12382,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -18901,7 +18903,7 @@
         "test/unit/consensus/bft_quorum.test.js": "315940377f25d69d",
         "test/unit/consensus/challenge_round/full_node_challenge_round_signer_chain.test.js": "92a5633d429b671e",
         "test/unit/consensus/consensus_diagnostics.test.js": "fb06ff75c70ec250",
-        "test/unit/consensus/consensus_primitive_conformance.test.js": "395d323c7df6911c",
+        "test/unit/consensus/consensus_primitive_conformance.test.js": "456828d3a82d1c70",
         "test/unit/consensus/consensus_rules_digest.test.js": "cdeef028bca18257",
         "test/unit/consensus/consensus_rules_digest_twin_bytes.test.js": "8696733dcbb8edf2",
         "test/unit/consensus/deviation_band.test.js": "e46355aa3642c3f4",

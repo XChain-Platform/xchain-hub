@@ -43,6 +43,7 @@ const LOCAL_DIR = path.join(__dirname, '..', '..', '..', 'src');
 // sibling coverage mandatory, in which case they fail.
 const DOCS_DIR  = process.env.XCHAIN_DOCS_DIR || path.join(__dirname, '..', '..', '..', '..', 'xchain-documentation');
 const CANON_DIR = path.join(DOCS_DIR, 'protocol', 'reference-impl');
+const INDEXER_DIR = path.join(__dirname, '..', '..', '..', '..', 'xchain-indexer');
 const VEC_DIR   = path.join(DOCS_DIR, 'protocol', 'test-vectors');
 // Judge the vector directory before loading it, so a lane whose documentation entry
 // links into a live main checkout never reads behaviour vectors no commit holds.
@@ -171,6 +172,20 @@ describe('consensus-primitive conformance: byte-identity to canonical source @re
     ['stake_weighted_quorum.js', 'equivocation_header.js', 'snapshot_reorg_buffer.js'].forEach(function(f){
         it(f + ' is byte-identical to xchain-documentation/protocol/reference-impl/consensus', function(){
             const canonPath = path.join(CANON_DIR, 'consensus', f);
+            if (!skipOrFail(this, siblingCheckout(__dirname, canonPath), 'the sibling parity guard')) return;
+            const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', f), 'utf8');
+            const canon = fs.readFileSync(canonPath, 'utf8');
+            assert.strictEqual(local, canon,
+                'this repo\'s consensus/' + f + ' has drifted from the canonical source; ' +
+                'edit xchain-indexer/src/consensus/' + f + ' and re-run reconcile-twins.sh to re-vendor every copy.');
+        });
+    });
+
+    // The archive row Merkle helpers have no reference-impl copy; their canonical source is
+    // the indexer, which the hub declares as a sibling.
+    ['merkle.js', 'merkle/primitives.js'].forEach(function(f){
+        it(f + ' is byte-identical to xchain-indexer/src/consensus', function(){
+            const canonPath = path.join(INDEXER_DIR, 'src', 'consensus', f);
             if (!skipOrFail(this, siblingCheckout(__dirname, canonPath), 'the sibling parity guard')) return;
             const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', f), 'utf8');
             const canon = fs.readFileSync(canonPath, 'utf8');

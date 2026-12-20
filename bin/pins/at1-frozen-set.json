@@ -39,6 +39,14 @@
       "why": "a SHARED_GATES carrier at its W5 home, a byte twin at this tail in every repo"
     },
     {
+      "glob": "src/consensus/merkle.js",
+      "why": "the archive row Merkle helpers, a byte twin of the indexer copy at this one tail"
+    },
+    {
+      "glob": "src/consensus/merkle/**",
+      "why": "the byte layer merkle.js requires by relative path, a byte twin of the indexer copy"
+    },
+    {
       "glob": "src/consensus_rules_digest.js",
       "why": "the module that computes the requires"
     },
@@ -86,7 +94,7 @@
   "movable": [
     "src/coins/fullnodeComment.test.js"
   ],
-  "fileCount": 71,
+  "fileCount": 73,
   "files": [
     "src/attest_leader_silence_skip_activation.js",
     "src/coins/BTC.js",
@@ -112,6 +120,8 @@
     "src/consensus/gates/price_scale_gate.js",
     "src/consensus/gates/rollcall_gate.js",
     "src/consensus/gates/rollcall_gates_gate.js",
+    "src/consensus/merkle.js",
+    "src/consensus/merkle/primitives.js",
     "src/consensus/snapshot_reorg_buffer.js",
     "src/consensus/stake_weighted_quorum.js",
     "src/consensus_rules_digest.js",
