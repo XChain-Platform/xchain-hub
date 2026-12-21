@@ -10,6 +10,10 @@ const { ANCHOR_BUNDLE_MAX_BYTES } = require('../../../../../src/anchor/publisher
 const { foldArchiveSplitter } = require('../../../../../src/anchor/publisher/fold/archive_head_budget.js');
 // A BTC snapshot just past the mainnet body-digest activation keeps digest bytes in the budget.
 const SNAPSHOT_BLOCK = 981540;
+// Archive-less groups are sized one block before the mainnet row root arms, so no root head
+// allowance enters the estimate.
+const PRE_ROW_ROOT_BLOCK = require('../../../../../src/consensus/gate_registry.js')
+    .get('anchor_row_root_activation.ANCHOR_ROW_ROOT_ACTIVATION')['BTC:mainnet'] - 1;
 
 function hex(length, value = 'a'){
     return value.repeat(length);
@@ -21,11 +25,11 @@ function signatures(count){
     }));
 }
 
-function section(chain, signerCount){
+function section(chain, signerCount, snapshotBlock = SNAPSHOT_BLOCK){
     return {
         chain, network: 'mainnet', block_index: 9625000,
         block_hash: hex(64), ledger_hash: hex(64), actions_hash: hex(64), contract_hash: hex(64),
-        checkpoint_seq: 962500, snapshot_block: SNAPSHOT_BLOCK,
+        checkpoint_seq: 962500, snapshot_block: snapshotBlock,
         state_root: hex(64), state_root_version: 1,
         block_merkle_root: hex(64), block_merkle_version: 1,
         validator_signatures: JSON.stringify(signatures(signerCount))
@@ -48,7 +52,8 @@ function keepsLegacyChunksUniform(){
 
 function sizesArchiveLessFoldedGroups(){
     const pub = publisher();
-    const group = [section('BTC', 5), section('LTC', 5), section('ZEC', 5)];
+    const group = [section('BTC', 5, PRE_ROW_ROOT_BLOCK), section('LTC', 5, PRE_ROW_ROOT_BLOCK),
+        section('ZEC', 5, PRE_ROW_ROOT_BLOCK)];
     const attest = signatures(5);
     const actual = Buffer.byteLength(pub.buildV3Payload(null, group, null, hex(64), attest), 'utf8');
     expect(pub.v7Bytes(group, hex(64), attest.length, true)).to.equal(actual);
@@ -58,7 +63,7 @@ function sizesArchiveLessFoldedGroups(){
 
 function refusesV0BoundarySection(){
     const pub = publisher();
-    const candidate = section('BTC', 1);
+    const candidate = section('BTC', 1, PRE_ROW_ROOT_BLOCK);
     const remaining = ANCHOR_BUNDLE_MAX_BYTES - pub.v7Bytes([candidate], hex(64), 0);
     candidate.block_hash += 'b'.repeat(remaining);
     expect(pub.v7Bytes([candidate], hex(64), 0)).to.equal(ANCHOR_BUNDLE_MAX_BYTES);
