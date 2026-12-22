@@ -10,6 +10,7 @@
 
 const gateRegistry = require('../gate_registry.js');
 const { getLogger } = require('../../observability');
+const { noteDrop } = require('../diagnostics');
 const logger = getLogger();
 const CERTIFIED_VIEW_GATE =
     'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
@@ -98,20 +99,42 @@ module.exports = {
         if (!isCertifiedViewActive(btcBlockHeight, this.hub && this.hub.network)) return false;
         this.pruneFuturePrePrepares();
         if (!Number.isSafeInteger(seq) || !Number.isSafeInteger(view) ||
-            view < 0 || view > this.view + MAX_VIEW_SKEW) return true;
+            view < 0 || view > this.view + MAX_VIEW_SKEW) {
+            noteDrop({ reason: 'view_out_of_range', phase: 'preprepare', round: seq,
+                sender: envelope.sender, envelope, view });
+            return true;
+        }
         const quorum = this.quorumViews.get(seq);
-        if (quorum !== undefined && view < quorum.view) return true;
+        if (quorum !== undefined && view < quorum.view) {
+            noteDrop({ reason: 'stale_view', phase: 'preprepare', round: seq,
+                sender: envelope.sender, envelope, view, certified_view: quorum.view });
+            return true;
+        }
         if (this.isViewCertified(seq, view)) return false;
 
         // Never let a registered non-leader consume any hold capacity. Use the
         // pinned population, including when it differs from the live registry.
-        if (!this.leaderIdentityOk(seq, view, envelope, memberPubkeys)) return true;
+        if (!this.leaderIdentityOk(seq, view, envelope, memberPubkeys)) {
+            noteDrop({ reason: 'wrong_leader', phase: 'preprepare', round: seq,
+                sender: envelope.sender, envelope, view });
+            return true;
+        }
         const signer = this.resolveSenderPubkey(envelope);
-        if (!signer) return true;
+        if (!signer) {
+            noteDrop({ reason: 'no_signer_key', phase: 'preprepare', round: seq,
+                sender: envelope.sender, envelope, view });
+            return true;
+        }
         const key = seq + ':' + view + ':' + signer;
         const existing = this.futurePrePrepares.get(key);
         if (existing) {
-            if (existing.digest !== configDigest) existing.envelope = null;
+            if (existing.digest !== configDigest) {
+                this.observeHeldConfigEquivocation(existing.envelope, envelope);
+                noteDrop({ reason: 'digest_mismatch', phase: 'preprepare', round: seq,
+                    sender: envelope.sender, envelope, view,
+                    incoming_digest: configDigest, expected_digest: existing.digest });
+                existing.envelope = null;
+            }
             return true;
         }
 
@@ -126,6 +149,8 @@ module.exports = {
             seq, view, signer, digest: configDigest, envelope,
             expiresAt: Date.now() + this.timeout
         });
+        noteDrop({ reason: 'held_uncertified_view', phase: 'preprepare', round: seq,
+            sender: envelope.sender, envelope, view });
         return true;
     },
 

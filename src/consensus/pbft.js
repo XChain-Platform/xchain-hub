@@ -36,9 +36,7 @@ const nodeUtil = require('node:util');
 const { sharedConfigOnly, hasNodeLocalParams } = require('../hub/config_scope.js');
 const { getLogger } = require('../observability');
 const logger = getLogger();
-
-const { PBFT_PRE_PREPARE, PBFT_PREPARE, PBFT_COMMIT, PBFT_VIEW_CHANGE, PBFT_NEW_VIEW }
-    = require('./pbft/message_types.js');
+const { PBFT_PRE_PREPARE, PBFT_PREPARE, PBFT_COMMIT, PBFT_VIEW_CHANGE, PBFT_NEW_VIEW } = require('./pbft/message_types.js');
 
 // One part per phase of a round, each an object of methods installed on
 // Consensus.prototype below. The class file keeps the constructor, the lifecycle,
@@ -48,6 +46,7 @@ const prePreparePart = require('./pbft/pre_prepare.js');
 const votesPart      = require('./pbft/votes.js');
 const leaderPart     = require('./pbft/leader.js');
 const viewChangePart = require('./pbft/view_change.js');
+const equivEvidencePart = require('./pbft/equivocation_evidence.js');
 
 const DEFAULT_TIMEOUT = 30000; // 30 seconds
 
@@ -130,7 +129,6 @@ class Consensus {
 
         resolveConsensusKnobs(this);
     }
-
     // Canonicalize the set's ORDER on the way in. Leader election is
     // `validatorSet[(seq + view) % N]`, so before this the cross-hub leader
     // agreement rested entirely on every hub's loader emitting identical
@@ -302,12 +300,12 @@ class Consensus {
     }
 
     // Never write node-local keys from a round, whoever led it.
-    async applyConfig(config, blockHeight = 0) {
+    async applyConfig(config, blockHeight = 0, writeSeq = null) {
         if (hasNodeLocalParams(config)) {
             logger.warn('PBFT: ignoring node-local config keys in a consensus round');
             config = sharedConfigOnly(config);
         }
-        await this.hub.applyConfig(config, blockHeight);
+        await this.hub.applyConfig(config, blockHeight, writeSeq);
     }
 
     // Calculate quorum size: legacy live-set computation, used as a
@@ -362,10 +360,12 @@ class Consensus {
             throw e;
         }
     }
-
-    async saveSeq(seq) {
+    async saveSeq(seq, forwardOnly) {
         try {
-            await this.db.setConsensusState('last_seq', String(seq), String(seq));
+            if (forwardOnly)
+                await this.db.advanceConsensusSeq('last_seq', seq);
+            else
+                await this.db.setConsensusState('last_seq', String(seq), String(seq));
         } catch (e) {
             logger.error(nodeUtil.format('Error saving consensus sequence:', e));
             throw e;   // surface so checkCommitQuorum rejects rather than diverging
@@ -394,7 +394,7 @@ function installParts(target, parts) {
 
 const [roundProposePart, roundPrePreparePart] = federationRound.wrapParts(proposePart, prePreparePart);
 
-installParts(Consensus.prototype,
-    [roundProposePart, roundPrePreparePart, votesPart, leaderPart, viewChangePart]);
+installParts(Consensus.prototype, [roundProposePart, roundPrePreparePart, votesPart, leaderPart, viewChangePart,
+        equivEvidencePart]);
 
 module.exports = Consensus;

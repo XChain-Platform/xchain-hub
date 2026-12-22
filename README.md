@@ -27,13 +27,13 @@ Decentralized config oracle, price oracle, and cross-chain coordinator for the X
 - **Cross-chain attestation**: PBFT-based attestation for cross-chain actions with per-chain-pair validator filtering
 - **External attestation framework**: contracts emit `ATTEST` v0 (request, via `xchain.attestation` VM namespace); validators in the responsible-set fetch from the named provider, reach PBFT consensus, and publish `ATTEST` v1 (response) on-chain. Built-in providers: `http_get` (byte-equality) and `llm` (Claude judge-model)
 - **Capability-based staking**: five independent capabilities (`price`, `cross_chain`, `oracle_publish`, `attestation`, `full_node`) auto-qualify per validator based on aggregate stake amount vs governance-configurable `min_stake[capability]`; per-capability self-tests gate local participation
-- **Block-boundary quorum snapshot**: every PBFT round locks N at a specific `block_index` via the indexer, so the qualified validator set is deterministic federation-wide even as stake drifts. The locked quorum governs the whole round (PREPARE, COMMIT, and view-change acceptance) so leader-failover elections can't diverge from the proposal phases when validators join or unstake mid-round
+- **Block-boundary quorum snapshot**: every PBFT round locks N at a specific `block_index` via the indexer, so the qualified validator set is deterministic federation-wide even as stake drifts. The locked quorum governs the whole round so leader election and proposal phases cannot diverge when validators join or unstake mid-round
 - **SWAP lifecycle tracking**: tracks cross-chain swaps through initiated -> attested -> executed -> settled -> failed
 - **Reorg propagation**: cross-chain reorg detection, hub rollback, and coordinated chain rollback via PBFT consensus
 - **Governance**: off-chain PBFT voting for parameter changes (7-day voting period, 2/3+ approval, 50% quorum)
 - **Reward tracking**: per-round XCHAIN rewards for oracle participants, recorded hub-locally; the indexer derives its own consensus reward rows from on-chain bytes
 - **Slash detection**: price deviation (>5%), repeated deviation (3+ in 24h), non-participation (30+ missed rounds), and attestation divergence (byte_equality providers)
-- **Leader rotation**: deterministic per-sequence leader with view change on timeout
+- **Leader rotation**: deterministic per-sequence leader; after activation, a timed-out config sequence is abandoned and the unchanged config retries once at a later leader slot, unless a later config has committed on that hub since the round opened
 - **Multi-instance**: multiple hub instances against shared MariaDB with consumer fallback
 - **Single-node fallback**: all consensus operations apply directly when no peers are connected
 - **Network-aware chain tips**: `pushchaintip` carries `network` (mainnet/testnet/regtest); consensus anchors against the matching tip with fallback to indexer's `getlatestblock`

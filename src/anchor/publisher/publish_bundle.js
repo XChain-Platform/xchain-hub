@@ -281,10 +281,10 @@ module.exports = {
             // lost-ACK broadcast of ours or a peer did). The on-chain payload names
             // the earner, so only a bundle the indexer binds to this hub earns here.
             return this.recordAdoptedBundleReward(group, me, attested, attestSigs, network, snapshotBlock,
-                                                  txid, anchorVersion);
+                                                  txid, anchorVersion, stampedAllSections);
         } else if(attested || !ar.isAnchorRewardActive(snapshotBlock, network)){
-            const recordLocalReward = stampedAllSections !== false ||
-                !ar.isAnchorRewardActive(snapshotBlock, network);
+            const recordLocalReward = this.shouldRecordLocalBundleReward(
+                stampedAllSections, network, snapshotBlock);
             this.recordOwnBundleReward(group, me, attested, attestSigs, network, snapshotBlock,
                                        txid, anchorVersion, recordLocalReward);
             if(!recordLocalReward)
@@ -295,6 +295,10 @@ module.exports = {
                         network + ' @ ' + snapshotBlock + '; reward withheld (no live indexer derives it)');
         }
         return null;
+    },
+
+    shouldRecordLocalBundleReward(stampedAllSections, network, snapshotBlock){
+        return stampedAllSections !== false || !ar.isAnchorRewardActive(snapshotBlock, network);
     },
 
     // Record the reward for a bundle this hub paid for: the fresh send and the proven

@@ -174,9 +174,14 @@ function initPeerLimits(pm, config) {
     // limit, which is meant for UNKNOWN peers. Dropping a known peer's PBFT
     // message stalls consensus liveness (a round can miss quorum and, absent
     // re-propose, wedge), so known peers get a much higher ceiling while
-    // unknown/unestablished peers keep the tight spam limit.
+    // unknown/unestablished peers keep the tight spam limit. This is the budget of
+    // one verified signer; an established link's own guard is sized from it to carry
+    // every signer's relayed traffic (inbound.js).
     pm.knownMsgRateLimit = parseInt(config.P2P_MSG_RATE_LIMIT_KNOWN) || Math.max(pm.msgRateLimit * 20, 2000);
     pm.peerMsgCounts  = new Map();
+    // Verified signer buckets stay separate from untrusted link keys, so IP
+    // churn cannot evict and reset a member's post-verification allowance.
+    pm.signerMsgCounts = new Map();
 
     // Dedup cache size bound; a non-positive value would evict the entry just
     // inserted, leaving the cache holding one id and gossip dedup

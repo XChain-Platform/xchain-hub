@@ -40,10 +40,10 @@ class PeerUpkeep {
         try { version = require('../../../package.json').version; } catch(e) {}
         this.heartbeatTimer = setInterval(() => {
             // `rules` rides INSIDE data, not beside it, because getSignablePayload's
-            // preimage is a fixed field list (id/type/sender/timestamp/data/sig_pubkey)
+            // preimage is a fixed field list (id/type/sender/timestamp/data/sig_pubkey/net)
             // that hashes `data` verbatim: a key added here is covered by the signature,
-            // while a new TOP-LEVEL envelope field would be unsigned and so spoofable by
-            // anyone who can reach the socket. Safe across a rolling deploy in both
+            // while an unlisted TOP-LEVEL envelope field would be unsigned and spoofable.
+            // `net` is the deliberate activation-gated exception. Safe across a rolling deploy in both
             // directions: an older hub verifies a newer sender's signature over the data
             // it actually received and simply ignores the key it does not know, and a
             // newer hub reports `rules: null` for an older sender rather than a mismatch.
@@ -62,6 +62,9 @@ class PeerUpkeep {
             // is what keeps peerMsgCounts bounded to the active-peer set.
             for (let [addr, entry] of this.peerMsgCounts) {
                 if ((now - entry.windowStart) > 60000) this.peerMsgCounts.delete(addr);
+            }
+            for (const [key, entry] of this.signerMsgCounts) {
+                if ((now - entry.windowStart) > 60000) this.signerMsgCounts.delete(key);
             }
         }, this.config.P2P_DEDUP_PRUNE_INTERVAL || 30000);
     }
@@ -125,6 +128,21 @@ class PeerUpkeep {
         }
         entry.count++;
         return entry.count <= max;
+    }
+
+    checkSignerRate(key, limit) {
+        const now = Date.now();
+        const entry = this.signerMsgCounts.get(key);
+        if (!entry || (now - entry.windowStart) > 60000) {
+            if (!entry && this.signerMsgCounts.size >= this.dedupCacheMax) {
+                const oldest = this.signerMsgCounts.keys().next().value;
+                this.signerMsgCounts.delete(oldest);
+            }
+            this.signerMsgCounts.set(key, { count: 1, windowStart: now });
+            return true;
+        }
+        entry.count++;
+        return entry.count <= limit;
     }
 
     // Record/update a peer in the database (fire and forget)

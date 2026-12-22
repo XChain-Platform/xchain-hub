@@ -23,6 +23,7 @@
 'use strict';
 
 const { ORACLE_PROPOSE } = require('../constants.js');
+const { submitterAddresses } = require('../../round/submission_slot.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
@@ -109,7 +110,7 @@ function broadcastProposal(ctx, submissions, isFallback, mySig) {
         digest:         digest,
         btcBlockHeight: btcBlockHeight,
         btcBlockTime:   btcBlockTime,
-        submissionKeys: [...submissions.keys()].sort(),
+        submissionKeys: submitterAddresses(submissions),
         sig_pubkey:     mySig ? mySig.pubkey : null,
         sig:            mySig ? mySig.sig    : null
     };

@@ -21,13 +21,12 @@
 
 'use strict';
 
-const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
+const { BFT_SAFE_QUORUM_ACTIVATION, bftQuorumAtHeight } = require('../../lib/bft_quorum.js');
 const gateRegistry = require('../../consensus/gate_registry.js');
 
 const PUBKEY_RE = /^[0-9a-f]{64}$/;
 const REORG_SNAPSHOT_ACTIVATION = gateRegistry.get(
     'anchor/reorg_handler/snapshot_lock.REORG_SNAPSHOT_ACTIVATION');
-
 const REORG_SNAPSHOT_TOLERANCE_BLOCKS = 144;
 
 function readHeight(value) {
@@ -61,9 +60,9 @@ function snapshotMemberPubkeys(snapshot) {
     return members;
 }
 
-function snapshotQuorum(members) {
+function snapshotQuorum(members, blockHeight, network) {
     if (!(members instanceof Set)) return null;
-    return bftQuorumOrSingle(members.size, 0);
+    return bftQuorumAtHeight(members.size, 0, network, blockHeight);
 }
 
 function isPubkey(value) {
@@ -72,6 +71,7 @@ function isPubkey(value) {
 
 module.exports = {
     REORG_SNAPSHOT_ACTIVATION,
+    BFT_SAFE_QUORUM_ACTIVATION,
     REORG_SNAPSHOT_TOLERANCE_BLOCKS,
     readHeight,
     isReorgSnapshotActive,

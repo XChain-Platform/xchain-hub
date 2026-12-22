@@ -104,39 +104,15 @@ function priceSnapshotAlreadyHeld(rows, row) {
     return Boolean(held) && !(held.status === 'skipped' && row.status === 'finalized');
 }
 
-function hasBatchProof(row) {
-    if (!row || typeof row.consensus_proof !== 'string') return false;
-    try {
-        const proof = JSON.parse(row.consensus_proof);
-        return Boolean(proof && !Array.isArray(proof) && proof.batch && Array.isArray(proof.sigs));
-    } catch (e) {
-        return false;
-    }
-}
-
 function storePriceSnapshot(db, row) {
-    const pairs = [{ pair: row.coin_pair, coinPair: row.coin_pair, price: row.price }];
     if (row.status === 'skipped' || row.status === 'disputed') {
         throw new Error('Only finalized price snapshots are mirrored by catch-up');
     }
-    // A peer landing clock is stored only for a batch proof whose verifier checked it.
-    // Array-proof rounds stay at 0 until this hub's own batch ingest stamps them.
     if (isProducerRoundRow(row)) {
         return db.setFinalizedPriceSnapshotRound(row.round_number, [{ coinPair: row.coin_pair, price: row.price }],
             row.reference_block, row.block_timestamp, row.validator_count, row.consensus_proof, admissionBlocks(row));
     }
-    const common = [row.round_number, pairs, row.reference_block, row.reference_chain, row.block_timestamp,
-        row.validator_count, row.consensus_proof, row.source_action_index, row.push_generation, row.created_at];
-    if (hasBatchProof(row)) {
-        common.splice(9, 0, row.batch_block_time);
-        return db.setBatchPriceSnapshotRound(...common, admissionBlocks(row));
-    }
-    if (row.source_chain !== null && row.source_chain !== undefined) {
-        return db.setPushedPriceSnapshotRound(...common, admissionBlocks(row));
-    }
-    return db.setFinalizedPriceSnapshotRound(row.round_number,
-        [{ coinPair: row.coin_pair, price: row.price }], row.reference_block,
-        row.block_timestamp, row.validator_count, row.consensus_proof, admissionBlocks(row));
+    throw new Error('Only producer price rounds are mirrored by catch-up');
 }
 
 function storePriceRound(db, rows) {

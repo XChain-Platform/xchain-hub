@@ -148,9 +148,48 @@ addGate('consensus/pbft/propose.NEW_PROPOSAL_VIEW_RESET_ACTIVATION', 'height', {
     regtest: 0,
 });
 
+// Bind every authored gossip envelope to this deployment network. For one day
+// after activation upgraded hubs accept both forms and alarm on the legacy one;
+// the dual signature keeps older hubs receiving heartbeats throughout the window.
+addGate('peers/gossip/network_binding.ENVELOPE_NETWORK_BINDING_ACTIVATION', 'time', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
+// Retire proof-less config view changes and retry abandoned config rounds at later sequences.
+addGate('consensus/pbft/abandon_retry.CONFIG_ROUND_ABANDON_RETRY_ACTIVATION', 'time', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
+// Stamp each config key with its writing sequence and keep last_seq forward-only.
+// Public networks remain on legacy last-writer-wins behavior until a coordinated activation.
+addGate('consensus/pbft/votes.ORDERED_CONFIG_APPLY_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
+// Require live count quorums to overlap in at least one honest member.
+addGate('lib/bft_quorum.BFT_SAFE_QUORUM_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 // oracle/consensus/commit
 // Count-mode quorum uses the verified signer set at and above this BTC height.
 addGate('oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION', 'height', { mainnet: 0, 'BTC:testnet': 157073, 'LTC:testnet': 4928460, 'DOGE:testnet': 68009330, testnet: UNARMED, regtest: 0 });
+
+// Keep a submission whose claimed sender address a different signing key already holds in the round.
+// Judged on the round's canonical start instant.
+addGate('oracle/round/submission_slot.CONTESTED_SUBMISSION_SLOT_ACTIVATION', 'time', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
 
 // Reject non-canonical oracle round timestamps from genesis on mainnet and at testnet release heights.
 // Exercise the same strict PROPOSE bytes from genesis on regtest.
@@ -203,6 +242,14 @@ addGate('anchor/publisher/archive/content_binding/body_digest_gate.ARCHIVE_BODY_
     'BTC:testnet': 166300,
     'LTC:testnet': 5162100,
     'DOGE:testnet': 68166900,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
+// Count every capability-height read named by an archive before verification begins.
+// Public networks remain on the legacy count until a coordinated activation.
+addGate('anchor/publisher/archive/archive_row_caps.ARCHIVE_CAPABILITY_HEIGHT_PARITY_ACTIVATION', 'height', {
+    mainnet: UNARMED,
     testnet: UNARMED,
     regtest: 0,
 });

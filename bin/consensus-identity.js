@@ -19,11 +19,11 @@
  *                             SHARED_GATES, with the gate-by-gate preimage kept
  *                             beside it. Comparable across repos: it answers
  *                             "same rules?".
- *   hub_only_rules_digest     sha256 over the rows in hub_rows.js, with the
- *                             gate-by-gate preimage kept beside it. These rules
- *                             have no indexer twin, so they stay separate from
- *                             the cross-repo digest above. Not pure either: see
- *                             TWO OF THE SIX below.
+ *   hub_only_rules_digest     sha256 over the rows in hub_rows.js that are not
+ *                             already named by SHARED_GATES, with the gate-by-gate
+ *                             preimage kept beside it. These rules have no indexer
+ *                             twin, so they stay separate from the cross-repo digest
+ *                             above. Not pure either: see TWO OF THE SIX below.
  *   gates_field_hash          sha256 of the GATES field this hub signs into a
  *                             ROLLCALL v1 epoch, which is
  *                             knownGateKeys().join(','). Built by gatesFor()
@@ -137,16 +137,20 @@ function projectGates(gates) {
 
 /**
  * The hub-only registry rows and their digest. The row source is the membership
- * list: its data-only shape is guarded by the registry layout suite, so adding a
- * new row cannot leave the identity tool's separate hardcoded list stale.
+ * list minus keys already assigned to SHARED_GATES. Its data-only shape is guarded
+ * by the registry layout suite, so adding a new row cannot leave the identity
+ * tool's separate hardcoded list stale.
  * @param {{canonical: Function}} rulesModule the measured checkout's digest module
  * @returns {{digest: string, gates: object}}
  */
 function hubOnlyRulesIdentity(rulesModule) {
     const source = fs.readFileSync(path.join(REPO_ROOT, 'src/consensus/gate_registry/hub_rows.js'), 'utf8');
-    const keys = Array.from(source.matchAll(/^addGate\('([^']+)'/gm), (match) => match[1]);
-    if (!keys.length) throw new Error('hub_rows.js has no registry rows');
-    if (new Set(keys).size !== keys.length) throw new Error('hub_rows.js has a duplicate registry row');
+    const rowKeys = Array.from(source.matchAll(/^addGate\('([^']+)'/gm), (match) => match[1]);
+    if (!rowKeys.length) throw new Error('hub_rows.js has no registry rows');
+    if (new Set(rowKeys).size !== rowKeys.length) throw new Error('hub_rows.js has a duplicate registry row');
+    const sharedKeys = new Set(rulesModule.SHARED_GATES.flatMap(([stem, names]) =>
+        names.map((name) => `${stem}.${name}`)));
+    const keys = rowKeys.filter((key) => !sharedKeys.has(key));
 
     const registry = loadFromRepo('src/consensus/gate_registry.js');
     const gates = {};

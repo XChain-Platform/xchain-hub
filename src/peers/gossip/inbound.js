@@ -26,6 +26,8 @@ const { notePeerReject, stampRemoteIp } = require('../../consensus/diagnostics')
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const { normalizeApiUrl } = require('../hub_advertisement.js');
+const NetworkBinding = require('./network_binding.js');
+const { establishedLinkLimit, admitVerifiedSigner } = require('./signer_rate.js');
 
 const RELAY_AUTH_TYPE = 'P2P_RELAY_AUTH';
 
@@ -95,15 +97,16 @@ function authenticatedConnectionEnvelope(pm, ws, envelope, knownAddr) {
         reportUnverified(pm, ws, relayAuth, verdict);
         return null;
     }
+    if (relayAuth) NetworkBinding.reportAccepted(pm, relayAuth, verdict);
     return connectionEnvelope;
 }
 
-// The per-peer rate ceiling. False means the message was dropped by it.
+// The per-link rate ceiling. False means the message was dropped by it.
 function admitMessageRate(pm, ws, envelope, knownAddr) {
-    // Per-peer rate limiting: established federation peers get the higher
-    // known-peer ceiling so a consensus burst is never dropped (a dropped PBFT
-    // message is a liveness hazard); unknown/unestablished peers keep the tight
-    // anti-spam limit.
+    // This pre-verification guard bounds parse and signature work per socket.
+    // An established federation link carries traffic relayed for the whole
+    // signer set, so its ceiling covers one per-signer budget for every member
+    // plus the peer's own traffic. Unknown links keep the tight anti-spam limit.
     //
     // The CEILING is derived from transport-verified identifiers only (knownAddr
     // set by the WS handshake, ws._peerAddr set after the first successfully
@@ -119,8 +122,8 @@ function admitMessageRate(pm, ws, envelope, knownAddr) {
     // while peerMsgCounts grew one permanent entry per forged sender. Keying on the
     // connection's remote IP forces all of one connection's pre-verification traffic
     // through a single bucket.
-    let ratePeer = knownAddr || ws._peerAddr || ws._remoteIp || envelope.sender;
-    let rateCeil = pm.peers.has(knownAddr || ws._peerAddr) ? pm.knownMsgRateLimit : pm.msgRateLimit;
+    const ratePeer = knownAddr || ws._peerAddr || ws._remoteIp || envelope.sender;
+    const rateCeil = pm.peers.has(knownAddr || ws._peerAddr) ? establishedLinkLimit(pm) : pm.msgRateLimit;
     if (!pm.checkMsgRate(ratePeer, rateCeil)) {
         logger.warn('P2P: Rate limit exceeded for peer ' + ratePeer + '; dropping message');
         notePeerReject({ peer: ratePeer, reason: 'rate_limit' });
@@ -129,10 +132,10 @@ function admitMessageRate(pm, ws, envelope, knownAddr) {
     return true;
 }
 
-// The two faults that share the drop path, named apart for the operator whose
-// peer is being dropped.
+// Authentication faults share one drop path but keep distinct operator alarms.
 function reportUnverified(pm, ws, envelope, verdict) {
     let peer = ws._remoteIp || envelope.sender;
+    if (NetworkBinding.reportRejected(envelope, verdict, peer)) return;
     if (verdict.reason === 'not_in_signer_set') {
         let blocks = pm.constructor.stakeActivationBlocks(pm.config.HUB_NETWORK);
         logger.warn('P2P: sender not in signer set (no active stake or registry entry): ' +
@@ -240,13 +243,18 @@ class PeerInbound {
         // and a signature that fails to verify. The peer being dropped only ever
         // sees OUR log line, so the two are named apart; the drop itself, and the
         // membership-before-crypto order that produces it, are unchanged. No extra
-        // throttling here: the per-peer rate limit above already bounds this line,
+        // throttling here: the per-link rate limit above already bounds this line,
         // exactly as it did for the single invalid-signature message.
         const verdict = {};
         if (!this.verifySignature(envelope, verdict)) {
             reportUnverified(this, ws, envelope, verdict);
             return;
         }
+        NetworkBinding.reportAccepted(this, envelope, verdict);
+        // A strict-era legacy heartbeat proves who needs an upgrade, but it is
+        // alarm-only. Its unsigned network origin cannot safely affect peer
+        // registration, advertisements, rule tallies, events, dedup, or relay.
+        if (verdict.diagnosticOnly) return;
 
         if (knownAddr === null && ws._peerAddr === null) {
             ws._peerAddr = connectionEnvelope.sender;
@@ -265,6 +273,7 @@ class PeerInbound {
         if (peerAddr) this.recordPeer(peerAddr, peerAddr, false);
 
         if (this.seenIds.has(envelope.id)) return;
+        if (!admitVerifiedSigner(this, envelope, verdict)) return;
         this.addToDedup(envelope.id);
         emitInboundEvents(this, ws, envelope);
 

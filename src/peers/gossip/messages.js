@@ -23,6 +23,7 @@
 const crypto = require('crypto');
 const WebSocket = require('ws');
 const ValidatorIdentity = require('../../validators/identity.js');
+const NetworkBinding = require('./network_binding.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -30,7 +31,7 @@ const logger = getLogger();
 // Option A verification: the envelope carries its own signing pubkey, so the
 // key is checked for MEMBERSHIP first and only then for the signature, with the
 // sender<->key binding enforced last.
-function verifyCarriedKey(pm, envelope, outcome) {
+function verifyCarriedKey(pm, envelope, outcome, binding) {
     let pk = envelope.sig_pubkey.toLowerCase();
     // Denylist: reject outright, BEFORE any expensive Ed25519 verify.
     if (pm.denyPubkeys.has(pk)) return false;
@@ -48,8 +49,7 @@ function verifyCarriedKey(pm, envelope, outcome) {
         if (outcome) outcome.reason = 'not_in_signer_set';
         return !pm.requireSigs;
     }
-    if (!ValidatorIdentity.verify(
-        ValidatorIdentity.getSignablePayload(envelope), envelope.sig, pk))
+    if (!ValidatorIdentity.verify(binding.payload, binding.signature, pk))
         return false;
     // Sender<->key binding (fail closed, CONSENSUS-CRITICAL). A valid
     // signature proves the KEY signed, but the message is attributed to
@@ -69,7 +69,8 @@ function verifyCarriedKey(pm, envelope, outcome) {
         let registeredPk = pm.validatorPubkeys.get(envelope.sender);
         if (registeredPk && String(registeredPk).toLowerCase() !== pk) return false;
     }
-    return true;
+    if (outcome) outcome.verifiedKey = pk;
+    return NetworkBinding.acceptVerified(binding, outcome);
 }
 
 class PeerMessages {
@@ -210,7 +211,8 @@ class PeerMessages {
         // static addr->pubkey map). Set BEFORE signing so it is in the canonical.
         if (this.identity) {
             envelope.sig_pubkey = this.identity.getPubkeyHex();
-            envelope.sig        = this.identity.signEnvelope(envelope);
+            NetworkBinding.signEnvelope(this.identity, envelope,
+                String(this.config.HUB_NETWORK || '').toLowerCase());
         }
         return envelope;
     }
@@ -237,8 +239,11 @@ class PeerMessages {
         // If signatures required but missing, reject
         if (this.requireSigs && !envelope.sig) return false;
 
+        const binding = NetworkBinding.verification(this, envelope, outcome);
+        if (!binding.allowed) return false;
+
         if (envelope.sig_pubkey && typeof envelope.sig_pubkey === 'string') {
-            return verifyCarriedKey(this, envelope, outcome);
+            return verifyCarriedKey(this, envelope, outcome, binding);
         }
 
 
@@ -261,8 +266,12 @@ class PeerMessages {
             if (outcome) outcome.reason = 'not_in_signer_set';
             return !this.requireSigs;
         }
-        // Verify the signature
-        return ValidatorIdentity.verifyEnvelope(envelope, pubkeyHex);
+        // Verify the signature and expose only a key that actually passed crypto.
+        const verified = ValidatorIdentity.verify(binding.payload, binding.signature, pubkeyHex);
+        if (verified && outcome) {
+            outcome.verifiedKey = String(pubkeyHex).toLowerCase();
+        }
+        return verified && NetworkBinding.acceptVerified(binding, outcome);
     }
 
     // True iff the validator registry maps some addr to this pubkey hex. The

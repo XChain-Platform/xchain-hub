@@ -53,6 +53,18 @@ function serveFeedRequest(pm, req, res) {
     res.end('{"error":"not found"}');
 }
 
+// The socket boundary. A throw out of this listener is an uncaught exception that exits
+// the hub, and a frame can provoke one before its signature is checked: JSON.parse accepts
+// nesting deep enough that serializing the signed payload overflows the stack. No consensus
+// state is touched outside the listeners, which contain their own faults, so drop the frame.
+function receiveFrame(pm, ws, raw, addr) {
+    try { pm.handleInbound(ws, raw, addr); }
+    catch (err) {
+        logger.error(nodeUtil.format('P2P: dropping a frame from %s that could not be processed:',
+            addr || ws._peerAddr || ws._remoteIp, err && err.message ? err.message : err));
+    }
+}
+
 // One accepted inbound socket: the per-IP cap, the connection bookkeeping the
 // rate limiter keys on, and the socket handlers.
 function acceptInboundSocket(pm, ws, req) {
@@ -70,7 +82,7 @@ function acceptInboundSocket(pm, ws, req) {
     ws._isAlive   = true;
     ws._remoteIp  = remoteIp;
 
-    ws.on('message', (raw) => pm.handleInbound(ws, raw, null));
+    ws.on('message', (raw) => receiveFrame(pm, ws, raw, null));
     ws.on('pong', () => { ws._isAlive = true; });
     ws.on('close', (code, reason) => {
         let reasonStr = reason && reason.length ? reason.toString() : '';
@@ -96,7 +108,7 @@ function wireOutboundSocket(pm, addr, peer, ws) {
         logger.info('Connected to peer: ' + addr);
     });
 
-    ws.on('message', (raw) => pm.handleInbound(ws, raw, addr));
+    ws.on('message', (raw) => receiveFrame(pm, ws, raw, addr));
     ws.on('pong', () => { ws._isAlive = true; });
 
     ws.on('close', (code, reason) => {

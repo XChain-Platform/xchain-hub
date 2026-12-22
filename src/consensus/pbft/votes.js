@@ -28,8 +28,11 @@
 const nodeUtil = require('node:util');
 const { PBFT_COMMIT } = require('./message_types.js');
 const { noteDrop, dropIfNoPayload } = require('../diagnostics');
+const gateRegistry = require('../gate_registry.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+
+const ORDERED_CONFIG_APPLY_GATE = 'consensus/pbft/votes.ORDERED_CONFIG_APPLY_ACTIVATION';
 
 // Early-arrival buffer bounds (the config-change twin of the OracleConsensus /
 // AttestationConsensus buffers, finding F7).
@@ -163,8 +166,14 @@ module.exports = {
         // PRE_PREPARE it has already received (or has yet to receive it). Hold
         // the vote rather than discard it; see EARLY_VOTE_MAX_SEQS.
         if (!proposal) { this.bufferEarlyVote(envelope); return; }
+        this.observeConfigEquivVote(proposal, envelope, configDigest);
 
-        if (configDigest !== proposal.digest) return;
+        if (configDigest !== proposal.digest) {
+            noteDrop({ reason: 'digest_mismatch', phase: 'prepare', round: seq,
+                sender: envelope.sender, envelope,
+                incoming_digest: configDigest, expected_digest: proposal.digest });
+            return;
+        }
 
         proposal.prepares.add(envelope.sender);
         if (proposal.preparePubkeys) {
@@ -215,8 +224,14 @@ module.exports = {
         // round's threshold alone sends COMMIT immediately after PRE_PREPARE, so
         // it regularly overtakes the follower's snapshot lock.
         if (!proposal) { this.bufferEarlyVote(envelope); return; }
+        this.observeConfigEquivVote(proposal, envelope, configDigest);
 
-        if (configDigest !== proposal.digest) return;
+        if (configDigest !== proposal.digest) {
+            noteDrop({ reason: 'digest_mismatch', phase: 'commit', round: seq,
+                sender: envelope.sender, envelope,
+                incoming_digest: configDigest, expected_digest: proposal.digest });
+            return;
+        }
 
         proposal.commits.add(envelope.sender);
         if (proposal.commitPubkeys) {
@@ -248,23 +263,32 @@ module.exports = {
             // config is durable but lastAppliedSeq is not advanced and the seq row
             // is never persisted. The comment at ~565 ("the proposal is NOT marked
             // applied") was the intent; this matches the code to that intent.
-            this.applyConfig(proposal.config, proposal.btcBlockHeight)
-                .then(() => persistAppliedRound(this, proposal, seq))
+            // Every committed round is still applied, whatever its order against
+            // rounds already applied here. Above the gate each config row keeps
+            // the greatest writing sequence and last_seq only moves forward.
+            const forwardOnly = forwardOnlySeqActive(this, proposal);
+            this.applyConfig(proposal.config, proposal.btcBlockHeight, forwardOnly ? seq : null)
+                .then(() => persistAppliedRound(this, proposal, seq, forwardOnly))
                 .catch((err) => unlockFailedApply(this, proposal, seq, err));
         }
     }
 };
 
+function forwardOnlySeqActive(self, proposal) {
+    return gateRegistry.activeAt(ORDERED_CONFIG_APPLY_GATE,
+        self.hub && self.hub.network, 'BTC', proposal.btcBlockHeight, null);
+}
+
 // The apply's second half, awaited by the same promise chain the inline callback
 // ran in: persist the seq, then mark the round applied and answer the proposer.
-async function persistAppliedRound(self, proposal, seq) {
+async function persistAppliedRound(self, proposal, seq, forwardOnly) {
     // Persist the sequence together with the apply: await so that a
     // failure propagates to the catch below and leaves proposal.applied
     // false. If the seq write is lost, the config rows and last_seq
     // diverge and a seq-invalidation consumer would serve stale config;
     // leaving applied=false lets the proposal be re-queued until the
     // seq persists.
-    await self.saveSeq(seq);
+    await self.saveSeq(seq, forwardOnly);
 
     // Mark applied only after both steps succeed.
     proposal.applied = true;

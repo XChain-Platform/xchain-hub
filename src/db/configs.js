@@ -76,6 +76,28 @@ module.exports = {
         return rows.length;
     },
 
+    // Batched PBFT upsert. A row only accepts a value from an equal or greater
+    // sequence, so committed rounds converge even when hubs apply them in a
+    // different order. The sequence is storage metadata and is never selected.
+    async setParamsAtSeq(rows, seq){
+        if(!rows || rows.length === 0) return 0;
+        if(!Number.isSafeInteger(seq) || seq < 0)
+            throw new Error('setParamsAtSeq requires a non-negative safe integer sequence');
+        const placeholders = rows.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+        const query = `INSERT INTO configs (coin, network, module, param_name, param_value, write_seq)
+                     VALUES ${placeholders}
+                     ON DUPLICATE KEY UPDATE
+                       param_value = IF(VALUES(write_seq) >= write_seq, VALUES(param_value), param_value),
+                       updated_at = IF(VALUES(write_seq) >= write_seq, NOW(), updated_at),
+                       write_seq = GREATEST(write_seq, VALUES(write_seq))`;
+        const args = [];
+        for(const r of rows){
+            args.push(r.coin, r.network, r.module, r.paramName, r.paramValue, seq);
+        }
+        await this.doQuery(query, args);
+        return rows.length;
+    },
+
     // The admission height watermark's durable FLOOR.
     //
     // The watermark is a CLAIM about rounds, and a claim that was sound when it was

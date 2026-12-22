@@ -26,6 +26,7 @@
 'use strict';
 
 const { PBFT_PRE_PREPARE } = require('./message_types.js');
+const abandonRetry = require('./abandon_retry.js');
 const { isNonMemberSnapshot } = require('./federation_round.js');
 const { isSoleSelfFederation } = require('../federation.js');
 const gateRegistry = require('../gate_registry.js');
@@ -154,7 +155,7 @@ function buildLeaderProposal(self, ctx, resolve, reject) {
 
 // Elect the leader from the same population that sized the round's quorum, and
 // consume this hub's next proposal slot whether or not it owns that slot.
-function claimLeaderProposalSlot(self, snapshot, requestedBlockIndex) {
+function claimLeaderProposalSlot(self, snapshot, requestedBlockIndex, retryActive) {
     let memberPubkeys = self.memberPubkeySet(snapshot);
     // The proposal slot. Two rules keep the rotation live:
     //  1. Start past lastAppliedSeq, not just this.seq. Rounds applied as
@@ -180,25 +181,85 @@ function claimLeaderProposalSlot(self, snapshot, requestedBlockIndex) {
         : self.getLeader(nextSeq, memberPubkeys);
     if (leader && !self.isLeaderIdentity(leader, self.peerManager.validatorAddr, self.selfPubkey())) {
         self.seq = nextSeq;
-        throw new Error('Not the leader for seq ' + nextSeq + ' (leader: ' +
+        let error = new Error('Not the leader for seq ' + nextSeq + ' (leader: ' +
             (leader.addr || leader.pubkey) + ')');
+        if (retryActive) error.configRetrySpan = retrySpan(self, memberPubkeys);
+        throw error;
     }
 
     self.seq = nextSeq;
     return memberPubkeys;
 }
 
+function retrySpan(self, memberPubkeys) {
+    if (memberPubkeys && memberPubkeys.size) return memberPubkeys.size;
+    if (self.validatorSet && self.validatorSet.length) return self.validatorSet.length;
+    const peers = self.peerManager && self.peerManager.getPeerStatus
+        ? self.peerManager.getPeerStatus().filter(peer => peer.state === 'open').length : 0;
+    return Math.max(1, peers + 1);
+}
+
+// One proposal call re-proposes after at most this many timed-out rounds; a
+// second consecutive timeout means no quorum is reachable now.
+const MAX_TIMEOUT_RETRIES = 1;
+
+// A config committed on this hub after the abandoned round opened is ordered
+// after it. Re-proposing the abandoned config at a later sequence would land
+// the older value over that newer one, so the retry is refused instead.
+function supersededError(seq) {
+    return new Error('Consensus abandoned timed-out config seq ' + seq +
+        ' and did not re-propose it: a later config committed on this hub while it was open; ' +
+        're-submit the config if it is still wanted');
+}
+
+function assertNotSuperseded(self, retryState) {
+    if (!retryState || !Number.isSafeInteger(retryState.appliedFloor)) return;
+    if (self.lastAppliedSeq > retryState.appliedFloor) throw supersededError(retryState.abandonedSeq);
+}
+
+function retryProposal(self, config, error, retryState) {
+    if (!Number.isSafeInteger(error.configRetrySpan)) throw error;
+    const state = Object.assign({ retriesLeft: Math.max(1, error.configRetrySpan),
+        timeoutRetriesLeft: MAX_TIMEOUT_RETRIES }, retryState);
+    if (Number.isSafeInteger(error.abandonedSeq)) {
+        if (state.timeoutRetriesLeft-- <= 0) throw error;
+        state.abandonedSeq = error.abandonedSeq;
+        state.appliedFloor = error.appliedFloor;
+        state.retriesLeft = Math.max(1, error.configRetrySpan);
+    }
+    assertNotSuperseded(self, state);
+    if (state.retriesLeft-- <= 0) throw error;
+    return self.propose(config, state);
+}
+
+// The rejection for an expired leader round. Above the retry gate it carries the
+// abandoned sequence and the applied sequence seen when the round opened, unless
+// a later config already committed here, which ends the retry chain.
+function leaderTimeoutError(self, proposal, ctx, retryActive) {
+    const { seq, quorum } = ctx;
+    const tally = ' (received ' + proposal.prepares.size + ' prepares, ' +
+        proposal.commits.size + ' commits, need ' + quorum + ')';
+    if (!retryActive) {
+        self.initiateViewChange(seq, proposal.quorum, proposal.weighted, proposal.validators,
+            proposal.memberPubkeys);
+        return new Error('Consensus timeout for seq ' + seq + tally);
+    }
+    if (self.lastAppliedSeq > ctx.appliedAtOpen) return supersededError(seq);
+    const error = new Error('Consensus abandoned timed-out config seq ' + seq + tally);
+    error.configRetrySpan = retrySpan(self, proposal.memberPubkeys);
+    error.abandonedSeq = seq;
+    error.appliedFloor = ctx.appliedAtOpen;
+    return error;
+}
+
 module.exports = {
 
     // Propose a config change. Returns a Promise that resolves when consensus is reached.
-    async propose(config) {
-        // Lock the validator-set snapshot at the current BTC chain tip so
-        // every hub in the federation computes the same quorum for this
-        // config-change round. Whole-federation snapshot (not capability-
-        // scoped) because config changes affect every staker equally. Without a
-        // deterministic snapshot only a non-federated hub falls back to getQuorum().
+    async propose(config, retryState) {
+        const retryActive = !!retryState || abandonRetry.active(this.hub && this.hub.network);
         assertNoNodeLocalParams(config);
         let { snapshot, weighted, requestedBlockIndex } = await this.lockSnapshot();
+        assertNotSuperseded(this, retryState);
         validateConfigBlobs(config, this.hub.network, requestedBlockIndex);
         let round = proposeRoundQuorum(this, snapshot, weighted);
         if (round.applyDirect) {
@@ -207,23 +268,34 @@ module.exports = {
         }
         let quorum = round.quorum;
         weighted = round.weighted;
-
-        // Elect from the snapshot-pinned quorum population; a null set keeps
-        // the legacy live-set rotation used by graceful degradation.
-        let memberPubkeys = claimLeaderProposalSlot(this, snapshot, requestedBlockIndex);
+        let memberPubkeys;
+        try {
+            memberPubkeys = claimLeaderProposalSlot(this, snapshot, requestedBlockIndex, retryActive);
+        } catch (error) {
+            if (!retryActive) throw error;
+            return retryProposal(this, config, error, retryState);
+        }
         let seq = this.seq;
-        this.view = 0; // Reset view on new proposal
+        if (this.peerManager && typeof this.peerManager.authoringHeld === 'function' &&
+                this.peerManager.authoringHeld()) {
+            throw new Error('Cannot propose config seq ' + seq +
+                ': this hub is not in the chain-effective signer set');
+        }
+        this.view = 0;
         let digest = this.digest(config);
-        return openLeaderRound(this,
-            { config, seq, digest, snapshot, quorum, weighted, requestedBlockIndex, memberPubkeys });
+        const attempt = openLeaderRound(this,
+            { config, seq, digest, snapshot, quorum, weighted, requestedBlockIndex, memberPubkeys }, retryActive);
+        if (!retryActive) return attempt;
+        try { return await attempt; }
+        catch (error) { return retryProposal(this, config, error, retryState); }
     }
 };
 
-// Open the round: record the proposal, arm the timeout that turns a silent round
-// into a view change, and broadcast PRE_PREPARE. The promise it returns is the one
-// propose() hands its caller, resolved by the apply that follows commit quorum.
-function openLeaderRound(self, ctx) {
-    let { config, seq, digest, quorum } = ctx;
+// Open the round, broadcast PRE_PREPARE and arm its timeout. Above the retry gate
+// an expired sequence is abandoned; below it the legacy view-change path remains.
+function openLeaderRound(self, ctx, retryActive) {
+    let { config, seq, digest } = ctx;
+    const timeoutCtx = { seq, quorum: ctx.quorum, appliedAtOpen: self.lastAppliedSeq };
     return new Promise((resolve, reject) => {
         let proposal = buildLeaderProposal(self, ctx, resolve, reject);
 
@@ -232,20 +304,12 @@ function openLeaderRound(self, ctx) {
 
         self.pendingProposals.set(seq, proposal);
 
-        // Set timeout; triggers view change on failure
+        // Set timeout for gated abandonment or legacy view change.
         proposal.timer = setTimeout(() => {
             if (!proposal.resolved) {
                 proposal.resolved = true;
                 self.pendingProposals.delete(seq);
-                // Initiate view change so a new leader can take over.
-                // Pass the round-locked quorum + weighted context so the
-                // view-change vote tally uses the same rule (count or stake)
-                // this proposal round used, even though we've just removed the
-                // proposal from the map. Captured here, before deletion.
-                self.initiateViewChange(seq, proposal.quorum, proposal.weighted, proposal.validators,
-                    proposal.memberPubkeys);
-                reject(new Error('Consensus timeout for seq ' + seq + ' (received ' +
-                    proposal.prepares.size + ' prepares, ' + proposal.commits.size + ' commits, need ' + quorum + ')'));
+                reject(leaderTimeoutError(self, proposal, timeoutCtx, retryActive));
             }
         }, self.timeout);
 

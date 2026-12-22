@@ -648,6 +648,17 @@
       }
     },
     {
+      "name": "getconfigequivocationevidence",
+      "summary": "Operator export of verified same-signer config-PBFT equivocation pairs retained by this process. Rows are bounded per signer, reset on restart, and are not slash proposals or governance findings.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      },
+      "x-auth": "x-api-key header, when HUB_API_KEY is configured"
+    },
+    {
       "name": "getattestationstats",
       "summary": "Attestation throughput counters per validator.",
       "paramStructure": "by-name",

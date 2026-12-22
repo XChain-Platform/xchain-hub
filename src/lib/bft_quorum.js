@@ -47,6 +47,11 @@
 
 'use strict';
 
+const gateRegistry = require('../consensus/gate_registry.js');
+
+const BFT_SAFE_QUORUM_GATE = 'lib/bft_quorum.BFT_SAFE_QUORUM_ACTIVATION';
+const BFT_SAFE_QUORUM_ACTIVATION = gateRegistry.get(BFT_SAFE_QUORUM_GATE);
+
 // Majority-floored Byzantine quorum for a membership set of size n (n >= 2).
 // Equivalent to max(2f+1, ceil((n+1)/2)) with f = floor((n-1)/3).
 function bftQuorum(n){
@@ -60,4 +65,28 @@ function bftQuorumOrSingle(n, singleNodeQuorum){
     return (n <= 1) ? singleNodeQuorum : bftQuorum(n);
 }
 
-module.exports = { bftQuorum, bftQuorumOrSingle };
+// Count threshold whose two quorums overlap in at least f+1 members.
+function bftSafeQuorum(n){
+    const f = Math.floor((n - 1) / 3);
+    return Math.floor((n + f) / 2) + 1;
+}
+
+function bftSafeQuorumOrSingle(n, singleNodeQuorum){
+    return (n <= 1) ? singleNodeQuorum : bftSafeQuorum(n);
+}
+
+// Select the safe-overlap threshold only for rounds at or above the fleet gate.
+function bftQuorumAtHeight(n, singleNodeQuorum, network, blockHeight){
+    if (gateRegistry.activeAt(BFT_SAFE_QUORUM_GATE, network, 'BTC', blockHeight, null))
+        return bftSafeQuorumOrSingle(n, singleNodeQuorum);
+    return bftQuorumOrSingle(n, singleNodeQuorum);
+}
+
+module.exports = {
+    BFT_SAFE_QUORUM_ACTIVATION,
+    bftQuorum,
+    bftQuorumOrSingle,
+    bftSafeQuorum,
+    bftSafeQuorumOrSingle,
+    bftQuorumAtHeight
+};

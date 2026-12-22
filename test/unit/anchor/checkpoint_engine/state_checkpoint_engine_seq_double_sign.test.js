@@ -232,6 +232,24 @@ function registerSequenceSigningTests() {
         expect(follower.engine._seqDoubleSignRefusals, 'nothing is metered').to.equal(0);
         expect((await follower.engine.getStats()).cosign_declines.seq_second_payload).to.equal(0);
     });
+
+    it('reports a durable claim failure separately from a second payload', async function () {
+        const SNAP = 500;
+        const bus = buildMesh(2, { btcBlock: SNAP, tip: 500 });
+        const leader = leaderNode(bus, SNAP);
+        const follower = bus.nodes.find(nd => nd !== leader);
+        const signs = watchCosign(follower);
+        follower.db.createConsensusStateIfAbsent = async () => { throw new Error('write failed'); };
+
+        await follower.engine.handleSignReq(signReqFor(leader, SNAP, 500));
+
+        expect(signs).to.deep.equal([]);
+        const stats = await follower.engine.getStats();
+        expect(stats.cosign_declines.seq_claim_unrecorded).to.equal(1);
+        expect(stats.cosign_declines.seq_second_payload).to.equal(0);
+        expect(stats.seq_double_sign_refusals).to.equal(0);
+        expect(stats.last_cosign_decline_reason).to.equal('seq_claim_unrecorded');
+    });
 }
 
 function registerLostRoundRecoveryTest() {

@@ -30,6 +30,7 @@ const { coSignGateRejects } = require('../cosign_gate.js');
 const { bindAndCoSign } = require('../follower_round.js');
 const { nominalRoundSeconds, parseWireRoundTime, roundTimeMatches } = require('../round_time/round_time.js');
 const { roundTimeGateStates } = require('../round_time_gate.js');
+const { submitterAddresses, fallbackBesideLeader } = require('../../round/submission_slot.js');
 const { roundIsFederated, tipAnchoredFederation } = require('../../../consensus/federation.js');
 const { isRoundImplausible, describeImplausibleRound } = require('../../oracle_round_band.js');
 const { getLogger } = require('../../../observability');
@@ -152,12 +153,11 @@ function electedFallback(round, envelope, submissions, leader) {
     // a legitimate fallback and stall the round until the finalization
     // timeout re-elects. That liveness edge case is the accepted cost of
     // not trusting a peer-supplied set for a price-oracle integrity gate.
-    let keys = submissions ? [...submissions.keys()] : [];
-    if (keys.length > 0) {
+    if (submissions && submissions.size > 0) {
         let leaderSubAddr   = this.leaderSubmissionAddr(submissions, leader);
         let leaderSubmitted = leaderSubAddr != null;
         if (!leaderSubmitted) {
-            let fallbackAddr = keys.sort()[0];
+            let fallbackAddr = submitterAddresses(submissions)[0];
             if (fallbackAddr === envelope.sender) isFallback = true;
         } else {
             // Leader submitted but may have crashed before proposing. Accept
@@ -172,7 +172,7 @@ function electedFallback(round, envelope, submissions, leader) {
             // above), preserving the price-integrity gate.
             let readyAt = this.roundReadyAt.get(round);
             if (readyAt && (Date.now() - readyAt) >= this.leaderTimeout) {
-                let fallbackAddr = keys.filter(a => a !== leaderSubAddr).sort()[0];
+                let fallbackAddr = fallbackBesideLeader(submissions, leaderSubAddr, leader);
                 if (fallbackAddr === envelope.sender) isFallback = true;
             }
         }

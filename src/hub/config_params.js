@@ -193,9 +193,11 @@ class ConfigParams {
         return true;
     }
 
-    async applyConfig(json, blockHeight = 0){
+    async applyConfig(json, blockHeight = 0, writeSeq = null){
         if (!json || typeof json !== 'object' || Array.isArray(json))
             throw new Error('Config must be a non-null object');
+        if (writeSeq !== null && (!Number.isSafeInteger(writeSeq) || writeSeq < 0))
+            throw new Error('Config write sequence must be a non-negative safe integer');
         validateConfigBlobs(json, this.network, blockHeight);
 
         let rows = [];
@@ -232,7 +234,8 @@ class ConfigParams {
         }
 
         if(rows.length > 0){
-            await this.db.setParams(rows);
+            if (writeSeq === null) await this.db.setParams(rows);
+            else await this.db.setParamsAtSeq(rows, writeSeq);
         }
     }
 

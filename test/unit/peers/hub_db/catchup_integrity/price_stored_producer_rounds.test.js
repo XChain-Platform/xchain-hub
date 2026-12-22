@@ -154,14 +154,16 @@ describe('price catch-up verifier refusals around stored producer rounds', funct
         const env = setup();
         const rows = storedRoundRows(env, 7, 1, { sourceChain: 'BTC', sourceActionIndex: 42 });
         const verdict = await verifyPriceSnapshot(rows[0], contextFor(env, rows));
-        expect(verdict).to.deep.equal({ ok: false, reason: 'complete signed round unavailable' });
+        expect(verdict).to.deep.equal({ ok: false,
+            reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
     });
 
     it('does not treat a stored round that names a source action as a producer round', async function () {
         const env = setup();
         const rows = storedRoundRows(env, 7, 1, { sourceActionIndex: 42 });
         const verdict = await verifyPriceSnapshot(rows[0], contextFor(env, rows));
-        expect(verdict).to.deep.equal({ ok: false, reason: 'complete signed round unavailable' });
+        expect(verdict).to.deep.equal({ ok: false,
+            reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
     });
 });
 

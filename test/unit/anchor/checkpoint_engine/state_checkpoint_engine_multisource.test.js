@@ -178,8 +178,9 @@ function registerDurableSequenceSlotTests() {
         const canonical = StateCheckpointEngine.canonicalCheckpoint(cp);
         const different = canonical.replace(TIP.block_hash, 'ff'.repeat(32));
 
-        expect(await first.engine.claimSeqSignature(cp, canonical)).to.equal(true);
-        expect(await restarted.engine.claimSeqSignature(cp, different)).to.equal(false);
+        expect(await first.engine.claimSeqSignature(cp, canonical)).to.deep.equal({ ok: true, reason: null });
+        expect(await restarted.engine.claimSeqSignature(cp, different))
+            .to.deep.equal({ ok: false, reason: 'seq_second_payload' });
         expect(restarted.engine._seqDoubleSignRefusals).to.equal(1);
     });
 
@@ -192,12 +193,38 @@ function registerDurableSequenceSlotTests() {
         const find = ctx.db.findConsensusState;
 
         ctx.db.createConsensusStateIfAbsent = async () => { throw new Error('write failed'); };
-        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(false);
+        expect(await ctx.engine.claimSeqSignature(cp, canonical))
+            .to.deep.equal({ ok: false, reason: 'seq_claim_unrecorded' });
+        expect(ctx.engine._seqDoubleSignRefusals).to.equal(0);
         ctx.db.createConsensusStateIfAbsent = insert;
         ctx.db.findConsensusState = async () => { throw new Error('read failed'); };
-        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(false);
+        expect(await ctx.engine.claimSeqSignature(cp, canonical))
+            .to.deep.equal({ ok: false, reason: 'seq_claim_unrecorded' });
+        expect(ctx.engine._seqDoubleSignRefusals).to.equal(0);
         ctx.db.findConsensusState = find;
-        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.equal(true);
+        expect(await ctx.engine.claimSeqSignature(cp, canonical)).to.deep.equal({ ok: true, reason: null });
+    });
+
+    it('reports one failed durable sequence claim to every concurrent waiter', async function () {
+        const ctx = buildEngine({ validators: [], truncated: false });
+        engines.push(ctx.engine);
+        const cp = ctx.engine.checkpointFromBlockHashes('BTC', 'regtest', TIP, 102, 102);
+        const canonical = StateCheckpointEngine.canonicalCheckpoint(cp);
+        let failWrite;
+        ctx.db.createConsensusStateIfAbsent = () => new Promise((_resolve, reject) => {
+            failWrite = () => reject(new Error('write failed'));
+        });
+
+        const first = ctx.engine.claimSeqSignature(cp, canonical);
+        await waitUntil(() => typeof failWrite === 'function', { label: 'durable claim to start' });
+        const second = ctx.engine.claimSeqSignature(cp, canonical);
+        failWrite();
+
+        expect(await Promise.all([first, second])).to.deep.equal([
+            { ok: false, reason: 'seq_claim_unrecorded' },
+            { ok: false, reason: 'seq_claim_unrecorded' }
+        ]);
+        expect(ctx.engine._seqDoubleSignRefusals).to.equal(0);
     });
 }
 

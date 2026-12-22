@@ -250,6 +250,7 @@ function repeatLeaderOk(self, seq, view, envelope) {
 // counting, then PREPARE and drain anything that voted while the lock was in flight.
 function castPrepare(self, envelope, seq, configDigest) {
     let proposal = self.pendingProposals.get(seq);
+    self.observeConfigEquivVote(proposal, envelope, configDigest);
 
     // A pending proposal for this seq already exists with a different
     // digest (e.g. two leaders both emit PRE_PREPARE for the same seq
@@ -290,7 +291,11 @@ module.exports = {
 
         if (!prePrepareAdmissible(this, envelope, seq, view, config, configDigest)) return;
         try { validateConfigBlobs(config, this.hub.network, btcBlockHeight); }
-        catch (_) { return; }
+        catch (err) {
+            noteDrop({ reason: 'config_invalid', phase: 'preprepare', round: seq,
+                sender: envelope.sender, envelope, view, error: err.message });
+            return;
+        }
 
         if (!this.pendingProposals.has(seq)) {
             if (!stampedHeightUsable(this, seq, envelope, btcBlockHeight)) return;
@@ -307,7 +312,11 @@ module.exports = {
             let { snapshot, weighted } = await this.lockSnapshot(btcBlockHeight);
             // Recheck after the external reads so an applied or already-open round
             // cannot be replaced by a handler that started from stale state.
-            if (seq <= this.lastAppliedSeq) return;
+            if (seq <= this.lastAppliedSeq) {
+                noteDrop({ reason: 'round_torn_down', phase: 'preprepare', round: seq,
+                    sender: envelope.sender, envelope, view });
+                return;
+            }
             if (this.pendingProposals.has(seq)) {
                 if (!repeatLeaderOk(this, seq, view, envelope)) return;
             } else {

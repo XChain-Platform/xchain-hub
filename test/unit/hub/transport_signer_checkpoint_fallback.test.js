@@ -8,6 +8,7 @@ const sinon = require('sinon');
 const XChainHub = require('../../../src/XChainHub.js');
 const PeerManager = require('../../../src/peers/manager.js');
 const ValidatorIdentity = require('../../../src/validators/identity.js');
+const NetworkBinding = require('../../../src/peers/gossip/network_binding.js');
 const { DB_METHODS } = require('../../helpers/mockHub.js');
 
 const COMMITTED_HEIGHT = 8503;
@@ -39,7 +40,7 @@ function signedEnvelope(identity) {
         data: { checkpoint: COMMITTED_HEIGHT },
         sig_pubkey: identity.getPubkeyHex().toLowerCase(),
     };
-    envelope.sig = identity.signEnvelope(envelope);
+    NetworkBinding.signEnvelope(identity, envelope, 'regtest');
     return envelope;
 }
 

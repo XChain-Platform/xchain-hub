@@ -21,7 +21,7 @@
  *
  ********************************************************************/
 
-const { bftQuorumOrSingle } = require('../../lib/bft_quorum.js');
+const { bftQuorumAtHeight } = require('../../lib/bft_quorum.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -71,7 +71,7 @@ module.exports = {
         if (!Number.isInteger(N) || N < 0) N = Array.isArray(snapshot.validators) ? snapshot.validators.length : 0;
         // N<=1: single node (0 = caller bypasses consensus). Above that, the
         // majority-floored BFT threshold (bft_quorum.js).
-        return bftQuorumOrSingle(N, 0);
+        return bftQuorumAtHeight(N, 0, this.hub && this.hub.network, snapshot.blockIndex);
     },
 
     // Whether a pubkey appears in the snapshot's validator set (used to gate PBFT vote counting).
