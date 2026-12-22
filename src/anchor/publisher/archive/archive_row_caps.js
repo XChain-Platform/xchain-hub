@@ -19,6 +19,7 @@
 'use strict';
 
 const constants = require('../constants.js');
+const { ARCHIVE_MAX_CAPABILITY_HEIGHTS, archiveCapabilityHeightCount } = require('./verify/unheld_height.js');
 
 const { ARCHIVE_MAX_POLICY_ROWS, ARCHIVE_MAX_LIST_ROWS, ARCHIVE_MAX_PRICE_ROUNDS } = constants;
 const ROW_KEYS = [
@@ -59,6 +60,13 @@ function archiveWithinRowCaps(archive, logger){
             logger.warn('StateAnchorPublisher: archive has duplicate ' + label + ' ids; NOT signing');
             return false;
         }
+    }
+    // Bound the capability snapshot reads one archive can cause before any row is read.
+    const heights = archiveCapabilityHeightCount(archive);
+    if(heights > ARCHIVE_MAX_CAPABILITY_HEIGHTS){
+        logger.warn('StateAnchorPublisher: archive names ' + heights + ' capability heights, over cap ' +
+                    ARCHIVE_MAX_CAPABILITY_HEIGHTS + '; NOT signing');
+        return false;
     }
     return true;
 }

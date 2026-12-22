@@ -81,6 +81,7 @@ module.exports = {
         }
         if(this.finalizedCarriesStrayRows(d, sender, calls, rewards, quorumRows)) return;
         if(this.finalizedNullTxidForged(d, calls, rewards, quorumRows)) return;
+        rewards = this.finalizedRewardsInObservedArchive(Number(d.batch_seq), sender, rewards);
         await this.stageFinalizedBackfill(d, sender, calls, rewards, quorumRows);
     },
 
@@ -109,7 +110,8 @@ module.exports = {
     // the rows re-archive under a fresh seq.
     //
     // A hub that never parsed a body for this (batch_seq, proposer) abstains, so the
-    // gate binds the co-signers rather than every listener. Closing the residual (the
+    // gate binds the co-signers rather than every listener. Rewards are the exception:
+    // such a hub stamps none (finalizedRewardsInObservedArchive). Closing the residual (the
     // co-signed body is the one that reached DOGE) is closed above its activation by
     // reading the head's content key and complete-chunk verdict through author-free
     // getarchiveanchor for both v1 and folded archives.

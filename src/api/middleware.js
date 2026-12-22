@@ -38,7 +38,8 @@ const {
     installHubAttestationMetrics,
     installHubCheckpointMetrics,
     installHubReorgRetractionMetrics,
-    installHubOraclePublisherMetrics
+    installHubOraclePublisherMetrics,
+    installHubArchiveQuarantineMetrics
 } = require('./hub_metrics');
 const { authGate, bulkKeyMatches, feedPortAllowlist } = require('./auth_gate');
 
@@ -338,6 +339,7 @@ function installMetrics(app, ctx) {
     installHubCheckpointMetrics(observability, hub);
     installHubReorgRetractionMetrics(observability, hub);
     installHubOraclePublisherMetrics(observability, hub);
+    installHubArchiveQuarantineMetrics(observability, hub);
     return observability;
 }
 

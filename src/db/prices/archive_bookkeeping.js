@@ -43,30 +43,53 @@ const NO_LIVE_PRICE_ROW =
 
 module.exports = {
 
+    async getPriceTombstoneByRoundAndPair(roundNumber, coinPair) {
+        return this.doQuery(
+            'SELECT round_number, coin_pair FROM archive_price_tombstones WHERE round_number = ? AND coin_pair = ?',
+            [roundNumber, coinPair]);
+    },
+
     // The lowest pending round numbers, a round pending when any one of its pairs is.
-    async findPriceSnapshotRoundsByBatchSeq(limit) {
+    async findPriceSnapshotRoundsByBatchSeq(network, limit) {
+        if(limit === undefined){ limit = network; network = ''; }
+        if(!network && this.pool) network = this.archiveQuarantineNetwork || '';
+        const quarantine = network ?
+            " AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'price_snapshots' " +
+            "AND q.row_key = CONCAT(price_snapshots.round_number, ':', price_snapshots.coin_pair) AND q.released_at IS NULL) " : ' ';
         return this.doQuery(
             'SELECT DISTINCT round_number FROM price_snapshots FORCE INDEX (' + PENDING_PRICE_INDEX + ') WHERE ' +
             PENDING_PRICE_READ_PREDICATE +
-            ' AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE + ' ORDER BY round_number ASC LIMIT ?', [limit]);
+            ' AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE +
+            quarantine + 'ORDER BY round_number ASC LIMIT ?', network ? [String(network), limit] : [limit]);
     },
 
     // The same page from `minRound` up, so pending rounds the archive leader omits below
     // the federation's common floor do not hold the page's head forever.
-    async findPriceSnapshotRoundsByBatchSeqFromRound(minRound, limit) {
+    async findPriceSnapshotRoundsByBatchSeqFromRound(network, minRound, limit) {
+        if(limit === undefined){ limit = minRound; minRound = network; network = ''; }
+        if(!network && this.pool) network = this.archiveQuarantineNetwork || '';
+        const quarantine = network ?
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'price_snapshots' " +
+            "AND q.row_key = CONCAT(price_snapshots.round_number, ':', price_snapshots.coin_pair) AND q.released_at IS NULL) " : '';
         return this.doQuery(
             'SELECT DISTINCT round_number FROM price_snapshots FORCE INDEX (' + PENDING_PRICE_INDEX + ') WHERE ' +
             PENDING_PRICE_READ_PREDICATE +
-            ' AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE + ' AND round_number >= ? ORDER BY round_number ASC LIMIT ?',
-            [minRound, limit]);
+            ' AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE + ' AND round_number >= ? ' +
+            quarantine + 'ORDER BY round_number ASC LIMIT ?', network ? [minRound, String(network), limit] : [minRound, limit]);
     },
 
     // Every row of the given rounds, pending or not, so a round is archived whole.
-    async findPriceSnapshotsForArchiveRounds(rounds) {
+    async findPriceSnapshotsForArchiveRounds(network, rounds) {
+        if(rounds === undefined){ rounds = network; network = ''; }
+        if(!network && this.pool) network = this.archiveQuarantineNetwork || '';
         if (!rounds || rounds.length === 0) return [];
+        const quarantine = network ?
+            " AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'price_snapshots' " +
+            "AND q.row_key = CONCAT(price_snapshots.round_number, ':', price_snapshots.coin_pair) AND q.released_at IS NULL) " : ' ';
         return this.doQuery(
             'SELECT * FROM price_snapshots WHERE round_number IN (' + rounds.map(() => '?').join(', ') + ') ' +
-            'AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE + ' ORDER BY round_number ASC, coin_pair ASC', rounds);
+            'AND ' + ARCHIVABLE_PRICE_PROOF_PREDICATE +
+            quarantine + 'ORDER BY round_number ASC, coin_pair ASC', network ? rounds.concat([String(network)]) : rounds);
     },
 
     // Stamps one price row with the batch and the values the archive carried. Guarded
@@ -106,10 +129,16 @@ module.exports = {
 
     // Tombstones the archive still owes: unstamped, and no live row holds the key, since a
     // round republished at the same key supersedes its tombstone.
-    async findPriceTombstonesByBatchSeq(limit) {
+    async findPriceTombstonesByBatchSeq(network, limit) {
+        if(limit === undefined){ limit = network; network = ''; }
+        if(!network && this.pool) network = this.archiveQuarantineNetwork || '';
+        const quarantine = network ?
+            " AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'price_tombstones' " +
+            "AND q.row_key = CONCAT(archive_price_tombstones.round_number, ':', archive_price_tombstones.coin_pair) AND q.released_at IS NULL) " : ' ';
         return this.doQuery(
             'SELECT round_number, coin_pair FROM archive_price_tombstones WHERE batch_seq IS NULL AND ' +
-            NO_LIVE_PRICE_ROW + ' ORDER BY round_number ASC, coin_pair ASC LIMIT ?', [limit]);
+            NO_LIVE_PRICE_ROW +
+            quarantine + 'ORDER BY round_number ASC, coin_pair ASC LIMIT ?', network ? [String(network), limit] : [limit]);
     },
 
     // Stamps a tombstone once. Refused when a live row has appeared at the key since the

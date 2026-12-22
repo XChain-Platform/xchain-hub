@@ -137,16 +137,13 @@ function registerNonMemberFollowerCase() {
         let leader   = bus.nodes[1];
         let cp = Object.assign({}, CP_ROW);                       // snapshot_block = 100
 
-        // Spy the first step AFTER the snapshot-set membership gate: the local
-        // state_checkpoints re-SELECT. This once spied _archiveCanonical, but the
-        // proposer-signature verify now runs BEFORE the membership gate (it is what
-        // authenticates the observed-leader record against a spoofed d.sig_pubkey), so
-        // building the canonical no longer proves the gate was reached.
-        let selects = 0;
-        let origQuery = follower.pub.db.doQuery.bind(follower.pub.db);
-        follower.pub.db.doQuery = (sql, params) => {
-            if (/state_checkpoints/i.test(String(sql)) && !/AS next_seq/.test(String(sql))) selects++;
-            return origQuery(sql, params);
+        // Spy the refusal reason: the local checkpoint row is matched first, so the
+        // snapshot-set membership gate is the step that names which case stopped where.
+        let refusals = [];
+        let origNote = follower.pub.noteArchiveSignReqRefusal.bind(follower.pub);
+        follower.pub.noteArchiveSignReqRefusal = (reason, ...rest) => {
+            refusals.push(reason);
+            return origNote(reason, ...rest);
         };
 
         // A GENUINE leader signature over the archive canonical: with the verify ahead
@@ -163,19 +160,19 @@ function registerNonMemberFollowerCase() {
         // elected publisher at election_block and ranks 0 on the ladder. Only the
         // snapshot_block set differs between the two cases.
         // (1) EXCLUDED: snapshot_block set omits the follower → bail at the membership
-        // gate, never reads its own checkpoint row and never co-signs.
+        // gate and never co-sign.
         follower.pub.getActiveOraclePublishPubkeys = async (blk) =>
             (Number(blk) === Number(cp.snapshot_block)) ? [leader.pubkey] : [leader.pubkey];
         await follower.pub.handleSignReq(mkReq());
-        expect(selects, 'excluded follower stops before the local checkpoint read').to.equal(0);
+        expect(refusals, 'excluded follower stops at the snapshot-set gate').to.deep.equal(['signer_not_in_snapshot_set']);
 
         // (2) CONTROL - INCLUDED in the snapshot_block set → proceeds past the gate to the
-        // local checkpoint read (then stops harmlessly on the absent archive body).
+        // archive body check (then stops harmlessly on the absent archive body).
         // Proves the membership gate is what stops case (1).
         follower.pub.getActiveOraclePublishPubkeys = async (blk) =>
             (Number(blk) === Number(cp.snapshot_block)) ? [leader.pubkey, follower.pubkey] : [leader.pubkey];
         await follower.pub.handleSignReq(mkReq());
-        expect(selects, 'included follower reads its own checkpoint row').to.equal(1);
+        expect(refusals, 'included follower passes the gate').to.deep.equal(['signer_not_in_snapshot_set', 'archive_invalid']);
     });
 }
 

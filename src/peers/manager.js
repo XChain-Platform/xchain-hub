@@ -35,14 +35,21 @@ const PeerRules       = require('./gossip/rules.js');
 const PeerUpkeep      = require('./gossip/upkeep.js');
 const { resolvePublicApiUrl } = require('./hub_advertisement.js');
 
-// Bootstrap peers every new hub can reach. One hostname per validator; the
-// PORT selects the network, so a seed on the wrong port reaches the wrong
-// federation. Hostnames, not IPs, so a validator can move boxes.
-const BOOTSTRAP_VALIDATOR_HOSTS = [
-    'validator01.xchain.io', 'validator02.xchain.io', 'validator03.xchain.io',
-    'validator04.xchain.io', 'validator05.xchain.io'
-];
-const BOOTSTRAP_PORT_BY_NETWORK = { mainnet: 10001, testnet: 10002 };
+// Bootstrap peers every new hub can reach, one endpoint per validator. The
+// port selects the network, so a seed on the wrong port reaches the wrong
+// federation. Mainnet validators publish their P2P port on 10021 to 10025, one
+// per host, because port 10001 on those hosts answers for a hub that is not a
+// validator. Hostnames, not IPs, so a validator can move boxes.
+const BOOTSTRAP_ENDPOINTS_BY_NETWORK = Object.freeze({
+    mainnet: Object.freeze([
+        'validator01.xchain.io:10021', 'validator02.xchain.io:10022', 'validator03.xchain.io:10023',
+        'validator04.xchain.io:10024', 'validator05.xchain.io:10025'
+    ]),
+    testnet: Object.freeze([
+        'validator01.xchain.io:10002', 'validator02.xchain.io:10002', 'validator03.xchain.io:10002',
+        'validator04.xchain.io:10002', 'validator05.xchain.io:10002'
+    ])
+});
 
 // The two request shapes the read-only mirror feed occupies on the P2P port. They
 // MUST stay byte-identical to what the API server mounts (api.js
@@ -252,9 +259,9 @@ class PeerManager extends EventEmitter {
     // Default seed list for a network, or [] when there is none to offer
     // (regtest is a local venue and must never dial public seeds).
     static bootstrapSeeds(network) {
-        const port = BOOTSTRAP_PORT_BY_NETWORK[String(network || '').toLowerCase()];
-        if (!port) return [];
-        return BOOTSTRAP_VALIDATOR_HOSTS.map(h => 'ws://' + h + ':' + port);
+        const key = String(network || '').toLowerCase();
+        if (!Object.prototype.hasOwnProperty.call(BOOTSTRAP_ENDPOINTS_BY_NETWORK, key)) return [];
+        return BOOTSTRAP_ENDPOINTS_BY_NETWORK[key].map(endpoint => 'ws://' + endpoint);
     }
 
     // Blocks a confirmed STAKE waits before it joins the chain-effective signer set.

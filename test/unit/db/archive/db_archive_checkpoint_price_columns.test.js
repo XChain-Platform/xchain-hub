@@ -100,8 +100,9 @@ describe('state_checkpoints archive selectors and stamp', function () {
         const db = stubbedDb();
         await db.findStateCheckpointsByBatchSeq('regtest', 50);
         let { sql, args } = lastCall(db);
-        expect(sql).to.match(/FROM state_checkpoints WHERE network = \? AND batch_seq IS NULL ORDER BY chain ASC, network ASC, checkpoint_seq ASC LIMIT \?/);
-        expect(args).to.deep.equal(['regtest', 50]);
+        expect(sql).to.include("q.kind = 'state_checkpoints'");
+        expect(sql.indexOf('NOT EXISTS')).to.be.lessThan(sql.indexOf('LIMIT ?'));
+        expect(args).to.deep.equal(['regtest', 'regtest', 50]);
     });
 
     it('the stamp is guarded on batch_seq IS NULL and binds the row key', async function () {

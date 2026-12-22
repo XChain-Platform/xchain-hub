@@ -8,6 +8,7 @@
   "test/unit/consensus/launch_validator_set.test.js": "test/unit/consensus/launch_validator_set/launch_validator_set.test.js",
   "test/unit/validators/capability_snapshot/launch_validator_set.test.js": "test/unit/validators/launch_validator_set/capability_snapshot.test.js",
   "test/unit/validators/launch_validator_registry.test.js": "test/unit/validators/launch_validator_set/launch_validator_registry.test.js",
+  "test/unit/anchor/publisher/archive/archive_seq_floor_read.test.js": "test/unit/anchor/publisher/archive/seq/archive_seq_floor_read.test.js",
   "note": "Title renames that ride a commit ahead of the deferred at1-suite-titles.json re-pin. Each entry is old title to new title, keyed by the file's current path.",
   "titles": {
     "test/unit/anchor/publisher/archive/binding/body_digest.test.js": {

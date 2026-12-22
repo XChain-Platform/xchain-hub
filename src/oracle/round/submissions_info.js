@@ -121,8 +121,11 @@ function collectSubmissionsByRound() {
     let info = {};
     for (let [round, subs] of this.submissions) {
         info[round] = {};
+        // The sender is self-asserted, so define it as an own entry: a plain write of
+        // __proto__ would replace the object's prototype and drop the row.
         for (let [sender, data] of subs) {
-            info[round][sender] = data;
+            Object.defineProperty(info[round], sender,
+                { value: data, enumerable: true, writable: true, configurable: true });
         }
     }
     return info;

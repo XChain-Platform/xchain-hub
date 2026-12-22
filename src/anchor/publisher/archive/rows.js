@@ -39,6 +39,18 @@ const hubConfig = require('../../../config');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
+function wholeNumber(value){
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+// Every leader names a reward stamp with Number() of its own BIGINT columns (round.js,
+// root_round.js and canonical_forms.js rewardIds), so anything else is not a real row key.
+function rewardStampShapeOk(r){
+    if(!r || !wholeNumber(r.round_number)) return false;
+    if(r.round_qualifier === undefined || r.round_qualifier === null) return true;
+    return wholeNumber(r.round_qualifier);
+}
+
 module.exports = {
 
     // XMATCH canonical: byte-identical to CrossChainDexEngine.canonicalMatch /
@@ -172,12 +184,17 @@ module.exports = {
             // strand it (the archive selector only picks up batch_seq IS NULL). A
             // FINALIZED from a peer predating the qualifier carries none, so fall back to
             // the unqualified stamp rather than matching nothing during a rolling deploy.
+            if(!rewardStampShapeOk(r)){
+                logger.warn('StateAnchorPublisher: back-fill skips reward ' + String(r && r.reward_type) +
+                             '/#' + String(r && r.round_number) + ' whose round or qualifier is not a whole number');
+                continue;
+            }
             let qualified = (r.round_qualifier !== undefined && r.round_qualifier !== null);
             let rewardType  = String(r.reward_type);
-            let roundNumber = Number(r.round_number);
+            let roundNumber = r.round_number;
             let pubkey      = String(r.validator_pubkey).toLowerCase();
             if(qualified)
-                await this.db.updateValidatorRewardArchiveBatchSeqByQualifier(batchSeq, rewardType, roundNumber, pubkey, Number(r.round_qualifier));
+                await this.db.updateValidatorRewardArchiveBatchSeqByQualifier(batchSeq, rewardType, roundNumber, pubkey, r.round_qualifier);
             else
                 await this.db.updateValidatorRewardArchiveBatchSeq(batchSeq, rewardType, roundNumber, pubkey);
         }

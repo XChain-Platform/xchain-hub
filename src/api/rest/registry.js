@@ -19,10 +19,12 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { mountAnchorRowsRoutes } = require('./anchor_rows.js');
 
 function mountRegistryRoutes(app, ctx) {
     mountChainRegistry(app, ctx);
     mountOpenrpcSpec(app);
+    mountAnchorRowsRoutes(app, ctx);
 }
 
 // Public chain registry for wallet/SDK bootstrap (wallet spec G007 / §9.7).

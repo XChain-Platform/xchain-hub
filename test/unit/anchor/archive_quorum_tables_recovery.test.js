@@ -72,7 +72,7 @@ function signPriceBatch(row, keys){
 function buildPublisher(db, sets, rewardSource){
     const identity = new ValidatorIdentity('11'.repeat(32));
     const hub = {
-        db, network: 'regtest', p2pConfig: {},
+        db, network: 'regtest', p2pConfig: {}, resolveBtcLatestBlock: async () => 1000000,
         getIdentity: () => identity,
         getPeerManager: () => ({ broadcast() {} }),
         rewardTracker: { anchorReward: rewardGate.ARCHIVE_REWARD_AMOUNT,
@@ -193,13 +193,13 @@ async function recover(publisher, result, inputs, oracleKeys){
     const wire = headAndChunks(
         publisher, result.json, inputs.batch_seq, (inputs.matches || []).length,
         oracleKeys, wrapperBlock);
-    const db = recoveryStubs.memDb([wire.v1], wire.v2s);
-    const tombstones = [];
-    const doQuery = db.doQuery.bind(db);
+    // Recovery applies a tombstone only to a key an earlier batch carried, so replay one first.
+    const earlier = (inputs.tombstones || []).length ? [indexerFixture.buildBatch(inputs.batch_seq - 1, [], oracleKeys,
+        oracleKeys, { prices: inputs.tombstones.map(row => indexerFixture.rawPrice(row.round_number, row.coin_pair)) })] : [];
+    const db = recoveryStubs.memDb(earlier.map(b => b.v1).concat([wire.v1]), [].concat(...earlier.map(b => b.v2s), wire.v2s));
+    const tombstones = [], doQuery = db.doQuery.bind(db);
     db.doQuery = async (sql, params) => {
-        if(sql.startsWith('DELETE FROM price_snapshots')){
-            tombstones.push({ round_number: params[0], coin_pair: params[1] });
-        }
+        if(sql.startsWith('DELETE FROM price_snapshots')) tombstones.push({ round_number: params[0], coin_pair: params[1] });
         return doQuery(sql, params);
     };
     db.tombstones = tombstones;
@@ -207,7 +207,7 @@ async function recover(publisher, result, inputs, oracleKeys){
     const recovery = new AnchorRecovery(db, { log: () => {}, util: recoveryStubs.util, btcDb });
     const report = await recovery.run();
     expect(report.failed).to.deep.equal([]);
-    expect(report.verified).to.equal(1);
+    expect(report.verified).to.equal(1 + earlier.length);
     return { db, recovery, report, archive: JSON.parse(result.json) };
 }
 function signedBridgePolicyInputs(crossKeys, oracleKeys){

@@ -22,6 +22,7 @@
  ********************************************************************/
 
 const { getLogger } = require('../../observability');
+const { OPTIONAL_MIRROR_TABLES, requestedOptionalTables, subscriberWants } = require('./optional_tables.js');
 const logger = getLogger();
 
 async function readFailoverMaxIds(db, maxIds) {
@@ -62,10 +63,25 @@ async function readTailMaxIds(db, maxIds) {
     } catch (e) { /* table may not exist yet */ }
 }
 
+// The anchored row store ceilings, read only for a subscriber that asked for these
+// optional tables. Filtered to anchored batches like the snapshot pages, because a
+// proposed or signed batch can hold ids above the last anchored one and an unfiltered
+// ceiling would keep a consumer catching up to rows the feed never serves.
+async function readRootArchiveMaxIds(db, maxIds, wanted) {
+    if (wanted.has('anchor_root_batches')) try {
+        const rb = await db.getAnchorRootBatchesMaxAnchoredId();
+        maxIds.anchor_root_batches = (rb.length > 0 && rb[0].max_id != null) ? Number(rb[0].max_id) : 0;
+    } catch (e) { /* table may not exist yet */ }
+    if (wanted.has('anchor_root_rows')) try {
+        const rr = await db.getAnchorRootRowsMaxAnchoredId();
+        maxIds.anchor_root_rows = (rr.length > 0 && rr[0].max_id != null) ? Number(rr[0].max_id) : 0;
+    } catch (e) { /* table may not exist yet */ }
+}
+
 // The per-table max row IDs the 'ready' frame carries. Each read is guarded on its
 // own, so a table the schema has not created yet leaves its key absent instead
 // of failing the whole acknowledgement.
-async function readMaxIds(db) {
+async function readMaxIds(db, wanted) {
     let maxIds = {};
     if (db) {
         try {
@@ -109,6 +125,7 @@ async function readMaxIds(db) {
         } catch (e) { /* table may not exist yet */ }
         await readFailoverMaxIds(db, maxIds);
         await readTailMaxIds(db, maxIds);
+        await readRootArchiveMaxIds(db, maxIds, wanted);
     }
     return maxIds;
 }
@@ -145,6 +162,7 @@ class HubDbSubscribers {
         ipSet.add(ws);
         ws._hubIp = ip;
         ws._hubBuffered = 0;
+        ws._hubOptionalTables = requestedOptionalTables(req);
 
         ws.on('close', () => this.removeSubscriber(ws));
         ws.on('error', () => this.removeSubscriber(ws));
@@ -153,7 +171,7 @@ class HubDbSubscribers {
 
         // Before max_ids is read, so the ready frame's row snapshot is no older than it was.
         await this.ensureCapabilityTip();
-        const maxIds = await readMaxIds(this.db);
+        const maxIds = await readMaxIds(this.db, ws._hubOptionalTables);
         let hubInstanceId;
         try {
             hubInstanceId = await readHubInstanceId(this.db);
@@ -162,8 +180,11 @@ class HubDbSubscribers {
             try { ws.close(1011, 'Hub database identity unavailable'); } catch (closeError) { /* ignore */ }
             throw e;
         }
-        const caughtUp = this.isCaughtUp();
+        this.sendReadyFrame(ws, maxIds, hubInstanceId, this.isCaughtUp());
+    }
 
+    // The 'ready' acknowledgement, then any signed deletions the socket must replay.
+    sendReadyFrame(ws, maxIds, hubInstanceId, caughtUp) {
         try {
             // watermark_interval_ms lets the consumer size its heartbeat watchdog from
             // the hub's ACTUAL cadence instead of a locally-guessed env default, so an
@@ -184,6 +205,9 @@ class HubDbSubscribers {
             // Omitted unless advertised, for the same reason: an older consumer ignores it,
             // and a hub that cannot reach a coverage mark must not make indexers hold on one.
             Object.assign(ready, this.capabilityCoverageFields());
+            // Only for a socket that asked: the consumer drains and gates on exactly these.
+            if (ws._hubOptionalTables instanceof Set && ws._hubOptionalTables.size > 0)
+                ready.optional_tables = OPTIONAL_MIRROR_TABLES.filter(t => ws._hubOptionalTables.has(t));
             ws.send(JSON.stringify(ready));
             this.replayDeletions(ws);
         } catch (e) { /* ignore */ }
@@ -211,10 +235,14 @@ class HubDbSubscribers {
     // the consumer resets its drain gate on close, reconnects, and re-drains from the
     // max_ids in the next 'ready' frame. 1012 (Service Restart) is a retryable close
     // code. Returns how many sockets were dropped, so the caller can log the repair.
-    dropAllForResync(reason) {
+    // A table names the one stream that missed a row; only sockets receiving that
+    // table's rows are dropped, so a gap in an optional table never resyncs a consumer
+    // that never asked for it.
+    dropAllForResync(reason, table) {
         let why = reason || 'resync';
         let dropped = 0;
         for (let ws of Array.from(this.subscribers)) {
+            if (table !== undefined && !subscriberWants(ws, table)) continue;
             try { ws.close(1012, why); } catch (e) { /* ignore */ }
             this.removeSubscriber(ws);
             dropped++;
@@ -226,6 +254,13 @@ class HubDbSubscribers {
 
     getSubscriberCount() {
         return this.subscribers.size;
+    }
+
+    // How many sockets receive a table's live rows; every socket for a non-optional table.
+    getSubscriberCountFor(table) {
+        let count = 0;
+        for (let ws of this.subscribers) if (subscriberWants(ws, table)) count++;
+        return count;
     }
 }
 

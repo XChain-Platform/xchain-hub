@@ -50,6 +50,7 @@ const ark     = require('../anchor/anchor_reward_key.js');
 // out rather than read off the directory so a missing or extra family is a visible
 // diff; db_prototype_install.test.js fails if a file here is never listed.
 const anchorMixin              = require('./anchor.js');
+const anchorRootMixin          = require('./anchor_root.js');
 const attestationMixin         = require('./attestation.js');
 const bridgeTransfersMixin     = require('./bridge_transfers.js');
 const snapshotsMixin           = require('./snapshots/index.js');
@@ -96,6 +97,7 @@ const SQL_DIR = path.join(__dirname, '..', 'sql');
 
 const MIXINS = [
     anchorMixin,
+    anchorRootMixin,
     attestationMixin,
     bridgeTransfersMixin,
     snapshotsMixin,

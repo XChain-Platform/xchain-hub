@@ -12,7 +12,7 @@
 
 const { expect } = require('chai');
 const { readArchiveSeqFloorOutcome } =
-    require('../../../../../src/anchor/publisher/archive/seq_floor_seed.js');
+    require('../../../../../../src/anchor/publisher/archive/seq_floor_seed.js');
 
 function setup(reply){
     const calls = [];

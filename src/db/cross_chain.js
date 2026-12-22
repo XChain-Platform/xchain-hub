@@ -101,7 +101,12 @@ module.exports = {
     // Reads rows from cross_chain_calls.
     // Moved here from src/anchor/publisher.js:2491.
     async findCrossChainCallsByBatchSeq(network, maxBatch) {
-        return this.doQuery('SELECT * FROM cross_chain_calls WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ORDER BY call_id ASC, phase ASC LIMIT ?', [String(network || ''), maxBatch]);
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery('SELECT * FROM cross_chain_calls WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ORDER BY call_id ASC, phase ASC LIMIT ?', [net, maxBatch]);
+        return this.doQuery('SELECT * FROM cross_chain_calls c WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'calls' " +
+            "AND q.row_key = CONCAT(c.call_id, ':', c.phase) AND q.released_at IS NULL) " +
+            'ORDER BY call_id ASC, phase ASC LIMIT ?', [net, net, maxBatch]);
     },
 
     // Reads rows from cross_chain_calls: the REST bootstrap page a reconnecting mirror fills from.
@@ -123,7 +128,12 @@ module.exports = {
     // Reads rows from cross_chain_matches.
     // Moved here from src/anchor/publisher.js:2488.
     async findCrossChainMatchesByBatchSeq(network, maxBatch) {
-        return this.doQuery('SELECT * FROM cross_chain_matches WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ORDER BY match_id ASC LIMIT ?', [String(network || ''), maxBatch]);
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery('SELECT * FROM cross_chain_matches WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ORDER BY match_id ASC LIMIT ?', [net, maxBatch]);
+        return this.doQuery('SELECT * FROM cross_chain_matches WHERE network = ? AND (batch_seq IS NULL OR archived_status <> status) ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'matches' " +
+            'AND q.row_key = cross_chain_matches.match_id AND q.released_at IS NULL) ORDER BY match_id ASC LIMIT ?',
+            [net, net, maxBatch]);
     },
 
     // Reads rows from cross_chain_matches.

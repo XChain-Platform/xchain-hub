@@ -17,6 +17,8 @@ const { mountSnapshotRoutes } = require('../../../src/api/rest/hub_db_snapshot.j
 
 const SNAPSHOT_ROUTES = [
     '/hub-db/snapshot/anchor_reward_attestations',
+    '/hub-db/snapshot/anchor_root_batches',
+    '/hub-db/snapshot/anchor_root_rows',
     '/hub-db/snapshot/attestation_responses',
     '/hub-db/snapshot/bridge_transfers',
     '/hub-db/snapshot/capability_snapshots',
@@ -61,6 +63,7 @@ function mountSnapshots() {
     // The proof and checkpoint routes are parameterised reads that answer 400 without their
     // query, not mirror feeds.
     delete routes['/hub-db/snapshot/capability_snapshot_proof'];
+    delete routes['/hub-db/snapshot/capability_snapshot_proofs'];
     delete routes['/hub-db/snapshot/snapshot_checkpoints'];
     return routes;
 }

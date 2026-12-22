@@ -111,6 +111,7 @@ const { classifyAnchorSendFailure, markNeverSent } = require('./publisher/send_f
 const { ANCHOR_BUNDLE_MAX_BYTES, DEFAULT_ANCHOR_MARKER_RETENTION_MS,
         MATCH_KEYS, XANC_SIGN_REQ, XANC_SIGN, XANC_FINALIZED, XANC_BUNDLE_DONE,
         XANCPUB_SIGN_REQ, XANCPUB_SIGN, XANCARCHPUB_SIGN_REQ, XANCARCHPUB_SIGN,
+        XANCROOT_SIGN_REQ, XANCROOT_SIGN, XANCROWS_REQ, XANCROWS,
         XANCREWARD } = require('./publisher/constants.js');
 const canonicalForms = require('./publisher/canonical_forms.js');
 // One method group per behaviour, installed on the prototype below in the order the
@@ -142,13 +143,19 @@ const archivePriceLandingMethods   = require('./publisher/archive/checkpoint_pri
 const bundleDoneMethods            = require('./publisher/bundle_done.js');
 const lookupMethods                = require('./publisher/lookups.js');
 const archiveSignMethods           = require('./publisher/archive/sign.js');
+const archiveRootRoundMethods      = require('./publisher/archive/root/root_round.js');
+const archiveRootSignMethods       = require('./publisher/archive/root/root_sign.js');
+const archiveRootObservedMethods   = require('./publisher/archive/root/root_observed.js');
 const archiveVerifyMethods         = require('./publisher/archive/verify.js');
+const archiveQuarantineMethods     = require('./publisher/archive/quarantine.js');
 const archivePublishMethods        = require('./publisher/archive/publish.js');
 const archiveFinalizedMethods      = require('./publisher/archive/finalized.js');
 const archiveFinalizedApplyMethods = require('./publisher/archive/finalized_apply.js');
 const archiveObservedMethods       = require('./publisher/archive/observed.js');
 const archiveBackfillIdentityMethods = require('./publisher/archive/backfill_identity.js');
 const archiveRowMethods            = require('./publisher/archive/rows.js');
+const archiveRootStoreMethods      = require('./publisher/archive/root/root_store.js');
+const archiveRootMirrorMethods     = require('./publisher/archive/root/root_mirror.js');
 const signerMethods                = require('./publisher/signers.js');
 const broadcastMethods             = require('./publisher/broadcast.js');
 const intentMethods                = require('./publisher/intents.js');
@@ -324,13 +331,19 @@ const PART_METHODS = [
     bundleDoneMethods,
     lookupMethods,
     archiveSignMethods,
+    archiveRootRoundMethods,
+    archiveRootSignMethods,
     archiveVerifyMethods,
+    archiveQuarantineMethods,
     archivePublishMethods,
     archiveFinalizedMethods,
     archiveFinalizedApplyMethods,
     archiveObservedMethods,
+    archiveRootObservedMethods,
     archiveBackfillIdentityMethods,
     archiveRowMethods,
+    archiveRootStoreMethods,
+    archiveRootMirrorMethods,
     signerMethods,
     broadcastMethods,
     intentMethods,
@@ -348,6 +361,10 @@ module.exports = Object.assign(StateAnchorPublisher, {
     XANCPUB_SIGN,
     XANCARCHPUB_SIGN_REQ,
     XANCARCHPUB_SIGN,
+    XANCROOT_SIGN_REQ,
+    XANCROOT_SIGN,
+    XANCROWS_REQ,
+    XANCROWS,
     XANCREWARD,
     MATCH_KEYS
 });

@@ -58,10 +58,16 @@ module.exports = {
     // reorged height gets a new row at a higher checkpoint_seq), so an unstamped row is
     // the whole pending predicate. Ordered as the archive array is.
     async findStateCheckpointsByBatchSeq(network, limit) {
-        return this.doQuery(
+        const net = String(network || '');
+        if(!this.pool) return this.doQuery(
             'SELECT * FROM state_checkpoints WHERE network = ? AND batch_seq IS NULL ' +
+            'ORDER BY chain ASC, network ASC, checkpoint_seq ASC LIMIT ?', [net, limit]);
+        return this.doQuery(
+            'SELECT * FROM state_checkpoints s WHERE network = ? AND batch_seq IS NULL ' +
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'state_checkpoints' " +
+            "AND q.row_key = CONCAT(s.chain, ':', s.network, ':', s.checkpoint_seq) AND q.released_at IS NULL) " +
             'ORDER BY chain ASC, network ASC, checkpoint_seq ASC LIMIT ?',
-            [String(network || ''), limit]);
+            [net, net, limit]);
     },
 
     // Stamps the archive batch a checkpoint was published in, once. Guarded on

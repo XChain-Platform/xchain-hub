@@ -23,8 +23,10 @@ const checkpointForms = require('../../../checkpoint_engine/canonical_forms.js')
 const {
     archivedSignaturesRefusal, reserializeRefusal, priceKeyFold, samePriceKey
 } = require('../unheld_row.js');
+const { unheldHeightRefusal } = require('../verify/unheld_height.js');
 const { priceRecoveryRefusal } = require('./price_recovery_shape.js');
 const { SOURCE_CHAINS } = require('../../../../oracle/price_aggregator/source_chains.js');
+const roundBandLib = require('../../../../oracle/oracle_round_band.js');
 const swq = require('../../../../consensus/stake_weighted_quorum.js');
 const { getLogger } = require('../../../../observability');
 const logger = getLogger();
@@ -167,6 +169,20 @@ function priceTombstoneRefusal(row){
     return null;
 }
 
+// Every honest tombstone names a row an earlier archive carried, and every price row was
+// written inside its writer's round band, so a round past ours cannot be honest.
+// Read from this hub's own wall clock, like the ingest and PROPOSE fences; a hub with no
+// oracle schedule has no opinion.
+function tombstoneRoundRefusal(pub, row){
+    const oracle = pub.hub && pub.hub.oracle;
+    if(!oracle) return null;
+    const band = roundBandLib.roundBand({
+        epochStartMs: oracle.epochStart, roundIntervalMs: oracle.roundInterval
+    });
+    if(!roundBandLib.isRoundImplausible(row.round_number, band)) return null;
+    return 'is past the round schedule: ' + roundBandLib.describeImplausibleRound(row.round_number, band);
+}
+
 // Mirrors the recovery contract in xchain-indexer/bin/recovery/checkpoint_price.js.
 function checkpointRecoveryRefusal(row, archiveNetwork){
     if(!row || typeof row !== 'object' || Array.isArray(row)) return 'has malformed shape';
@@ -219,8 +235,10 @@ module.exports = {
                 return false;
             }
         } else {
-            const shape = reserializeRefusal(row, this.serializeStateCheckpoint(row));
+            const shape = reserializeRefusal(row, this.serializeStateCheckpoint(row)) ||
+                await unheldHeightRefusal(this, row, archive);
             if(shape){
+                this._archiveVerificationQuarantinable = false;
                 logger.warn('StateAnchorPublisher: archive checkpoint ' + row.chain + '/' +
                             row.network + '/' + row.checkpoint_seq + ' ' + shape + '; NOT signing');
                 return false;
@@ -299,11 +317,13 @@ module.exports = {
     },
 
     // A tombstone carries no signature, so it cannot be proven when our lookup is empty.
-    // Refuse one that conflicts with this archive's price rows or with a live local row.
+    // Refuse one past this hub's round schedule, or one that conflicts with this archive's
+    // price rows or with a live local row.
     async verifyArchivedPriceTombstone(row, archive){
         let refusal = priceTombstoneRefusal(row);
         if(!refusal && JSON.stringify(row) !== JSON.stringify(this.serializePriceTombstone(row)))
             refusal = 'does not re-serialize unchanged';
+        if(!refusal) refusal = tombstoneRoundRefusal(this, row);
         if(refusal){
             logger.warn('StateAnchorPublisher: archive price tombstone ' +
                         (row && row.round_number) + '/' + (row && row.coin_pair) + ' ' +

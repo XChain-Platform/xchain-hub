@@ -25,6 +25,7 @@ const {
     createUpstreamBudget, resolveProofRpm, upstreamRetryAfterMs
 } = require('./capability_snapshot_proof/upstream_budget.js');
 const { snapshotGet } = require('./snapshot_concurrency_gate.js');
+const { mountCapabilitySnapshotProofBatch } = require('./capability_snapshot_proof/batch.js');
 const coins = require('../../coins');
 
 const PUBKEY = /^[0-9a-fA-F]{64}$/;
@@ -166,6 +167,11 @@ function mountCapabilitySnapshotProof(app, ctx) {
         } catch (error) {
             return res.status(503).json({ error: 'PROOF_UNAVAILABLE' });
         }
+    });
+
+    mountCapabilitySnapshotProofBatch(app, ctx, {
+        budget, missLog,
+        capabilitiesFor: network => configuredCapabilities(hub, p2pConfig, network),
     });
 }
 

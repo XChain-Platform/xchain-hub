@@ -25,15 +25,19 @@ const crypto = require('crypto');
 const { archiveBodyDigestFields } = require('./content_binding/body_digest_gate.js');
 const { listIdsOf } = require('./list/list_rows_select.js');
 const archivePublishGate = require('../../archive_publish_gate.js');
+const { selfVerifiedArchive } = require('./quarantine.js');
 const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const { selectArchiveRoundInput } = require('./round_selection.js');
+const rowsPart = require('./round/rows.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const { XANC_SIGN_REQ } = require('../constants.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
 module.exports = {
+
+    ...rowsPart,
 
     // The leader's archive election reads its set here; network is the network
     // on which that set is judged.
@@ -74,7 +78,14 @@ module.exports = {
         let rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
         if(this.archiveEmptyAfterResolution(rows, rewardRows)) return this.archiveFlushStatus('none', 'empty_after_reward_resolution');
 
-        const archive  = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
+        let archive = await this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, rewardRows);
+        const verified = await selfVerifiedArchive.call(this, {
+            network, cp, rows, rewardRows, archive,
+            rebuild: remainingRewards => this.buildSizedArchive(network, batchSeq, rows, cp.snapshot_block, remainingRewards)
+        });
+        if(verified.status) return this.archiveFlushStatus('none', verified.status);
+        archive = verified.archive;
+        rewardRows = verified.rewardRows;
         this.archiveRankLockReason = null;
         if(this.archiveRankLocked(cp, electionPubkeys, me, electionBlock, batchSeq,
                                   failoverOnly, JSON.parse(archive.json))) return this.archiveFlushStatus('none', this.archiveRankLockReason || 'rank_locked');
@@ -90,6 +101,11 @@ module.exports = {
         let round = this.openArchiveRound({ cp, batchSeq, wire, canonical, signer, electionBlock, archive, rows, rewardRows, signingSet, myPubkey, mySig });
         if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
 
+        return this.dispatchArchiveRound(round, signingSet, { cp, batchSeq, archive, wire, electionBlock, myPubkey, mySig });
+    },
+
+    // Publish at once when the signing set is this hub alone, else broadcast the proposal and wait for quorum.
+    async dispatchArchiveRound(round, signingSet, { cp, batchSeq, archive, wire, electionBlock, myPubkey, mySig }){
         if(signingSet.length <= 1){                                          // single-node: self-sign suffices
             if(this.singleMemberCannotSelfSign(round, cp, batchSeq)) return this.archiveFlushStatus('none', 'single_member_cannot_self_sign');
             const status = await this.publishSingleMemberArchive(round);
@@ -175,53 +191,6 @@ module.exports = {
             }
         }
         return false;
-    },
-
-    // The pending rows, or null when there are none or they repeat the last complete
-    // publish. Fingerprinted here, before buildSizedArchive trims the set in place.
-    async gatherUnpublishedArchiveRows(network){
-        const rows = await this.gatherArchiveRows(network);
-        if(!rows) return null;
-        rows.rowsFingerprint = this.archiveRowsFingerprint(rows);
-        return this.archiveRepeatsLastPublish(rows.rowsFingerprint) ? null : rows;
-    },
-
-    // Digest of the gathered row set: each row's identity plus the fields whose change
-    // makes it pending again (the same fields the back-fill stamps), so a mutated or
-    // new row changes the digest while an unchanged re-gather reproduces it.
-    archiveRowsFingerprint(rows){
-        const sha = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
-        const pick = (list, fn) => (list || []).map(fn);
-        const shape = {
-            matches: pick(rows.matches, m => [m.match_id, m.status]),
-            calls: pick(rows.calls, c => [c.call_id, c.phase, c.status]),
-            rewards: pick(rows.rewards, r => [r.reward_type, r.round_number, r.validator_pubkey, r.round_qualifier]),
-            bridges: pick(rows.bridges, r => [r.transfer_id, r.status]),
-            policies: pick(rows.policies, r => [r.snapshot_id]),
-            lists: listIdsOf(rows.lists).map(r => [r.snapshot_id]),
-            checkpoints: pick(rows.checkpoints, r => [r.chain, r.network, r.checkpoint_seq]),
-            prices: pick(rows.prices, r => [r.round_number, r.coin_pair, r.status, r.batch_block_time,
-                                            sha(r.consensus_proof)]),
-            tombstones: pick(rows.tombstones, r => [r.round_number, r.coin_pair])
-        };
-        return sha(JSON.stringify(shape, (_k, v) => typeof v === 'bigint' ? String(v) : v));
-    },
-
-    // A complete publish stamps its rows, so gathering the identical set again means
-    // the stamps did not take and another round would pay DOGE to repeat an archive
-    // already on chain (batches 151 to 156 on the rail, one spend per wake). Skip it
-    // until a row is added or changes. The memory is per process: a restart allows
-    // one repeat.
-    archiveRepeatsLastPublish(fingerprint){
-        if(!fingerprint || fingerprint !== this._lastPublishedArchiveFingerprint) return false;
-        this._pendingMatches = 0;
-        if(this._archiveRepeatLoggedFingerprint !== fingerprint){
-            this._archiveRepeatLoggedFingerprint = fingerprint;
-            logger.warn('StateAnchorPublisher: pending archive rows are the set batch ' +
-                        this._lastPublishedArchiveBatchSeq + ' already published; not publishing ' +
-                        'them again until a row is added or changes');
-        }
-        return true;
     },
 
 
@@ -332,6 +301,7 @@ module.exports = {
             tombstoneIds: rows.tombstones.map(r => ({ round_number: Number(r.round_number), coin_pair: String(r.coin_pair) })),
             validators: roundValidators,
             signatures: signatures, refusals: new Map(),
+            archiveBody: archive && archive.json ? JSON.parse(archive.json) : null, rowRefusals: new Map(),
             done:       false,
             timer:      null
         };

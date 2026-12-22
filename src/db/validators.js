@@ -305,11 +305,17 @@ module.exports = {
     // Reads a page of pending anchor reward rows for the archive, for a hub with no
     // flag-days to bind (unscoped or unknown network). Moved here from
     // src/anchor/publisher.js:2505, the branch with no exclusion clause.
-    async findArchivableAnchorRewards(maxBatch) {
+    async findArchivableAnchorRewards(network, maxBatch) {
+        if(maxBatch === undefined){ maxBatch = network; network = ''; }
+        if(!network && this.pool) network = this.archiveQuarantineNetwork || '';
+        const quarantine = network ?
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'rewards' " +
+            "AND q.row_key = CONCAT(validator_rewards.reward_type, ':', validator_rewards.round_number, ':', validator_rewards.validator_pubkey, ':', COALESCE(validator_rewards.round_qualifier, 0)) AND q.released_at IS NULL) " : '';
         return this.doQuery(
             "SELECT * FROM validator_rewards WHERE reward_type LIKE 'anchor\\_%' AND batch_seq IS NULL AND block_index IS NOT NULL" + " " +
+            quarantine +
             "ORDER BY reward_type ASC, round_number ASC, validator_pubkey ASC LIMIT ?",
-            [maxBatch]);
+            network ? [String(network), maxBatch] : [maxBatch]);
     },
 
     // Reads a page of pending anchor reward rows for the archive, excluding every row the
@@ -317,14 +323,27 @@ module.exports = {
     // eligibility applies BEFORE the LIMIT. The exclusion clause is built here beside the
     // query it filters, so StateAnchorPublisher passes only the bound values. The reward
     // types and both flag-days are bound; the anchor type count is all the list changes.
-    async findArchivableAnchorRewardsBelowFlagDays(anchorRewardTypes, anchorFlagDay, archiveRewardType, archiveFlagDay, maxBatch) {
+    async findArchivableAnchorRewardsBelowFlagDays(network, anchorRewardTypes, anchorFlagDay, archiveRewardType, archiveFlagDay, maxBatch) {
+        if(Array.isArray(network)){
+            maxBatch = archiveFlagDay;
+            archiveFlagDay = archiveRewardType;
+            archiveRewardType = anchorFlagDay;
+            anchorFlagDay = anchorRewardTypes;
+            anchorRewardTypes = network;
+            network = this.pool ? this.archiveQuarantineNetwork || '' : '';
+        }
+        const quarantine = network ?
+            "AND NOT EXISTS (SELECT 1 FROM anchor_row_quarantine q WHERE q.network = ? AND q.kind = 'rewards' " +
+            "AND q.row_key = CONCAT(validator_rewards.reward_type, ':', validator_rewards.round_number, ':', validator_rewards.validator_pubkey, ':', COALESCE(validator_rewards.round_qualifier, 0)) AND q.released_at IS NULL) " : '';
         return this.doQuery(
             "SELECT * FROM validator_rewards WHERE reward_type LIKE 'anchor\\_%' AND batch_seq IS NULL AND block_index IS NOT NULL" +
             " AND NOT (reward_type IN (" +
                 anchorRewardTypes.map(() => '?').join(', ') +
             ") AND block_index >= ?)" +
             " AND NOT (reward_type = ? AND block_index >= ?)" + " " +
+            quarantine +
             "ORDER BY reward_type ASC, round_number ASC, validator_pubkey ASC LIMIT ?",
-            anchorRewardTypes.concat([anchorFlagDay, archiveRewardType, archiveFlagDay, maxBatch]));
+            anchorRewardTypes.concat([anchorFlagDay, archiveRewardType, archiveFlagDay],
+                network ? [String(network), maxBatch] : [maxBatch]));
     }
 };

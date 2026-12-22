@@ -84,7 +84,8 @@ function registerFinderTests() {
                 const [sql, params] = db.doQuery.lastCall.args;
                 expect(sql).to.match(/WHERE network = \? AND \(batch_seq IS NULL OR archived_status <> status\)/);
                 expect(sql.indexOf('network = ?')).to.be.lessThan(sql.indexOf('LIMIT ?'));
-                expect(params).to.deep.equal(['regtest', 25]);
+                expect(params).to.deep.equal(['regtest', 'regtest', 25]);
+                expect(sql.indexOf('NOT EXISTS')).to.be.lessThan(sql.indexOf('LIMIT ?'));
             }
         });
 
@@ -95,7 +96,8 @@ function registerFinderTests() {
             const [sql, params] = db.doQuery.lastCall.args;
             expect(sql).to.match(/WHERE network = \? AND batch_seq IS NULL/);
             expect(sql).to.not.match(/network IS NULL/);
-            expect(params).to.deep.equal(['regtest', 9]);
+            expect(params).to.deep.equal(['regtest', 'regtest', 9]);
+            expect(sql.indexOf('NOT EXISTS')).to.be.lessThan(sql.indexOf('LIMIT ?'));
         });
     });
 
@@ -107,7 +109,7 @@ function registerFinderTests() {
             let [sql, params] = db.doQuery.getCall(0).args;
             expect(sql).to.match(/FROM bridge_transfers/);
             expect(sql).to.match(/network = \? AND \(batch_seq IS NULL OR archived_status <> status\)/);
-            expect(params).to.deep.equal(['regtest', 25]);
+            expect(params).to.deep.equal(['regtest', 'regtest', 25]);
         });
     });
 
@@ -121,7 +123,7 @@ function registerFinderTests() {
             expect(sql).to.match(/batch_seq IS NULL/);
             expect(sql).to.not.match(/archived_status/);
             expect(sql).to.match(/network = \? AND batch_seq IS NULL/);
-            expect(params).to.deep.equal(['regtest', 10]);
+            expect(params).to.deep.equal(['regtest', 'regtest', 10]);
         });
     });
 }

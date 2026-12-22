@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "root_form": "XANCROOTREF|BATCH_SEQ|ROW_ROOT|KIND:KEY|...",
+  "legacy_form": "XANCROWREF|BATCH_SEQ|KIND:KEY|...",
+  "note": "Rows sort by kind then key, repeat rows count once, and a row without kind, key or reason is dropped before signing.",
+  "vectors": [
+    {
+      "name": "root form sorts by kind and drops a repeated row",
+      "batch_seq": 7,
+      "row_root": "201394dd5cb17f9efe535fd664fdf32f4550f514a3b28756d9f25fb13afa5335",
+      "refused": [
+        {"kind": "matches", "key": "m1", "reason": "bad signature quorum"},
+        {"kind": "bridge_transfers", "key": "b1", "reason": "bad signature quorum"},
+        {"kind": "matches", "key": "m1", "reason": "bad signature quorum"}
+      ],
+      "canonical": "XANCROOTREF|7|201394dd5cb17f9efe535fd664fdf32f4550f514a3b28756d9f25fb13afa5335|bridge_transfers:b1|matches:m1"
+    },
+    {
+      "name": "root form drops a row that carries no reason",
+      "batch_seq": 42,
+      "row_root": "d4c7efe805d2510ec8a60819cc3fb70fd0eee3f5232901b5c0cf9ccf34c78cdc",
+      "refused": [
+        {"kind": "calls", "key": "c1"},
+        {"kind": "price_snapshots", "key": "9:XBTC-XDOGE", "reason": "price fails agreement"}
+      ],
+      "canonical": "XANCROOTREF|42|d4c7efe805d2510ec8a60819cc3fb70fd0eee3f5232901b5c0cf9ccf34c78cdc|price_snapshots:9:XBTC-XDOGE"
+    },
+    {
+      "name": "legacy form carries no row root",
+      "batch_seq": 7,
+      "row_root": null,
+      "refused": [
+        {"kind": "matches", "key": "m1", "reason": "bad signature quorum"},
+        {"kind": "bridge_transfers", "key": "b1", "reason": "bad signature quorum"}
+      ],
+      "canonical": "XANCROWREF|7|bridge_transfers:b1|matches:m1"
+    }
+  ]
+}

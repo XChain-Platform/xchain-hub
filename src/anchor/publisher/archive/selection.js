@@ -107,6 +107,8 @@ module.exports = {
     // Cargo is scoped in SQL to the wrapper network before each LIMIT, matching the
     // co-signer and recovery network checks without letting foreign rows starve a page.
     async gatherArchiveRows(network){
+        this.db.archiveQuarantineNetwork = String(network || '');
+        await this.reverifyArchiveQuarantine(network);
         if(!this.db.findPriceSnapshotRoundsByBatchSeq || !this.db.findPriceTombstonesByBatchSeq){
             let [matches, calls, rewards] = await Promise.all([
                 this.db.findCrossChainMatchesByBatchSeq(network, this.maxBatch),

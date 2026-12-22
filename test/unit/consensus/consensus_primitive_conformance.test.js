@@ -43,6 +43,7 @@ const LOCAL_DIR = path.join(__dirname, '..', '..', '..', 'src');
 // sibling coverage mandatory, in which case they fail.
 const DOCS_DIR  = process.env.XCHAIN_DOCS_DIR || path.join(__dirname, '..', '..', '..', '..', 'xchain-documentation');
 const CANON_DIR = path.join(DOCS_DIR, 'protocol', 'reference-impl');
+const INDEXER_DIR = path.join(__dirname, '..', '..', '..', '..', 'xchain-indexer');
 const VEC_DIR   = path.join(DOCS_DIR, 'protocol', 'test-vectors');
 // Judge the vector directory before loading it, so a lane whose documentation entry
 // links into a live main checkout never reads behaviour vectors no commit holds.
@@ -208,6 +209,37 @@ describe('consensus-primitive conformance: byte-identity to canonical source @re
             const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', 'gate_registry', f), 'utf8');
             const canon = fs.readFileSync(canonPath, 'utf8');
             assert.strictEqual(local, canon, gateRegistryDriftMessage(f));
+        });
+    });
+});
+
+describe('consensus-primitive conformance: archive row merkle byte-identity to the indexer @regression', function(){
+    // The archive row Merkle helpers have no reference-impl copy; their canonical source is
+    // the indexer, which the hub declares as a sibling.
+    ['merkle.js', 'merkle/primitives.js'].forEach(function(f){
+        it(f + ' is byte-identical to xchain-indexer/src/consensus', function(){
+            const canonPath = path.join(INDEXER_DIR, 'src', 'consensus', f);
+            if (!skipOrFail(this, siblingCheckout(__dirname, canonPath), 'the sibling parity guard')) return;
+            const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', f), 'utf8');
+            const canon = fs.readFileSync(canonPath, 'utf8');
+            assert.strictEqual(local, canon,
+                'this repo\'s consensus/' + f + ' has drifted from the canonical source; ' +
+                'edit xchain-indexer/src/consensus/' + f + ' and re-run reconcile-twins.sh to re-vendor every copy.');
+        });
+    });
+});
+
+describe('consensus-primitive conformance: archive row key byte-identity in every mirror @regression', function(){
+    // This repo owns the archive row key mapping, and each hub-DB mirror refuses a leaf whose
+    // row_key its own copy does not derive, so an edit here alone must turn this suite red.
+    ['xchain-indexer', 'xchain-explorer'].forEach(function(repo){
+        it('consensus/archive_row/row_key.js is byte-identical to ' + repo + '/src/consensus', function(){
+            const copyPath = path.join(__dirname, '..', '..', '..', '..', repo, 'src', 'consensus', 'archive_row', 'row_key.js');
+            if (!skipOrFail(this, siblingCheckout(__dirname, copyPath), 'the sibling parity guard')) return;
+            const local = fs.readFileSync(path.join(LOCAL_DIR, 'consensus', 'archive_row', 'row_key.js'), 'utf8');
+            assert.strictEqual(fs.readFileSync(copyPath, 'utf8'), local,
+                repo + '/src/consensus/archive_row/row_key.js differs from this repo\'s canonical copy; ' +
+                'copy this repo\'s consensus/archive_row/row_key.js to every mirror at the same tail.');
         });
     });
 });

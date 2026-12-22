@@ -21,6 +21,10 @@ const sha = json => crypto.createHash('sha256').update(json, 'utf8').digest('hex
 const SNAP = 981540;
 const TESTNET_BELOW = 166299;
 const snapFor = network => network === 'testnet' ? TESTNET_BELOW : SNAP;
+// Mainnet row roots arm below the body digest, so the DOGE tip stays one block short of the row-root
+// height to keep the archive on the body-digest path.
+const ROW_ROOT_DOGE_MAINNET = registry.get('anchor_row_root_activation.ANCHOR_ROW_ROOT_ACTIVATION')['DOGE:mainnet'];
+const dogeTipFor = network => network === 'mainnet' ? ROW_ROOT_DOGE_MAINNET - 1 : 68000000;
 const cp = network => ({ chain: 'BTC', network, block_index: 42, block_hash: 'b',
     ledger_hash: 'l', actions_hash: 'a', contract_hash: 'c', checkpoint_seq: 7, snapshot_block: snapFor(network) });
 const json = '{ "network":"mainnet", "matches":[], "rewards":[{"amount":"1"}] }';
@@ -75,7 +79,7 @@ function follower(network, request){
         '../../validators/identity.js': { verify: () => true }
     }).foldPublisherMethods;
     Object.assign(pub, sign, {
-        hub: { resolveBtcLatestBlock: async () => snapFor(network), resolveDogeLatestBlock: async () => 68000000 },
+        hub: { resolveBtcLatestBlock: async () => snapFor(network), resolveDogeLatestBlock: async () => dogeTipFor(network) },
         archiveFollowerPubkeys: async () => ['aa', 'bb'],
         archiveSenderUnlocked: () => true,
         ownArchiveWrapper: () => checkpoint,

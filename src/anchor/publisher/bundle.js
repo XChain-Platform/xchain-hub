@@ -350,14 +350,20 @@ module.exports = {
                 : section);
         }
         appendSections(this, parts, wireSections);
-        parts.push(archiveSection ? '1' : '0');
+        parts.push(archiveSection ? String(Number(archiveSection.form) === 2 ? 2 : 1) : '0');
         if(archiveSection){
-            let chunks = Array.isArray(archiveSection.chunks) ? archiveSection.chunks : [];
-            parts.push(String(archiveSection.wrapperSectionIndex), String(archiveSection.batchSeq),
-                       String(archiveSection.count), String(archiveSection.crc).toLowerCase(),
-                       String(chunks.length));
-            if(archiveSection.body_sha256 != null) parts.push(String(archiveSection.body_sha256));
-            parts.push(String(chunks[0] || ''));
+            if(Number(archiveSection.form) === 2){
+                parts.push(String(archiveSection.wrapperSectionIndex), String(archiveSection.batchSeq),
+                           String(archiveSection.rowCount), String(archiveSection.matchCount),
+                           String(archiveSection.rowRoot).toLowerCase());
+            } else {
+                let chunks = Array.isArray(archiveSection.chunks) ? archiveSection.chunks : [];
+                parts.push(String(archiveSection.wrapperSectionIndex), String(archiveSection.batchSeq),
+                           String(archiveSection.count), String(archiveSection.crc).toLowerCase(),
+                           String(chunks.length));
+                if(archiveSection.body_sha256 != null) parts.push(String(archiveSection.body_sha256));
+                parts.push(String(chunks[0] || ''));
+            }
         }
         appendPublisherTail(parts, publisher, attestSigs);
         return parts.join('|');

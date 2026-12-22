@@ -96,6 +96,9 @@ module.exports = {
         const q = quorumRows || this.finalizedQuorumRows(d);
         const prices = await this.finalizedPricesWithLocalProof(q.prices);
         await this.backfillBatch(...finalizedBackfillArgs(d, calls, rewards, q, prices));
+        if(typeof this.settleObservedRootArchive === 'function')
+            await this.settleObservedRootArchive(d, sender).catch(error =>
+                logger.warn('StateAnchorPublisher: root body settle failed: ' + (error && error.message)));
         // Mirror the leader's archive-publish reward (sender is signature-verified),
         // on the BUNDLE_DONE rail. Only a COMPLETE publish earns it (the leader
         // skips its own reward on lost chunks and marks rows __partial__).

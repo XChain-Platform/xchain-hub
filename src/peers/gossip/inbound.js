@@ -33,6 +33,9 @@ function validateInboundEnvelope(pm, envelope) {
     if (envelope === null || typeof envelope !== 'object' || Array.isArray(envelope)) return null;
 
     if (!envelope.type || typeof envelope.type !== 'string') return null;
+    // No message type is named after an Object.prototype member, and a subscriber that
+    // looks the type up in a plain object would resolve one to an inherited value.
+    if (Object.hasOwn(Object.prototype, envelope.type)) return null;
     if (!envelope.id   || typeof envelope.id !== 'string')   return null;
     if (!envelope.sender || typeof envelope.sender !== 'string') return null;
     if (typeof envelope.timestamp !== 'number') return null;
@@ -144,6 +147,20 @@ function reportUnverified(pm, ws, envelope, verdict) {
     return;
 }
 
+// Call each listener in turn, as emit does, but contain a throw. This runs on the
+// socket's 'message' event, where a throw is an uncaught exception that exits the hub,
+// and inside emit it would also skip the later listeners and the relay. Async handler
+// faults are already only logged; a synchronous one is logged the same way.
+function emitContained(pm, envelope, event, ...args) {
+    for (const listener of pm.rawListeners(event)) {
+        try { listener.apply(pm, args); }
+        catch (err) {
+            logger.error(nodeUtil.format('P2P: %s listener error for %s from %s:', event, envelope.type,
+                envelope.sender, err && err.message ? err.message : err));
+        }
+    }
+}
+
 // The fan-out itself, plus the two typed side channels that ride it.
 function emitInboundEvents(pm, ws, envelope) {
     // Consensus sees only the envelope, never the socket, so the one
@@ -151,16 +168,16 @@ function emitInboundEvents(pm, ws, envelope) {
     // Symbol-keyed, so it cannot reach a persisted row, a re-broadcast
     // payload or a signature preimage through JSON.stringify.
     stampRemoteIp(envelope, ws._remoteIp);
-    pm.emit('message', envelope);
+    emitContained(pm, envelope, 'message', envelope);
     if (envelope.type === 'HEARTBEAT') {
-        pm.emit('heartbeat', envelope.sender, envelope.timestamp, envelope.data);
+        emitContained(pm, envelope, 'heartbeat', envelope.sender, envelope.timestamp, envelope.data);
         pm.notePeerRules(envelope);
     }
     // Capability gossip; see CapabilityRegistry.
     if (envelope.type === 'CAPABILITY_ACTIVATED' ||
         envelope.type === 'CAPABILITY_DEACTIVATED' ||
         envelope.type === 'CAPABILITY_SELF_TEST') {
-        pm.emit('capability', envelope);
+        emitContained(pm, envelope, 'capability', envelope);
     }
 }
 
