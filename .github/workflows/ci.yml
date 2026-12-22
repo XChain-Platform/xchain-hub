@@ -386,7 +386,9 @@ jobs:
       # the 1.0.6 master merge, where the touched-key cap and activation-split
       # preflight tests were retitled to mirror the indexer rows. The sync
       # baseline moves to its 1.0.8 master merge, where the equal-tip epoch
-      # refresh test was retitled when the refresh was limited to missing keys.
+      # refresh test was retitled when the refresh was limited to missing keys,
+      # then to its 1.0.9 master merge, where the at-tip epoch test was retitled
+      # when the tip refresh took in the markets table.
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
@@ -404,7 +406,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: XChain-Platform/xchain-sync
-          ref: cdc64eb2ef5b87dda075d64b264894a578c025e2
+          ref: 1c3c71aefc604e617e36477840fc3da5a48bcbb0
           path: suite-title-pins/sync/xchain-sync
 
       - name: Verify complete sibling checkout roster
