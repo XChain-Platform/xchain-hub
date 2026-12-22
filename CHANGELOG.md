@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-22
+
+### Changed
+
+- Move the mainnet anchor row-root activation heights earlier so single-transaction anchors switch on sooner.
+
+## [1.0.9] - 2026-12-21
+
+### Added
+
+- Hubs publish row-root archive bundles that anchor many archive rows in one transaction under a Merkle root.
+- Hubs store anchored row-root batches and serve them as optional mirror tables.
+- Invalid anchor archive rows are now quarantined instead of blocking the archive.
+- Capability snapshot proofs can be served for many blocks in one request.
+
+### Changed
+
+- Set the anchor row-root activation heights for the 1.0.9 roll.
+- Mainnet hub peers now bootstrap on each validator's published port.
+
+### Fixed
+
+- Bounded archived reward heights, capability heights for unheld rows and the anchored root batch snapshot page.
+- Refused archive price tombstones for rounds past the oracle schedule.
+- Contained inherited-key dispatch and listener throws on the peer wire.
+
 ## [1.0.5] - 2026-12-17
 
 ### Added
