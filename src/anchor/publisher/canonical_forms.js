@@ -28,17 +28,16 @@ const { archiveBodyDigestFields, archiveBodyDigestAdmitted } = require('./archiv
 const checkpointForms = require('../checkpoint_engine/canonical_forms.js');
 const { hasSupersedeFields } = require('../checkpoint_engine/supersede_suffix.js');
 const eq = require('../../consensus/equivocation_header.js');
-const swq = require('../../consensus/stake_weighted_quorum.js');
-const { resolveQuorumNetwork } = require('../quorum_network.js');
 const ValidatorIdentity = require('../../validators/identity.js');
 const { activeAt } = require('../../consensus/gate_registry.js');
 const { foldArchiveSuffix } = require('./fold/wrapper_canonical.js');
 const { foldArchiveSplitter, NO_HEAD_ROOM } = require('./fold/archive_head_budget.js');
 const { foldArchiveAnchorRequest, foldArchiveRowMatches } = require('./fold/archive_existence.js');
-const { listIdsOf } = require('./archive/list/list_rows_select.js');
+const { foldArchiveResult } = require('../fold/archive_result.js');
 const recordShapes = require('./canonical/record_shapes.js');
 const { publisherRowRootGateReady } = require('./archive/root/row_root.js');
 const { rootArchiveCanonical, rootArchiveRoundId } = require('./archive/root/root_canonical.js');
+const { dataFits, legacyFinalizedFits } = require('./archive/root/frame_budget.js');
 const ANCHOR_FOLD_GATE = 'anchor_fold_activation.ANCHOR_FOLD_ACTIVATION';
 // Folds send and reward only v3; a non-v3 row (say a v1 archive head) is undetermined, never adopted
 const FOLD_SECTION_VERSION = 3;
@@ -81,38 +80,6 @@ function foldArchiveCanonical(checkpoint, batchSeq, count, crc, totalChunks, bod
     return raw;
 }
 
-function foldArchiveResult(ctx, cp, batchSeq, archive, wire, splitter, wrapperSectionIndex,
-                           signatures, canonical, signingSet, rows, rewardRows){
-    return {
-        cp, batchSeq, count: archive.count, crc: wire.crc, b64: wire.b64, chunks: wire.chunks,
-        ...(wire.body_sha256 != null ? { body_sha256: wire.body_sha256 } : {}),
-        headChars: splitter.headChars,
-        wrapperSectionIndex, signatures, canonical, validators: signingSet,
-        weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
-                                                   resolveQuorumNetwork(cp, ctx.network)),
-        matchIds: rows.matches.map(m => ({ match_id: m.match_id, status: m.status })),
-        callIds: rows.calls.map(c => ({ call_id: c.call_id, phase: c.phase, status: c.status })),
-        rewardIds: rewardRows.map(({row}) => ({
-            reward_type: String(row.reward_type), round_number: Number(row.round_number),
-            validator_pubkey: String(row.validator_pubkey).toLowerCase(),
-            round_qualifier: Number(row.round_qualifier || 0)
-        })),
-        bridgeIds: rows.bridges.map(r => ({ transfer_id: String(r.transfer_id), status: String(r.status) })),
-        policyIds: rows.policies.map(r => ({ snapshot_id: String(r.snapshot_id) })),
-        listIds: listIdsOf(rows.lists),
-        checkpointIds: rows.checkpoints.map(r => ({
-            chain: String(r.chain), network: String(r.network), checkpoint_seq: Number(r.checkpoint_seq)
-        })),
-        priceIds: rows.prices.map(r => ({
-            round_number: Number(r.round_number), coin_pair: String(r.coin_pair),
-            status: String(r.status), batch_block_time: Number(r.batch_block_time), reference_block: Number(r.reference_block), source_action_index: r.source_action_index == null ? null : Number(r.source_action_index),
-            proof_sha: crypto.createHash('sha256').update(String(r.consensus_proof)).digest('hex')
-        })),
-        tombstoneIds: rows.tombstones.map(r => ({
-            round_number: Number(r.round_number), coin_pair: String(r.coin_pair)
-        }))
-    };
-}
 const foldPublisherMethods = {
     async buildFoldArchiveSection(group, network){
         if(!this.db || typeof this.db.findCrossChainMatchesByBatchSeq !== 'function' ||
@@ -277,6 +244,21 @@ const foldPublisherMethods = {
         // Refresh the own spent seq before the subdeadline starts, so the read never eats it
         await this.refreshOwnArchiveSeqFloor();
         let draft = await this.raceFoldDeadline(() => this.buildFoldArchiveSection(group, network));
+        // Production fold drafts always carry these wire fields. Some narrow unit
+        // adapters return an earlier selection-stage object and finalize it directly.
+        if(draft && draft.cp && Array.isArray(draft.chunks) && typeof draft.b64 === 'string'){
+            const request = {
+                ...(draft.body_sha256 != null ? { body_sha256: draft.body_sha256 } : {}),
+                checkpoint: draft.cp, wrapper_section_index: draft.wrapperSectionIndex,
+                batch_seq: draft.batchSeq, match_count: draft.count,
+                batch_crc32: draft.crc, total_chunks: draft.chunks.length,
+                archive_b64: draft.b64, sig_pubkey: 'f'.repeat(64), sig: 'f'.repeat(128)
+            };
+            // The request is nested in XANCPUB_SIGN_REQ, whose bundle identity and
+            // payload need additional room beyond the archive fields themselves.
+            if(!dataFits(this, 'XANCPUB_SIGN_REQ', request, 16 * 1024) ||
+               !legacyFinalizedFits(this, draft)) return null;
+        }
         return draft ? this.finalizeFoldArchiveSection(draft) : null;
     },
 

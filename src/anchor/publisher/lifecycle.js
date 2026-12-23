@@ -116,6 +116,8 @@ module.exports = {
         this._deferTimer = setInterval(() => {
             this.drainDeferredBundleDone().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: deferred BUNDLE_DONE drain error:', err && err.message)));
             this.drainDeferredFinalized().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: deferred FINALIZED drain error:', err && err.message)));
+            if(typeof this.settleSignedRootArchives === 'function')
+                this.settleSignedRootArchives().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: signed root reconciliation error:', err && err.message)));
             this.drainDeferredRewardAttest().catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: deferred reward-attestation drain error:', err && err.message)));
         }, this.announceRetryMs);
         if(this._deferTimer.unref) this._deferTimer.unref();
@@ -147,6 +149,9 @@ module.exports = {
         await this.resolveMissingIndexerUrls();
         await this.seedArchiveSeqFloor();
         this.subscribeToAnchorSources();
+        if(typeof this.settleSignedRootArchives === 'function')
+            await this.settleSignedRootArchives().catch(err =>
+                logger.warn('StateAnchorPublisher: startup signed root reconciliation failed: ' + (err && err.message)));
         // Before the drain timer: a restart must not lose the reward attestations it interrupted.
         await this.restoreDeferredRewardAttest();
         this.startFlushTimers();

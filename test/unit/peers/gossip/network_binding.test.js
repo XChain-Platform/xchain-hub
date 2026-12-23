@@ -20,6 +20,7 @@ const PeerManager = require('../../../../src/peers/manager.js');
 const observability = require('../../../../src/observability');
 
 const KEY = 'peers/gossip/network_binding.ENVELOPE_NETWORK_BINDING_ACTIVATION';
+const REGTEST_ENV = 'REGTEST_ENVELOPE_NETWORK_BINDING_AT';
 const ACTIVATION_SECONDS = 1000;
 const DAY_SECONDS = 24 * 60 * 60;
 let identity;
@@ -103,11 +104,19 @@ function inboundSocket() {
 }
 
 function registerHooks() {
+    let savedRegtestActivation;
+
     before(function () {
         identity = new ValidatorIdentity(ValidatorIdentity.generate().privkeyHex);
     });
 
-    afterEach(function () { sinon.restore(); });
+    beforeEach(function () { savedRegtestActivation = process.env[REGTEST_ENV]; });
+
+    afterEach(function () {
+        if (savedRegtestActivation === undefined) delete process.env[REGTEST_ENV];
+        else process.env[REGTEST_ENV] = savedRegtestActivation;
+        sinon.restore();
+    });
 }
 
 describe('gossip envelope network binding', function () {
@@ -121,6 +130,60 @@ describe('gossip envelope network binding', function () {
         });
         expect(gateRegistry.activeAt(KEY, 'mainnet', null, null, 9999999998)).to.equal(false);
         expect(gateRegistry.activeAt(KEY, 'regtest', null, null, 0)).to.equal(true);
+    });
+
+    it('defaults an unset or empty regtest override to genesis', function () {
+        delete process.env[REGTEST_ENV];
+        expect(gateRegistry.get(KEY).regtest).to.equal(0);
+        process.env[REGTEST_ENV] = '';
+        expect(gateRegistry.get(KEY).regtest).to.equal(0);
+    });
+
+    it('makes off, inert, and unarmed keep the regtest gate dark', function () {
+        for (const value of ['off', 'inert', 'unarmed']) {
+            process.env[REGTEST_ENV] = value;
+            expect(gateRegistry.get(KEY).regtest).to.equal(gateRegistry.UNARMED);
+            expect(gateRegistry.activeAt(KEY, 'regtest', null, null,
+                Math.floor(Date.now() / 1000))).to.equal(false);
+        }
+    });
+
+    it('uses a non-negative integer as the regtest activation time', function () {
+        process.env[REGTEST_ENV] = '1234567890';
+        expect(gateRegistry.get(KEY).regtest).to.equal(1234567890);
+        expect(gateRegistry.activeAt(KEY, 'regtest', null, null, 1234567889)).to.equal(false);
+        expect(gateRegistry.activeAt(KEY, 'regtest', null, null, 1234567890)).to.equal(true);
+    });
+
+    it('warns for junk and keeps the regtest gate armed at genesis', function () {
+        const warning = sinon.stub(process, 'emitWarning');
+        process.env[REGTEST_ENV] = 'tomorrow';
+        expect(gateRegistry.get(KEY).regtest).to.equal(0);
+        expect(gateRegistry.get(KEY).regtest).to.equal(0);
+        expect(warning.calledOnce).to.equal(true);
+        expect(warning.firstCall.args[0]).to.include(REGTEST_ENV + '=\"tomorrow\"');
+    });
+
+    it('does not change mainnet or testnet values when the regtest override changes', function () {
+        for (const value of ['off', '1700000000', 'junk']) {
+            process.env[REGTEST_ENV] = value;
+            const row = gateRegistry.get(KEY);
+            expect(row.mainnet).to.equal(gateRegistry.UNARMED);
+            expect(row.testnet).to.equal(gateRegistry.UNARMED);
+        }
+    });
+});
+
+describe('gossip envelope network binding', function () {
+    registerHooks();
+
+    it('accepts a v1.0.10-shaped legacy envelope on regtest while the gate is off', function () {
+        process.env[REGTEST_ENV] = 'off';
+        const receiver = peer(PeerMessages, 'regtest');
+        const outcome = {};
+        expect(receiver.verifySignature(legacyEnvelope('PBFT_COMMIT', Date.now()), outcome)).to.equal(true);
+        expect(outcome).not.to.have.property('legacySoftware');
+        expect(outcome).not.to.have.property('reason');
     });
 
     it('keeps envelope shape and signed bytes identical below activation', function () {

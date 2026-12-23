@@ -73,6 +73,10 @@ module.exports = {
         this._flushing         = false;
         this._timer            = null;
         this._messageHandler   = null;
+        this._peerConnectHandler = null;
+        this._lastOwnBundleDone = null;
+        this._lastOwnRootFinalized = null;
+        this._signedRootSettlePass = null;
         this._matchHandler     = null;
         this._loggedNoPipeline = false;
         // Cumulative count of archive chunks that failed all broadcast retries.

@@ -25,6 +25,7 @@
 const canonicalForms = require('./canonical_forms.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { ANCHOR_BUNDLE_MAX_BYTES, XANC_BUNDLE_DONE } = require('./constants.js');
+const { reannounceLatestOwnAnchor } = require('./replay.js');
 const { anchorSendMayHaveLanded } = require('./send_failure.js');
 const { publishBundle } = require('./ladder/publish_bundle.js');
 const { getLogger } = require('../../observability');
@@ -339,8 +340,13 @@ module.exports = {
             };
             announced.sig_pubkey = this.identity.getPubkeyHex().toLowerCase();
             announced.sig        = this.identity.sign(this.bundleDoneCanonical(announced, txid));
+            this._lastOwnBundleDone = announced;
             this.peerManager.broadcast(XANC_BUNDLE_DONE, announced);
         }
+    },
+
+    async reannounceLatestOwnAnchor(peerAddr, options){
+        return reannounceLatestOwnAnchor(this, peerAddr, options);
     },
 
     bundleResultTxid(result, network, snapshotBlock, chains, foldActive){
