@@ -359,12 +359,17 @@ module.exports = {
         }
 
         // Quorum-valid, but NOT yet proven mined on our own DOGE view. Hand it to the same
-        // confirm-then-write queue the publisher uses rather than writing here.
+        // confirm-then-write queue the publisher uses rather than writing here. The journal
+        // is read first, or a relay could overwrite the row of a saved entry it cannot see.
+        if(!(await this.rewardJournalRead())){
+            logger.warn('StateAnchorPublisher: reward journal unread; refused relayed ' + rewardType + '/' + roundRef);
+            return;
+        }
         this.deferRewardAttestation({
             chain: chain, network: network, blockIndex: blockIndex, checkpointSeq: cpSeq,
             txid: txid, anchorVersion: version,
             rewardType: rewardType, roundReference: roundRef, snapshotBlock: snapshotBlock,
-            publisher: publisher, attestSigs: sigs
+            publisher: publisher, attestSigs: sigs, relayer: sender
         });
     }
 
