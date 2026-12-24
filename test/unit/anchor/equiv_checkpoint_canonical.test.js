@@ -22,7 +22,6 @@ const gateRegistry = require('../../../src/consensus/gate_registry');   // the c
 const SCE  = require('../../../src/anchor/checkpoint_engine.js');
 const SAP  = require('../../../src/anchor/publisher.js');
 const { assertCheckpointVectors, keyOf } = require('./equiv_checkpoint_canonical.test/helpers/checkpoint_assertions.js');
-const CHECKPOINT_VECTORS = require('../../fixtures/checkpoint_canonical_vectors.json');
 // The frozen ANCHOR v0 wire vector, vendored byte-identically from
 // xchain-documentation/protocol/test-vectors/anchor_canonical.json and guarded by
 // test/unit/anchor/anchor_canonical_vectors_vendor.test.js. Driving the section parity off these bytes means the
@@ -95,10 +94,6 @@ function registerGateBehaviorTests() {
             expect(SCE.rawCanonicalCheckpoint(cpOn)).to.equal(RAW_ON);
         });
         it('hub canonicalCheckpoint meets every shared checkpoint vector (no sibling needed)', function () {
-            const armed = CHECKPOINT_VECTORS.cases.find((vector) =>
-                vector.name === 'supersession fields below activation are rejected');
-            armed.throws = false;
-            armed.expected = 'EQUIV|XCHECKPOINT|BTC|mainnet|961000|7|0||XCHECKPOINT|BTC|mainnet|961000|bh|lh|ah|ch|7|961000|d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4|1|e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5|2|SUPERSEDE|400|abababababababababababababababababababababababababababababababab';
             assertCheckpointVectors(SCE.canonicalCheckpoint);
         });
     });
