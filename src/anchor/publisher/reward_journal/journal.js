@@ -39,7 +39,7 @@ const REWARD_JOURNAL_DIGEST_CHARS = 44;
 // from the first queueing.
 const JOURNAL_FIELDS = ['chain', 'network', 'blockIndex', 'checkpointSeq', 'txid', 'anchorVersion',
                         'rewardType', 'roundReference', 'snapshotBlock', 'publisher', 'attestSigs',
-                        'federate', 'at'];
+                        'federate', 'relayer', 'at'];
 
 function journalKey(key){
     let digest = crypto.createHash('sha256').update(String(key)).digest('hex');
