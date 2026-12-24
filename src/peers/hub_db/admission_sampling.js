@@ -298,7 +298,7 @@ class HubDbAdmissionSampling {
         // clears the cap and the generic bounded advance applies.
         let pub   = hub.stateAnchorPublisher;
         let floor = (pub && typeof pub.deferredRewardAttestFloor === 'function')
-            ? pub.deferredRewardAttestFloor() : null;
+            ? pub.deferredRewardAttestFloor(undefined, w.settledHeight('BTC', Date.now())) : null;
         w.setTableCap('anchor_reward_attestations', 'BTC', (floor === null) ? null : floor - 1);
 
         this.sampleCapabilityCoverage(hub, w);

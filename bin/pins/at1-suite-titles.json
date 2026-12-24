@@ -6947,6 +6947,19 @@
       "faaa50178e2fd1e3d1b7ffe3e8821baad9fa923c3b07a6e48c139be4f97de5af",
       "63e5743cd38c1610e3d00dcdb76073a8e5f63ef7169efac369623ade13e713eb"
     ],
+    "697491bf2145a36a": [
+      "137e3da7f56010d089dc531408465a2d08d80cd087b86f24d53aa3305ee8f9cb",
+      "50b7596b5182702558453868630d78fb61705aa4338d3d03a4ab11b46eeeadda",
+      "78ed2a31ad4a628be897de50f59b15d66bad84cc1762bda1528289a3f87ff3ce",
+      "ad005da310297e987d01bad40ef5b10efb068a451711fb435e52e99f2b1b50cd",
+      "cefb2de7c6cc11787a635e1562cd2b122b10c9329767a5d4b57a151630d6e576",
+      "ea3dff83a78a68c1e479dca31025884c1c631bf4b6323049c54151fc3dfe96df",
+      "1f3ad11a920d63ebd4082ed758e9923e191f7ac3561efc16c7d6b8cef7144187",
+      "9c85484f6953ce6c8973ab0c8820a3c49b7c632143bbd604fd16f44c27f61ba8",
+      "c158758ca70b005f256780c007a858986fe26f49270f3114b2792cdeb5b761da",
+      "eaf6d6f78b3f630c49a67becdb9c27376eab2dadbcb6f7da370b9dfed5ffe4c0",
+      "95c7b1e562a59339808c36787d06fc6a0386ad5321597f34105e022be52dd164"
+    ],
     "6a2acf401b120087": [
       "de39ee528bf3d8613ede9c91e73bc6c4d398bc4880828946469583170c823f4b",
       "385a8bf5de340ba61e355c5e965687162b9118d8e5b476fcb62781399807f739",
@@ -16228,8 +16241,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1376,
-      "titleCount": 11969,
+      "fileCount": 1377,
+      "titleCount": 11980,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16444,6 +16457,7 @@
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_follower_gate.test.js": "f44a68f03584e4e0",
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_signing.test.js": "13349708ce76e412",
         "test/unit/anchor/publisher/reward/archive_reward_height_and_backfill_bounds.test.js": "b4884a974f3b5d80",
+        "test/unit/anchor/publisher/reward/relayed_reward_queue_bounds.test.js": "697491bf2145a36a",
         "test/unit/anchor/publisher/reward/republish_reward_dedup.test.js": "c07a6e25fae9b719",
         "test/unit/anchor/publisher/reward/reward_attest_restart_journal.test.js": "a8876ab9a9c5873f",
         "test/unit/anchor/publisher/reward/reward_federation_count_quorum_raw.test.js": "3f00232842d4c176",
@@ -17664,8 +17678,8 @@
       }
     },
     "test": {
-      "fileCount": 1376,
-      "titleCount": 11969,
+      "fileCount": 1377,
+      "titleCount": 11980,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17880,6 +17894,7 @@
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_follower_gate.test.js": "f44a68f03584e4e0",
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_signing.test.js": "13349708ce76e412",
         "test/unit/anchor/publisher/reward/archive_reward_height_and_backfill_bounds.test.js": "b4884a974f3b5d80",
+        "test/unit/anchor/publisher/reward/relayed_reward_queue_bounds.test.js": "697491bf2145a36a",
         "test/unit/anchor/publisher/reward/republish_reward_dedup.test.js": "c07a6e25fae9b719",
         "test/unit/anchor/publisher/reward/reward_attest_restart_journal.test.js": "a8876ab9a9c5873f",
         "test/unit/anchor/publisher/reward/reward_federation_count_quorum_raw.test.js": "3f00232842d4c176",
@@ -19046,8 +19061,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1472,
-      "titleCount": 12898,
+      "fileCount": 1473,
+      "titleCount": 12909,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -19358,6 +19373,7 @@
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_follower_gate.test.js": "f44a68f03584e4e0",
         "test/unit/anchor/publisher/pkg8/state_anchor_publisher_pkg8_signing.test.js": "13349708ce76e412",
         "test/unit/anchor/publisher/reward/archive_reward_height_and_backfill_bounds.test.js": "b4884a974f3b5d80",
+        "test/unit/anchor/publisher/reward/relayed_reward_queue_bounds.test.js": "697491bf2145a36a",
         "test/unit/anchor/publisher/reward/republish_reward_dedup.test.js": "c07a6e25fae9b719",
         "test/unit/anchor/publisher/reward/reward_attest_restart_journal.test.js": "a8876ab9a9c5873f",
         "test/unit/anchor/publisher/reward/reward_federation_count_quorum_raw.test.js": "3f00232842d4c176",

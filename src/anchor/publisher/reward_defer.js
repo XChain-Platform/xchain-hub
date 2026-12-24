@@ -27,6 +27,7 @@ const { archiveTermActive, judgeDrainAnchors } = require('./deferred_drain/archi
 const { isPinnedEntry, legacyPinGateState, judgeWithLegacyPin } = require('./legacy_reward_pin.js');
 const { markerWireActive } = require('./bundle/marker_wire.js');
 const { judgeWithReplayNodeClass } = require('./deferred_drain/replay_node_class.js');
+const { relayedKeyToDrop, publisherTakesOver, relayHoldLapsed } = require('./reward/relay_share.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -68,23 +69,27 @@ module.exports = {
                    String(e.publisher), String(e.txid)].join('|');
         if(this._deferredRewardAttest.has(key)){
             const entry = this._deferredRewardAttest.get(key);
+            if(publisherTakesOver(entry, e)){
+                entry.relayer = e.relayer;
+                return this.persistDeferredRewardAttest(key, entry);
+            }
             const pending = this.rewardJournalWrites().get(key);
             if(!pending) return this.persistDeferredRewardAttest(key, entry);
             return pending.then(ok => ok || this.persistDeferredRewardAttest(key, entry));
         }
-        // A peer relay can never evict a local publish reward. When a local entry needs
-        // room, prefer the oldest relay and retain the prior local-only fallback.
+        // A peer relay can never evict a local publish reward. Room comes from the peer
+        // holding the most relays, then for a local entry from the oldest local one.
         if(this._deferredRewardAttest.size >= this.announceQueueMax){
-            if(!e.federate){
+            let oldest = relayedKeyToDrop(this._deferredRewardAttest, e);
+            if(!oldest && !e.federate){
                 logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' +
                             this.announceQueueMax + '); refused relayed entry ' + key);
                 return Promise.resolve(true);
             }
-            let oldest = [...this._deferredRewardAttest].find(([, entry]) => !entry.federate);
-            oldest = oldest ? oldest[0] : this._deferredRewardAttest.keys().next().value;
+            oldest = oldest || this._deferredRewardAttest.keys().next().value;
             this.dropDeferredRewardAttest(oldest);
             logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' + this.announceQueueMax +
-                         '); dropped the oldest entry ' + oldest);
+                         '); dropped entry ' + oldest);
         }
         let entry = Object.assign({}, e, { at: Date.now() });
         this._deferredRewardAttest.set(key, entry);
@@ -114,7 +119,11 @@ module.exports = {
     // attestation is handed to this same queue rather than to one of its own
     // (handleRewardAttestation step 4), so the two 36-block terms of the budget are the
     // same constant seen twice and this one read counts both.
-    deferredRewardAttestFloor(nowMs){
+    //
+    // A RELAYED entry also stops counting once `btcTip` reaches its derive height, since a
+    // peer can queue the same reward again under a new txid after each TTL. The entry stays
+    // queued and is still written when its anchor proves.
+    deferredRewardAttestFloor(nowMs, btcTip){
         let now   = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : Date.now();
         let floor = null;
         for(let e of this._deferredRewardAttest.values()){
@@ -128,6 +137,7 @@ module.exports = {
             if(raw === null || raw === undefined || raw === '') continue;
             let s = Number(raw);
             if(!Number.isSafeInteger(s) || s < 0) continue;
+            if(!e.federate && relayHoldLapsed(s, btcTip)) continue;
             if(floor === null || s < floor) floor = s;
         }
         return floor;
