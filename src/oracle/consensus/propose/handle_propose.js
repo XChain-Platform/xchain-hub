@@ -259,10 +259,13 @@ function judgeProposer(envelope, proposal, locked) {
     }
 
     if (isFallback) {
-        logger.info('Oracle: Accepting [FALLBACK] PROPOSE from ' + envelope.sender +
+        logger.warn('Oracle: Accepting [FALLBACK] PROPOSE from ' + envelope.sender +
             ' for round ' + round + ' (leader ' + (leader ? leader.addr : 'unknown') + ' has no submission)');
     }
     if (coSignGateRejects.call(this, round, envelope, prices, submissions)) return;
+
+    locked.fallback = isFallback;
+    locked.fallbackLeader = isFallback && leader ? leader.addr : null;
 
     return bindAndCoSign.call(this, envelope, proposal, locked);
 }

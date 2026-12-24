@@ -112,6 +112,31 @@ function registerAtomicCases() {
     });
 }
 
+function registerRereadRepairCases() {
+    it('forces a price snapshot resync when the committed dispute re-read fails', async function () {
+        installLedger(() => false);
+        sinon.stub(rh.db, 'findDisputedPriceSnapshotsAfterBlockTimestamp').rejects(new Error('read failed'));
+        hub.hubDbBroadcaster = { dropAllForResync: sinon.stub() };
+        const confirmed = events('reorg:confirmed');
+        await rh.executeRollback('BTC', 500, Date.now(), 'BTC:500:reread', 3, '[]', null);
+        expect(hub.hubDbBroadcaster.dropAllForResync.calledOnceWith(
+            'disputed price snapshot re-read gap', 'price_snapshots')).to.equal(true);
+        expect(rh._disputedRereadGaps).to.equal(1);
+        expect(ledger.attempts).to.equal(1);
+        expect(rh.processed.has('BTC:500:reread')).to.equal(true);
+        expect(confirmed).to.have.length(1);
+    });
+
+    it('does not resync price snapshots after a successful empty dispute re-read', async function () {
+        installLedger(() => false);
+        sinon.stub(rh.db, 'findDisputedPriceSnapshotsAfterBlockTimestamp').resolves([]);
+        hub.hubDbBroadcaster = { dropAllForResync: sinon.stub() };
+        await rh.executeRollback('BTC', 500, Date.now(), 'BTC:500:empty', 3, '[]', null);
+        expect(hub.hubDbBroadcaster.dropAllForResync.called).to.equal(false);
+        expect(rh._disputedRereadGaps).to.equal(0);
+    });
+}
+
 function registerPostCommitConsensusCase() {
     it('counts a post-commit listener error without retrying the committed writes', async function () {
         installLedger(() => false);
@@ -178,6 +203,39 @@ function registerConsensusRetryCases() {
     });
 }
 
+function registerBreakerRetryCases() {
+    it('does not spend the rollback attempt budget while the DB breaker is open', async function () {
+        let calls = 0;
+        sinon.stub(rh, 'applyRollback').callsFake(async () => {
+            calls++;
+            if (calls <= 7) {
+                const err = new Error('Circuit breaker open');
+                err.code = 'DB_CIRCUIT_OPEN';
+                err.retryAt = Date.now();
+                throw err;
+            }
+        });
+        rh.rollbackRetryAttempts = 3;
+        const failed = events('reorg:rollback-failed');
+        await rh.driveRollback({ reorgId: 'BTC:500:breaker', chain: 'BTC', bound: 1 });
+        expect(calls).to.equal(8);
+        expect(failed).to.have.length(0);
+    });
+
+    it('stop cancels a pending breaker wait without spending an attempt', async function () {
+        const err = new Error('Circuit breaker open');
+        err.code = 'DB_CIRCUIT_OPEN';
+        err.retryAt = Date.now() + 60000;
+        sinon.stub(rh, 'applyRollback').rejects(err);
+        const run = rh.driveRollback({ reorgId: 'BTC:500:breaker-stop', chain: 'BTC', bound: 1 });
+        await retryPending();
+        await rh.stop();
+        const caught = await run.catch(e => e);
+        expect(caught.rollbackCancelled).to.equal(true);
+        expect(rh.applyRollback.calledOnce).to.equal(true);
+    });
+}
+
 function registerSingleNodeCase() {
     it('releases the chain report budget when a single-node rollback cannot land', async function () {
         installLedger(failsPriceUpdate(Infinity));
@@ -209,7 +267,9 @@ describe('ReorgHandler atomic rollback with retry', function () {
     });
 
     registerAtomicCases();
+    registerRereadRepairCases();
     registerPostCommitConsensusCase();
     registerConsensusRetryCases();
+    registerBreakerRetryCases();
     registerSingleNodeCase();
 });

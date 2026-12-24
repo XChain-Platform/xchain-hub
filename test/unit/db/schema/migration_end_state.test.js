@@ -23,7 +23,9 @@ const path = require('path');
 
 const MIGRATIONS = path.join(SQL_DIR, 'migrations');
 
-const col = (t, c, dt, ct, cs, len) => ({ t, c, dt, ct: ct || dt, cs: cs || null, len: len == null ? null : len });
+const col = (t, c, dt, ct, cs, len, ge) => ({
+    t, c, dt, ct: ct || dt, cs: cs || null, len: len == null ? null : len, ge: ge || null
+});
 const idx = (t, i, cols, unique) => cols.map(c => ({ t, i, c, nu: unique ? 0 : 1 }));
 const unmet = (statements, columns, indexes) => unmetEndState(planEndState(statements), schemaModel(columns, indexes || []));
 
@@ -73,6 +75,17 @@ function registerColumnTests() {
             const stmt = ['ALTER TABLE `list_snapshots` ADD COLUMN IF NOT EXISTS `meta_hash` CHAR(64) NULL'];
             expect(unmet(stmt, [col('list_snapshots', 'meta_hash', 'char', 'char(64)', null, 64)])).to.deep.equal([]);
             expect(unmet(stmt, [col('list_snapshots', 'id', 'bigint')])).to.deep.equal(['list_snapshots.meta_hash is absent']);
+        });
+
+        it('a generated column restate holds only on the same expression', function () {
+            const stmt = ['ALTER TABLE `price_snapshots` MODIFY COLUMN `archive_pending` TINYINT(1) ' +
+                'GENERATED ALWAYS AS (batch_seq IS NULL OR archived_reference_block <> reference_block) STORED'];
+            const target = '`batch_seq` is null or `archived_reference_block` <> `reference_block`';
+            const old = 'batch_seq is null or archived_status <> status';
+            expect(unmet(stmt, [col('price_snapshots', 'archive_pending', 'tinyint', 'tinyint(1)', null, null, target)]))
+                .to.deep.equal([]);
+            expect(unmet(stmt, [col('price_snapshots', 'archive_pending', 'tinyint', 'tinyint(1)', null, null, old)]))
+                .to.deep.equal(['price_snapshots.archive_pending has a different generated expression']);
         });
     });
 }

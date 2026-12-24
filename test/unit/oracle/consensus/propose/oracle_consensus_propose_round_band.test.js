@@ -56,9 +56,32 @@ describe('OracleConsensus PROPOSE round band', function () {
         sinon.stub(Date, 'now').returns(100000);
         const consensus = buildConsensus({ epochStart: 0, roundInterval: 1000 });
         const persist = sinon.stub(consensus, 'persistCapabilitySnapshot').resolves(1);
+        let error = null;
         await consensus.storeSnapshot(103, [{ coinPair: 'BTC/USD', price: '1.00000000' }],
-            1, 'proof', 100, 1);
+            1, 'proof', 100, 1).catch(err => { error = err; });
+        expect(error && error.message).to.equal('oracle snapshot round 103 exceeds local maximum 102');
         expect(persist.called).to.equal(false);
         expect(consensus.implausibleSnapshotRounds).to.equal(1);
+    });
+
+    it('does not announce a solo round when the storage backstop refuses it', async function () {
+        sinon.stub(Date, 'now').returns(100000);
+        const submissions = new Map([['peer', {
+            sender: 'peer',
+            prices: [{ coinPair: 'BTC/USD', price: '1.00000000' }]
+        }]]);
+        const consensus = buildConsensus({
+            epochStart: 0,
+            roundInterval: 1000,
+            getSubmissions: () => submissions
+        });
+        consensus.minSubmissions = 1;
+        const finalized = sinon.spy();
+        consensus.on('round:finalized', finalized);
+        let error = null;
+        await consensus.finalizeRound(103, 100, 1).catch(err => { error = err; });
+        expect(error && error.message).to.equal('oracle snapshot round 103 exceeds local maximum 102');
+        expect(finalized.called).to.equal(false);
+        expect(consensus.finalized.has(103)).to.equal(false);
     });
 });

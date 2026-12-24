@@ -75,8 +75,8 @@
  * environment rather than from a committed height, so the same build reports one
  * digest in a bare checkout and another inside a configured container. The
  * cross-repo digest moves with the REGTEST_ARMING variables; the hub-only digest
- * moves with XC_OFFER_LIST_REGTEST_ACTIVATION through the entry's offer-list
- * overlay (src/consensus/gate_registry.js). A reading records both sets as `env`
+ * moves with XC_OFFER_LIST_REGTEST_ACTIVATION and REGTEST_ENVELOPE_NETWORK_BINDING_AT
+ * through the entry's overlays (src/consensus/gate_registry.js). A reading records both sets as `env`
  * (a pin with none was taken bare), --compare refuses (exit 2) a pin taken under
  * another or shaped for another tool, and `consensus_rules_gates` and
  * `hub_only_rules_gates` in the JSON output name the gate behind a mismatch.
@@ -284,11 +284,15 @@ const ARMING_READERS = {
     XC_AIRDROP_ZERO_LEGS_OMITTED_REGTEST_ACTIVATION: (env) => env.XC_AIRDROP_ZERO_LEGS_OMITTED_REGTEST_ACTIVATION,
     XC_TICK_NORMALIZE_REGTEST_ACTIVATION: (env) => env.XC_TICK_NORMALIZE_REGTEST_ACTIVATION,
     XC_ATTEST_CHAIN_RESPONSE_REGTEST_ACTIVATION: (env) => env.XC_ATTEST_CHAIN_RESPONSE_REGTEST_ACTIVATION,
+    REGTEST_ENVELOPE_NETWORK_BINDING_AT: (env) => env.REGTEST_ENVELOPE_NETWORK_BINDING_AT,
 };
 
 // Arm the hub-only rows through the entry's own overlay in src/consensus/gate_registry.js,
 // which the byte-twin REGTEST_ARMING cannot name; they move hub_only_rules_digest.
-const HUB_ONLY_ARMING = Object.freeze(['XC_OFFER_LIST_REGTEST_ACTIVATION']);
+const HUB_ONLY_ARMING = Object.freeze([
+    'XC_OFFER_LIST_REGTEST_ACTIVATION',
+    'REGTEST_ENVELOPE_NETWORK_BINDING_AT'
+]);
 
 /**
  * Every variable REGTEST_ARMING or HUB_ONLY_ARMING names, mapped to its raw value, null when unset.

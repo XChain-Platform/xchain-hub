@@ -186,6 +186,38 @@ The LLM fetch and judge models come from block-anchored provider configuration, 
 
 See [Configuration](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/hub/configuration.md) for the full list of 30+ environment variables.
 
+### Operator signer module (`HUB_SIGNER_MODULE`)
+
+The hub holds no coin keys. `HUB_SIGNER_MODULE` names a CommonJS module you supply that signs and sends the Dogecoin transactions the hub pays for. Start from `docs/examples/doge-signer.example.js`; the full contract is at the top of `src/lib/signer_loader.js`.
+
+**What to add to a module that exports `broadcast`**
+
+1. Accept a second argument: `broadcast(payload, { beforeBroadcast })`.
+2. Build and sign every transaction first. Then, if `beforeBroadcast` was given, `await beforeBroadcast([...])` with the signed transactions as hex strings, in the order you will send them: the funding transaction, then the reveal, or just the one transaction. If it throws, send nothing and pass the error on with `neverSent: true` set on it.
+3. Export `callsBeforeBroadcast: true`. Only do this while step 2 holds. The hub trusts it: an archive with nothing saved is then read as never sent, and is sent again.
+
+A module that exports only `walletSign` needs no change, because the hub saves the transaction itself.
+
+**What this is for.** The hub writes archives to Dogecoin and must not pay for the same archive twice. If the reply to a send is lost, or the hub stops during one, the saved transactions let it look up that exact transaction and, if the network dropped it, send the same one again.
+
+**What happens if you do not add it.** The module still loads and publishes as before. The difference shows only after a lost reply or a crash during an archive send. The hub then does not know which transaction to look for, so it does this:
+
+- It publishes no new archive. Checkpoints still go out.
+- Once the marker is older than `ANCHOR_INTENT_TTL_MS` (6 hours by default), it looks for the lost archive on chain and among the unconfirmed transactions of `DOGE_ADDRESS`, at every publishing pass and about every 15 minutes in between.
+- It continues by itself when it finds that archive mined, or after 24 hours in which every completed lookup found nothing. Each lookup counts for the time since the one before it, but never for more than one hour, so time the hub was off does not count, and a hub that looks less than once an hour needs longer. A restart does not start the 24 hours over. A lookup that fails does not count.
+- It follows the transactions that were unconfirmed at the first completed lookup, its own included, until each is mined or gone. While one of them waits the hub holds, and the 24 hours start over if one that is not known to be its own disappears unmined. A payment to the address that is first seen later is ignored, so it cannot prolong the hold.
+- When the 24 hours end it logs one warning containing `A SECOND ARCHIVE HEAD MAY NOW BE PAID FOR`. If the first archive still confirms after that, both were paid.
+
+These lookups need `DOGE_ADDRESS`, `DOGE_ENCODER_URL` and a DOGE indexer in the hub's own settings, even when the module has its own encoder. Without them no lookup completes and archives stay on hold; the hub logs one error at start that names what is missing. `DOGE_ADDRESS` must be the address the module pays from.
+
+**With the transaction saved** the hub looks for exactly that one and sends the same bytes again when the network dropped it. Three cases take longer:
+
+- The node refuses the saved transaction for a reason that lasts, such as a script or fee rule. If chain and mempool do not have it either, each such pass counts towards the same 24 hours, with the same warning at the end. They start over if the transaction is seen waiting or is accepted.
+- The saved transaction spends one that has vanished, so the node reports an input missing. If chain and mempool have neither of them, each such pass counts towards the same 24 hours, with the same warning at the end. They start over when either one is seen again. If the input was spent by another confirmed transaction instead, the hold ends once that is buried.
+- The transaction waits because its fee is too low for the miners. It can still confirm, so archives stay on hold until it does. The log line says that it is waiting and names it.
+
+**How to see it.** Each held pass logs `ARCHIVE_HEAD_UNRESOLVED` with the reason. The anchor stats show the same as `archiveHold`: the batch, the reason, `nothingFoundSince`, and `needsOperator` when it may not end without you or its cause would hold the next archive too.
+
 ## Metrics and log shipping (optional, off by default)
 
 A Prometheus `/metrics` endpoint and a structured log shim ship with the hub and

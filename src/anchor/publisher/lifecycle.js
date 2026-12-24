@@ -126,7 +126,8 @@ module.exports = {
         // instead of leaving a dead leader's work stranded for a whole cycle.
         startPhasedInterval(this, '_rankWakeTimer', 'rankWakePhaseTimer', () => {
             this.flush(this.wakeFlushOpts())
-                .catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: failover-wake flush error:', err && err.message)));
+                .catch(err => logger.error(nodeUtil.format('StateAnchorPublisher: failover-wake flush error:', err && err.message)))
+                .then(() => this.searchHeldArchiveHeadQuietly());
         }, this.rankWakeMs);
         this.startConfirmationWatchdog();
         // The startup catch-up flush (see startupFlushMs). A NORMAL flush, not a
@@ -147,6 +148,7 @@ module.exports = {
         // restored a full allowance. Reload the saved window before anything anchors.
         this.spendGuard.persistTo();
         await this.resolveMissingIndexerUrls();
+        if(typeof this.warnIfHeadsCannotBeLookedUp === 'function') this.warnIfHeadsCannotBeLookedUp();
         await this.seedArchiveSeqFloor();
         this.subscribeToAnchorSources();
         if(typeof this.settleSignedRootArchives === 'function')

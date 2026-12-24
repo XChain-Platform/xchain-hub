@@ -172,6 +172,13 @@ addGate('consensus/pbft/votes.ORDERED_CONFIG_APPLY_ACTIVATION', 'height', {
     regtest: 0,
 });
 
+// Suppress a second bundle spend while an authenticated first anchor is still shallow.
+addGate('anchor/publisher/ladder/bundle_content_age.PROVISIONAL_BUNDLE_FLOOR_ACTIVATION', 'height', {
+    mainnet: UNARMED,
+    testnet: UNARMED,
+    regtest: 0,
+});
+
 // Require live count quorums to overlap in at least one honest member.
 addGate('lib/bft_quorum.BFT_SAFE_QUORUM_ACTIVATION', 'height', {
     mainnet: UNARMED,

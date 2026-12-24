@@ -25,6 +25,7 @@
 const axios = require('axios');
 const { REPLAY_STALE_STATUS, isNodeClassStatus } = require('../anchor_proof_binding.js');
 const { replayNodeClassGateState } = require('./deferred_drain/replay_node_class.js');
+const { MARKER_BUNDLE_VERSION, markerWireActive } = require('./bundle/marker_wire.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -207,17 +208,18 @@ module.exports = {
     // (The archive path has no such query surface, so it pairs the
     // ambiguous-error defer with its own durable marker,
     // anchor_published_archives, instead of a mined lookup.)
-    async findExistingCheckpointAnchor(row){
+    async findExistingCheckpointAnchor(row, bundleBlock = row.snapshot_block){
         let ix = this.indexers && this.indexers.DOGE;
         if(!ix || !ix.url) throw new Error('no DOGE indexer wired');
         // ANCHOR versions carrying an archive batch (v1 head, v2 continuation
         // chunk) and the ones that really anchor a checkpoint. Mirrors the
         // rejectVersions/{0} split the receiver paths already use. This probe serves
-        // the v0 bundle only: a v3 fold send checks existence through
+        // the v0 bundle, and the v4 marker bundle from its gate at the bundle's header
+        // block: a v3 fold send checks existence through
         // findExistingFoldedBundle instead, and every legacy number is unparseable
         // at/above ANCHOR_ACTIVATION, so asking for one could only ever answer absent.
         const ARCHIVE_VERSIONS    = [1, 2];
-        const CHECKPOINT_VERSIONS = [0];
+        const CHECKPOINT_VERSIONS = markerWireActive(row.network, bundleBlock) ? [0, MARKER_BUNDLE_VERSION] : [0];
         let ask = async (version) => {
             let params = {
                 chain: String(row.chain), network: String(row.network),
@@ -278,8 +280,9 @@ module.exports = {
     async findExistingBundle(sections){
         let txid = null;
         let version;
+        const header = Math.max(...(sections || []).map(s => Number(s.snapshot_block)));
         for(let s of sections || []){
-            let r = await this.findExistingCheckpointAnchor(s);   // throws when undetermined
+            let r = await this.findExistingCheckpointAnchor(s, header);   // throws when undetermined
             if(!(r && r.exists)) return null;                      // one section absent: not this bundle
             let t = r.txid ? String(r.txid).toLowerCase() : null;
             if(!t) return null;                                    // cannot prove one transaction carried the set
@@ -296,13 +299,9 @@ module.exports = {
     //
     // The archive path publishes BEFORE it records: publishArchive broadcasts the head
     // and every continuation chunk, and only then does backfillBatch stamp the rows. A
-    // crash in that window leaves the rows pending, so the next flush re-elects exactly
-    // the same matches and pays for the whole archive a second time. The checkpoint
-    // path's guard could not be reused, because the identity every archive read is keyed
-    // on (match_batch_seq) is precisely what the restart does not preserve:
-    // getNextBatchSeq is MAX(batch_seq)+1 fleet-wide, so a peer that archived in the
-    // meantime moves the seq, and the re-election publishes the identical bytes under a
-    // number nothing on-chain carries.
+    // crash in that window leaves the rows pending. The CRC commits to batch_seq, so a
+    // fresh draw cannot reproduce the old content key. The durable intent stores the
+    // original key and chunks, allowing restart recovery to query and finish that seq.
     //
     // getarchiveanchor is keyed on what the batch IS instead: the checkpoint identity
     // it wraps plus the batch's own content commitment (batch_crc32 + match_count),
@@ -312,12 +311,11 @@ module.exports = {
     // would answer "already published" for a batch whose chunks they never sent, and we
     // would skip our own head and strand the archive.
     //
-    // Returns the usable response, or null when this batch is definitively not on-chain
-    // under our address. THROWS when undetermined (no indexer wired, unreachable, error
-    // reply, or an indexer too old to serve the method), so _broadcastWithRetry keeps
-    // its "absent" / "can't tell" distinction: an un-upgraded indexer therefore degrades
-    // to exactly today's behavior (publish) rather than blocking the archive.
-    async archiveAnchorLookup(cp, round){
+    // Returns the usable response, or null when this batch is definitively absent.
+    // Restart recovery asks for strict rejection details and holds on an answer it
+    // cannot safely attach to; the same-round send check retains its legacy fallback.
+    async archiveAnchorLookup(cp, round, options){
+        const resume = !!(options && options.resume);
         let ix = this.indexers && this.indexers.DOGE;
         if(!ix || !ix.url)    throw new Error('no DOGE indexer wired');
         if(!this.dogeAddress) throw new Error('no DOGE_ADDRESS configured');
@@ -332,12 +330,14 @@ module.exports = {
         if(!res.exists) return null;
         // A decoded-invalid head anchored nothing, so it is not an archive we can adopt
         // or attach chunks to. Same verdict as the checkpoint path.
-        if(/^invalid/i.test(String(res.status || ''))) return null;
+        const invalid = /^invalid/i.test(String(res.status || ''));
+        if(invalid && !resume) return null;
         // Adopting needs a txid: it is what backfillBatch stamps and what the FINALIZED
         // announcement carries, and a null txid drives the '__partial__' sentinel, which
         // would leave the rows pending and adopt the same txid-less head again every
         // flush (a livelock, not a saving). Treat it as absent and republish instead.
         if(!res.txid){
+            if(resume) throw new Error('saved archive head has no resolvable txid');
             logger.warn('StateAnchorPublisher: archive head for batch crc ' + round.crc +
                          ' is on-chain but carries no resolvable txid; treating as absent');
             return null;
@@ -347,20 +347,33 @@ module.exports = {
         // changed chunk size across the restart) would make our chunk bytes land in
         // slots the head never declared, and the batch would fail reassembly on-chain.
         if(Number(res.total_chunks) !== Number(round.chunks.length)){
+            if(resume) throw new Error('saved archive head has different chunk geometry');
             logger.warn('StateAnchorPublisher: archive head for batch crc ' + round.crc + ' declares ' +
                          res.total_chunks + ' chunk(s) but this round built ' + round.chunks.length +
                          '; not adopting (republishing the batch whole)');
             return null;
         }
-        if(res.match_batch_seq == null) return null;
+        // Validate every saved slot before it can suppress a continuation broadcast.
+        if(resume && (!Array.isArray(res.chunks_present) ||
+           res.chunks_present.some(index => !Number.isSafeInteger(Number(index)) ||
+                                      Number(index) < 0 || Number(index) >= round.chunks.length)))
+            throw new Error('saved archive head has invalid chunk presence data');
+        if(res.match_batch_seq == null){
+            if(resume) throw new Error('saved archive head has no batch seq');
+            return null;
+        }
+        // CRC equality across different seqs can only be a collision because batch_seq
+        // is serialized inside the hashed body. Never attach chunks to that ambiguity.
+        if(Number(res.match_batch_seq) !== Number(round.batchSeq)){
+            if(resume) throw new Error('saved archive head batch seq does not match its durable identity');
+            return null;
+        }
+        if(invalid) return Object.assign({}, res, { resume_invalid: true });
         return res;
     },
 
-    // existsCheck for the ARCHIVE HEAD broadcast (v1). The head landing is the spend
-    // this guard exists to make at-most-once; the chunk-level check below covers the
-    // rest of the batch. `archiveAnchor` rides along on the adopt result so
-    // publishArchive can address the remaining chunk slots under the seq the batch
-    // actually landed under, which this process no longer knows.
+    // existsCheck for the same-round ARCHIVE HEAD broadcast (v1). The durable resume
+    // path calls archiveAnchorLookup directly with the saved original identity.
     async findExistingArchiveAnchor(cp, round){
         let res = await this.archiveAnchorLookup(cp, round);
         if(!res) return null;
@@ -376,8 +389,7 @@ module.exports = {
     async findExistingArchiveChunk(cp, round, chunkIndex, chunkSeq){
         let res = await this.archiveAnchorLookup(cp, round);
         if(!res) return null;
-        // Count a slot only under the seq this chunk is addressed to (the indexer scopes
-        // chunks by author and seq, so a same-content head under another seq fills none of ours)
+        // Count a slot only under this round's seq. The saved resume record preserves it.
         if(Number(res.match_batch_seq) !== Number(chunkSeq)) return null;
         let present = Array.isArray(res.chunks_present) ? res.chunks_present.map(Number) : [];
         if(!present.includes(Number(chunkIndex))) return null;

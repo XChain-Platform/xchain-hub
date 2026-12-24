@@ -130,7 +130,6 @@ function leaderPublisher(f) {
         collectArchiveAttestation: async () => ({ attested: false, sigs: [] }),
         archiveHeadPayload: () => ({}),
         sendArchiveHead: async () => ({ txid: LEADER_TXID }),
-        adoptedChunkSeq: () => 18,
         noteOwnArchiveSeq: () => {},
         markArchiveSent: async () => {},
         notePendingConfirmation: () => {},

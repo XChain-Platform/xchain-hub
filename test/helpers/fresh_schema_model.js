@@ -18,7 +18,7 @@
  * to the end-state check to ask what a fresh install would make of a migration.
  *
  * Only what the end-state check reads is modelled: each column's data type,
- * column type, declared character set and character length, and each index's
+ * column type, declared character set, character length and generated expression, and each index's
  * name, uniqueness and key columns in order, whether the index is declared in
  * the CREATE TABLE body or by a CREATE INDEX statement after it.
  *
@@ -62,11 +62,17 @@ function columnRow(table, line, tableCharset){
     const len = def.match(/^(?:VAR)?CHAR\s*\(\s*(\d+)\s*\)/i);
     const cs = def.match(/\bCHARACTER\s+SET\s+(\w+)/i);
     const textual = /char|text|enum/.test(dt);
+    const generated = def.match(/\bGENERATED\s+ALWAYS\s+AS\s*\(/i);
+    const generatedBody = generated
+        ? readParenthesized(def, generated.index + generated[0].length - 1) : null;
+    if(generatedBody && !generatedBody.complete)
+        throw new Error('unparsed generated expression in ' + table + ': ' + line);
     return {
         t: table, c: m[1], dt,
         ct: enumBody ? 'enum(' + enumBody.body.replace(/\s+/g, '') + ')' : def.split(/\s+/)[0].toLowerCase(),
         cs: cs ? cs[1].toLowerCase() : (textual ? tableCharset : null),
-        len: len ? Number(len[1]) : null
+        len: len ? Number(len[1]) : null,
+        ge: generatedBody ? generatedBody.body : null
     };
 }
 

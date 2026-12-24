@@ -50,6 +50,15 @@ function announceCommittedRound(round, pending, attempt) {
     // Persistence succeeded: now (and only now) it is safe to finalize and
     // drop the in-memory round state.
     this.markFinalized(round);
+    if (pending.fallback) {
+        this._fallbackRounds++;
+        this._lastFallbackRound = round;
+        this._lastFallbackLeader = pending.fallbackLeader || null;
+        let leader = pending.fallbackLeader
+            ? ' after leader ' + pending.fallbackLeader + ' did not propose'
+            : ' with no leader submission';
+        logger.warn('Oracle: Round ' + round + ' finalized via the fallback proposer' + leader);
+    }
     this.pendingRounds.delete(round);
     this.clearRoundTracking(round);
     logger.info('Oracle: Round ' + round + ' finalized (' +

@@ -81,34 +81,33 @@ function registerCircuitBreakerTests() {
 
     describe('circuit breaker', function () {
         let db;
-
         beforeEach(function () {
             db = new Database('localhost', 3306, 'test_db', 'user', 'pass');
         });
-
         it('opens after threshold consecutive failures', async function () {
             mockPool.getConnection = sinon.stub().rejects(new Error('conn failed'));
             db.circuitThreshold = 3; // lower for test speed
             db.circuitCooldown  = 100;
-
             try {
                 await db.getConnection();
             } catch (e) {
                 expect(e.message).to.include('Circuit breaker opened');
+                expect(e.code).to.equal('DB_CIRCUIT_OPEN');
+                expect(e.retryAt).to.equal(db.circuitOpenUntil);
             }
             expect(db.circuitState).to.equal('open');
             expect(db.circuitFailures).to.equal(3);
         });
-
         it('rejects immediately when circuit is open', async function () {
             db.circuitState     = 'open';
             db.circuitOpenUntil = Date.now() + 60000;
-
             try {
                 await db.getConnection();
                 expect.fail('should throw');
             } catch (e) {
                 expect(e.message).to.include('Circuit breaker open');
+                expect(e.code).to.equal('DB_CIRCUIT_OPEN');
+                expect(e.retryAt).to.equal(db.circuitOpenUntil);
             }
         });
 

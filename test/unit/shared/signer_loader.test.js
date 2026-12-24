@@ -89,6 +89,7 @@ function registerLoadSignerSuite() {
 
     describe('loadSignerHooks()', function () {
         registerSignerModuleLoadTests();
+        registerSignerModuleBroadcastOptionTests();
         registerSignerModuleChainTests();
     });
 }
@@ -149,6 +150,28 @@ function registerSignerModuleLoadTests() {
                 () => loadSignerHooks({ HUB_SIGNER_MODULE: p }),
                 /"getBalance" must be a function/);
         });
+}
+
+function registerSignerModuleBroadcastOptionTests() {
+    it('hands the module beforeBroadcast and keeps any other second argument private', async function () {
+        const seen = [];
+        const hooks = buildSignerHooks({ walletSign: async () => 'tx',
+            broadcast: async (_payload, opts) => { seen.push(opts); return { txid: 't' }; } }, '/operator/signer.js');
+        const beforeBroadcast = async () => {};
+        await hooks.broadcastFor('DOGE')('P', { beforeBroadcast, requestId: 'r' });
+        await hooks.broadcastFor('DOGE')('P', { requestId: 'r' });
+        await hooks.broadcastFn('P', { beforeBroadcast });
+        assert.deepStrictEqual(seen, [{ chain: 'DOGE', beforeBroadcast }, { chain: 'DOGE' }, { beforeBroadcast }]);
+    });
+
+    it('carries the callsBeforeBroadcast declaration on every hook, false unless declared', function () {
+        const mod = { walletSign: async () => 'tx', broadcast: async () => ({ txid: 't' }) };
+        const read = m => { const h = buildSignerHooks(m, '/operator/signer.js');
+            return [h.broadcastFn.callsBeforeBroadcast, h.broadcastFor('DOGE').callsBeforeBroadcast]; };
+        assert.deepStrictEqual(read(mod), [false, false]);
+        assert.deepStrictEqual(read(Object.assign({ callsBeforeBroadcast: true }, mod)), [true, true]);
+        assert.deepStrictEqual(read(Object.assign({ callsBeforeBroadcast: 'yes' }, mod)), [false, false]);
+    });
 }
 
 function registerSignerModuleChainTests() {

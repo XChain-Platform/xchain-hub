@@ -43,7 +43,7 @@ let value;
 // Read the arming variables the entry's own overlay reads from its source, so the expectation never comes from the tool.
 function hubOnlyArming() {
     const src = require('fs').readFileSync(path.join(__dirname, '../../src/consensus/gate_registry.js'), 'utf8');
-    return Array.from(new Set(Array.from(src.matchAll(/\benv\.(XC_[A-Z0-9_]+)/g), (m) => m[1]))).sort();
+    return Array.from(new Set(Array.from(src.matchAll(/\benv\.([A-Z][A-Z0-9_]+)/g), (m) => m[1]))).sort();
 }
 
 describe('bin/consensus-identity.js', function () {
@@ -379,6 +379,8 @@ describe('bin/consensus-identity.js', function () {
         it('records every variable the registry entry overlay arms from', () => {
             const overlay = hubOnlyArming();
             assert.ok(overlay.includes('XC_OFFER_LIST_REGTEST_ACTIVATION'), 'the scan must find the offer-list variable');
+            assert.ok(overlay.includes('REGTEST_ENVELOPE_NETWORK_BINDING_AT'),
+                'the scan must find non-XC_ arming variables too');
             const recorded = Object.keys(identity.armingEnv({}));
             for (const name of overlay) assert.ok(recorded.includes(name), `${name} arms a hub-only row but is not recorded in env`);
         });
@@ -387,6 +389,13 @@ describe('bin/consensus-identity.js', function () {
             const r = run(['--compare', PIN], ARMED);
             assert.strictEqual(r.status, 2, r.stdout + r.stderr);
             assert.match(r.stderr, /XC_OFFER_LIST_REGTEST_ACTIVATION: pin unset, now "armed"/);
+            assert.strictEqual(r.stdout, '');
+        });
+
+        it('exits 2 naming network-binding arming when the pin was bare', () => {
+            const r = run(['--compare', PIN], { REGTEST_ENVELOPE_NETWORK_BINDING_AT: 'off' });
+            assert.strictEqual(r.status, 2, r.stdout + r.stderr);
+            assert.match(r.stderr, /REGTEST_ENVELOPE_NETWORK_BINDING_AT: pin unset, now "off"/);
             assert.strictEqual(r.stdout, '');
         });
 
