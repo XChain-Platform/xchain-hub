@@ -154,5 +154,5 @@ async function drainGenuine(fed) {
 
 module.exports = {
     GENUINE_TXID, SNAPSHOT, keyOf, inventedTxid, queued, queuedTxids, makeFederation, startHub, restart, relay, flood,
-    localEntry, seedOldJournal, drainGenuine
+    quorumFor, localEntry, seedOldJournal, drainGenuine
 };

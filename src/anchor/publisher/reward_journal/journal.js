@@ -148,6 +148,12 @@ module.exports = {
         return this._rewardJournalRestore;
     },
 
+    // Are there saved entries this publisher would drain but has not seen? The admission sampler
+    // holds the reward watermark meanwhile. A disabled publisher never reads its journal.
+    rewardJournalUnread(){
+        return this.enabled !== false && !this._rewardJournalRestored;
+    },
+
     // Has the journal been read? The first caller reads it, and callers that overlap share that
     // read. After a failed read only the drain tries again, on its timer, so a peer's relays
     // cannot start one scan of the table each while the database is failing.

@@ -3303,6 +3303,13 @@
       "d3635654fd4938bf4bd4a612c6f327ebecf3826cc0c321ba52ac6c7ed19c8e5e",
       "9440fbda49b2c09b797d419c02d755156fdd96798578ba724490e335cb577169"
     ],
+    "32662e565b5fa3d5": [
+      "567aa13dad34d7bce116c8088545114774a8b7c74ceb7848353b2e418524122f",
+      "5c368c55c8aa5c2e53d972663055b40e201cfb159564eb1a652566be8ffb0ddc",
+      "3ada7cbf468f33c5c878703888a2b4b5507344f1148a11ef96c4230261f5f430",
+      "75d45acfc3dabb473f55620e8b3e1ffe148e2fd33926da78f94d48abc5caa866",
+      "2f69f5d085a10e05d3aa67655b6ccb9cb0117c798f002f3dad5acab63a3582d5"
+    ],
     "327e0bc7f034047d": [
       "e6d6ba4e79990353b8458ceb178c4f213f0ba0292569cb0264ad6e4586796b28",
       "f55ba4bab070fc56094c4428e5bc4481af66263b7588efb7b77f12cb5adff91a",
@@ -16320,8 +16327,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1381,
-      "titleCount": 12051,
+      "fileCount": 1382,
+      "titleCount": 12056,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17633,6 +17640,7 @@
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
         "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
+        "test/unit/shared/admission/reward_journal_hold.test.js": "32662e565b5fa3d5",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
@@ -17761,8 +17769,8 @@
       }
     },
     "test": {
-      "fileCount": 1381,
-      "titleCount": 12051,
+      "fileCount": 1382,
+      "titleCount": 12056,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -19074,6 +19082,7 @@
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
         "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
+        "test/unit/shared/admission/reward_journal_hold.test.js": "32662e565b5fa3d5",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
@@ -19148,8 +19157,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1477,
-      "titleCount": 12980,
+      "fileCount": 1478,
+      "titleCount": 12985,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -20557,6 +20566,7 @@
         "test/unit/shared/admission/follower_admission_bound_consensus.test.js": "004683efac27946c",
         "test/unit/shared/admission/follower_admission_scope_engines.test.js": "9c60c670e069e73e",
         "test/unit/shared/admission/peer_catchup_admission_wire.test.js": "c05bb238c5016e0d",
+        "test/unit/shared/admission/reward_journal_hold.test.js": "32662e565b5fa3d5",
         "test/unit/shared/bcmath.test.js": "2f73f31a28a3acdc",
         "test/unit/shared/bcmath_precision_arity.test.js": "77ac052469b83f10",
         "test/unit/shared/canonical_int.test.js": "96192d5ba6dbcedc",
