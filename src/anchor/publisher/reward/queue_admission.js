@@ -27,6 +27,15 @@ const logger = getLogger();
 
 module.exports = {
 
+    // The same reward and txid while its dropped row is still being removed: the entry is
+    // stored first and queued second, so the queue never holds one that a crash would lose.
+    async storeThenQueueRewardAttest(key, e){
+        await this.persistDeferredRewardAttest(key, newQueueEntry(e, Date.now()));
+        const queued = this.queueRewardAttest(key, e);
+        if(!this._deferredRewardAttest.has(key)) this.dropDeferredRewardAttest(key);
+        return queued;
+    },
+
     // The same reward and txid again: one entry serves every relayer that sent it.
     requeueRewardAttest(key, e){
         const queue = this._deferredRewardAttest;

@@ -129,6 +129,7 @@ describe('StateAnchorPublisher: relays never cost this hub its own publish', () 
         fed.store.beforeDelete = () => new Promise(resolve => { release = resolve; });
         const [key] = fed.pub._deferredRewardAttest.keys();
         const dropped = fed.pub.dropDeferredRewardAttest(key);
+        while (!release) await new Promise(resolve => setImmediate(resolve));   // until the delete is sent
         await relay(fed, fed.honest, GENUINE_TXID);
         await new Promise(resolve => setImmediate(resolve));
         fed.store.beforeDelete = null;

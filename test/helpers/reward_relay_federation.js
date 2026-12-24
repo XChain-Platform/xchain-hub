@@ -12,7 +12,8 @@
 //
 // One receiving hub, an honest member and several hostile members of the same
 // oracle_publish set, over a database that outlives a restart of the hub. Every
-// relay goes through handleRewardAttestation with real signatures.
+// relay goes through handleRewardAttestation with real signatures. A test can hold or
+// fail the journal's statements through store.beforeRead, beforeWrite and beforeDelete.
 
 const crypto = require('crypto');
 const StateAnchorPublisher = require('../../src/anchor/publisher');
@@ -33,13 +34,21 @@ const queuedTxids  = pub => queued(pub).map(e => e.txid);
 function makeDb(store) {
     return { ...DB_METHODS,
         async doQuery(sql, params) {
-            if (sql.startsWith('INSERT INTO consensus_state')) store.state.set(params[0], params[1]);
+            if (sql.startsWith('INSERT INTO consensus_state')) {
+                if (store.beforeWrite) await store.beforeWrite();
+                store.state.set(params[0], params[1]);
+            }
+            else if (sql.startsWith('INSERT IGNORE INTO consensus_state')) {
+                if (!store.state.has(params[0])) store.state.set(params[0], params[1]);
+            }
             else if (sql.startsWith('DELETE FROM consensus_state')) {
                 if (store.beforeDelete) await store.beforeDelete();
                 store.state.delete(params[0]);
             }
-            else if (sql.startsWith('SELECT key_name, value FROM consensus_state WHERE key_name LIKE'))
+            else if (sql.startsWith('SELECT key_name, value FROM consensus_state WHERE key_name LIKE')) {
+                if (store.beforeRead) await store.beforeRead();
                 return [...store.state].filter(([k]) => k.startsWith(JOURNAL_PREFIX)).map(([k, v]) => ({ key_name: k, value: v }));
+            }
             else if (sql.startsWith('SELECT * FROM state_checkpoints'))
                 return [Object.assign({}, CP_ROW, { chain: params[0], anchor_txid: GENUINE_TXID })];
             else if (sql.startsWith('SELECT MAX(snapshot_block)')) return [{ last_block: SNAPSHOT }];
@@ -144,6 +153,6 @@ async function drainGenuine(fed) {
 }
 
 module.exports = {
-    GENUINE_TXID, SNAPSHOT, keyOf, inventedTxid, queued, queuedTxids, makeFederation, restart, relay, flood,
+    GENUINE_TXID, SNAPSHOT, keyOf, inventedTxid, queued, queuedTxids, makeFederation, startHub, restart, relay, flood,
     localEntry, seedOldJournal, drainGenuine
 };
