@@ -17,6 +17,8 @@
 const { expect }      = require('chai');
 const roundMethods    = require('../../../../../../src/anchor/publisher/archive/round.js');
 const publishMethods  = require('../../../../../../src/anchor/publisher/archive/publish.js');
+const resumeMethods   = require('../../../../../../src/anchor/publisher/archive/resume.js');
+const { signedIdentityMethods } = require('../../../../../../src/anchor/publisher/archive/send/signed_identity.js');
 
 function emptyRows(){
     return { matches: [], calls: [], rewards: [], bridges: [], policies: [], lists: [],
@@ -30,7 +32,7 @@ function leader(pending, opts){
     const o = opts || {};
     const sent = [];
     let nextSeq = 151;
-    const pub = Object.assign({}, roundMethods, publishMethods, {
+    const pub = Object.assign({}, roundMethods, resumeMethods, signedIdentityMethods, publishMethods, {
         identity: { getPubkeyHex: () => 'aa', sign: () => 'sig' },
         network: 'regtest',
         getActiveOraclePublishPubkeys: async () => ['aa'],
@@ -71,6 +73,10 @@ function leader(pending, opts){
         archiveOnChainValid: () => true,
         backfillBatch: async () => {},
         settleArchiveIntent: async () => {},
+        markArchiveBackfilled: async () => {},
+        markArchiveFinalized: async () => {},
+        markArchiveRewarded: async () => {},
+        settleResumedArchiveIntent: async () => {},
         announceArchiveFinalized: () => {},
         recordArchivePublish: () => {}
     });

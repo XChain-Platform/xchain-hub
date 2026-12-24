@@ -77,6 +77,19 @@ function keyColumns(list){
         .filter(Boolean);
 }
 
+// Canonicalize information_schema and migration spellings of one generated
+// expression without changing operator or operand order.
+function generationExpression(text){
+    if(text == null) return null;
+    let value = String(text).replace(/`/g, '').replace(/\s+/g, '').toLowerCase();
+    while(value[0] === '(' && value[value.length - 1] === ')'){
+        const body = readParenthesized(value, 0);
+        if(!body.complete || body.end !== value.length) break;
+        value = body.body;
+    }
+    return value;
+}
+
 // What a MODIFY's restated definition says the live column must read back as: the
 // same idempotence tests the boot-time helpers applied before issuing their ALTER.
 function columnExpectation(definition){
@@ -93,6 +106,12 @@ function columnExpectation(definition){
     if(length) expect.minLength = Number(length[1]);
     const charset = def.match(/\bCHARACTER\s+SET\s+(\w+)/i);
     if(charset) expect.charset = charset[1].toLowerCase();
+    const generated = def.match(/\bGENERATED\s+ALWAYS\s+AS\s*\(/i);
+    if(generated){
+        const body = readParenthesized(def, generated.index + generated[0].length - 1);
+        if(!body.complete) expect.generationUnreadable = true;
+        else expect.generationExpression = generationExpression(body.body);
+    }
     return expect;
 }
 
@@ -173,7 +192,8 @@ function schemaModel(columnRows, indexRows){
             dataType:  String(r.dt || '').toLowerCase(),
             columnType: String(r.ct || '').toLowerCase(),
             charset:   r.cs == null ? null : String(r.cs).toLowerCase(),
-            maxLength: r.len == null ? null : Number(r.len)
+            maxLength: r.len == null ? null : Number(r.len),
+            generationExpression: generationExpression(r.ge)
         });
     }
     for(const r of indexRows || []){
@@ -195,6 +215,9 @@ function columnShortfall(live, expect){
     if(expect.minLength != null && !(live.maxLength >= expect.minLength))
         return 'holds ' + live.maxLength + ' characters, not ' + expect.minLength;
     if(expect.charset && live.charset !== expect.charset) return 'is ' + live.charset + ', not ' + expect.charset;
+    if(expect.generationUnreadable) return 'generated expression could not be read';
+    if(expect.generationExpression && live.generationExpression !== expect.generationExpression)
+        return 'has a different generated expression';
     return null;
 }
 
@@ -229,4 +252,5 @@ function unmetEndState(plan, model){
     return unmet;
 }
 
-module.exports = { planEndState, schemaModel, unmetEndState, columnExpectation, keyColumns };
+module.exports = { planEndState, schemaModel, unmetEndState, columnExpectation, keyColumns,
+    generationExpression };

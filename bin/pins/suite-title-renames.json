@@ -9,6 +9,10 @@
   "test/unit/validators/capability_snapshot/launch_validator_set.test.js": "test/unit/validators/launch_validator_set/capability_snapshot.test.js",
   "test/unit/validators/launch_validator_registry.test.js": "test/unit/validators/launch_validator_set/launch_validator_registry.test.js",
   "test/unit/anchor/publisher/archive/archive_seq_floor_read.test.js": "test/unit/anchor/publisher/archive/seq/archive_seq_floor_read.test.js",
+  "test/unit/anchor/publisher/archive/archive_reissue_retry_redraw.test.js": "test/unit/anchor/publisher/archive/seq/archive_reissue_retry_redraw.test.js",
+  "test/unit/anchor/publisher/archive/state_anchor_publisher_archive_intent.test.js": "test/unit/anchor/publisher/archive/intent/state_anchor_publisher_archive_intent.test.js",
+  "test/unit/anchor/publisher/archive_seq_floor_seed.test.js": "test/unit/anchor/publisher/archive/seq/archive_seq_floor_seed.test.js",
+  "test/unit/oracle/consensus/count_quorum_signed_gate.test.js": "test/unit/oracle/consensus/quorum/count_quorum_signed_gate.test.js",
   "note": "Title renames that ride a commit ahead of the deferred at1-suite-titles.json re-pin. Each entry is old title to new title, keyed by the file's current path.",
   "titles": {
     "test/unit/anchor/publisher/archive/binding/body_digest.test.js": {
@@ -136,6 +140,7 @@
       "mirror_admission_activation: chain-scoped slots keeps null and far-future LTC and DOGE slots inactive while BTC is armed": "mirror_admission_activation: chain-scoped slots arms every mainnet chain at genesis while preserving later testnet slots"
     },
     "test/unit/anchor/publisher/anchor_intent/state_anchor_publisher_anchor_intent_retention.test.js": {
+      "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps settled checkpoints and sent archives on the intent_at column": "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps only settled checkpoint and archive intents on the intent_at column",
       "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps BOTH tables with the sent_at IS NOT NULL filter on the intent_at column": "StateAnchorPublisher: durable at-most-once anchor intent marker-table retention (#4869) sweeps settled checkpoints and sent archives on the intent_at column"
     },
     "test/unit/anchor/publisher/anchor_stamp_sweep/anchor_stamp_sweep.test.js": {
@@ -175,6 +180,7 @@
       "AttestationResponseMirror below the activation height writes nothing on mainnet, where the entry is the inert null sentinel": "AttestationResponseMirror below the activation height writes on mainnet exactly when its registry entry is active"
     },
     "test/unit/consensus/gate_registry.test.js": {
+      "src/consensus/gate_registry.js: the layout keeps the SHARED block in the five part files, one marker pair each, and none in the entry": "src/consensus/gate_registry.js: the layout keeps the SHARED block in the six part files, one marker pair each, and none in the entry",
       "src/consensus/gate_registry.js: the shared layout is byte-identical to the indexer twin, file for file under gate_registry/": "src/consensus/gate_registry.js: the shared layout is byte-identical to the armed indexer twin"
     },
     "test/unit/consensus/gate_registry/anchor_fold_registry_rows.test.js": {
@@ -292,6 +298,26 @@
     },
     "test/unit/anchor/publisher/reward/state_anchor_publisher_reward_confirm.test.js": {
       "StateAnchorPublisher reward attestation confirm-then-write (#4456) keeps the strict status reject for callers that do not opt in (BUNDLE_DONE shape)": "StateAnchorPublisher reward attestation confirm-then-write (#4456) keeps strict callers gated while reward verification accepts active stale-replay status"
+    },
+    "test/unit/anchor/publisher/archive/archive_own_seq_floor.test.js": {
+      "StateAnchorPublisher: archive publish against an older same-content head still skips a chunk already present under the seq it is addressed to": "StateAnchorPublisher: archive publish against an older same-content head still skips a chunk already present under the signed round seq"
+    },
+    "test/unit/anchor/publisher/archive/state_anchor_publisher_archive_exists_check.test.js": {
+      "StateAnchorPublisher: content-addressed archive-anchor existence check re-spends NOTHING when the identical batch is already on-chain under a different seq": "StateAnchorPublisher: content-addressed archive-anchor existence check re-spends NOTHING when the same-round batch is already on-chain",
+      "StateAnchorPublisher: content-addressed archive-anchor existence check resumes a PARTIAL archive: only the missing chunk is sent, under the ADOPTED seq": "StateAnchorPublisher: content-addressed archive-anchor existence check resumes a PARTIAL same-round archive: only the missing chunk is sent"
+    },
+    "test/unit/db/schema/sql_price_archive_pending_migration.test.js": {
+      "price_snapshots archive_pending column SQL migration keeps the base schema, the migration and the stamp predicate on one expression": "price_snapshots archive_pending column SQL migration keeps the base schema, the original migration and the stamp predicate on one expression"
+    },
+    "test/unit/anchor/publisher/archive/intent/state_anchor_publisher_archive_intent.test.js": {
+      "StateAnchorPublisher: durable at-most-once archive intent startArchiveRound proceeds past the hold once the intent ages past the TTL": "StateAnchorPublisher: durable at-most-once archive intent startArchiveRound keeps holding past the TTL while nothing shows what became of the head",
+      "StateAnchorPublisher: durable at-most-once archive intent marker statements arms intent with a window-refreshing upsert that clears the prior outcome": "StateAnchorPublisher: durable at-most-once archive intent marker statements arms an unsent intent without clearing a sent outcome in the upsert race"
+    },
+    "test/unit/anchor/publisher/archive/intent/archive_unresolved_head.test.js": {
+      "StateAnchorPublisher: an archive head whose send was never confirmed holds a marker whose saved transaction does not reproduce its txid": "StateAnchorPublisher: an archive head whose send was never confirmed looks for a marker whose saved transaction does not reproduce its txid as if none were saved"
+    },
+    "test/unit/anchor/publisher/archive/intent/archive_unsaved_head_search.test.js": {
+      "StateAnchorPublisher: looking for an archive head that was not saved ignores a transaction this hub sent for something else": "StateAnchorPublisher: looking for an archive head that was not saved holds while a transaction this hub sent for something else waits, since that may spend the head"
     }
   }
 }

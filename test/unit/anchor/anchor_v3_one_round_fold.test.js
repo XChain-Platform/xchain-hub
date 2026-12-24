@@ -73,6 +73,7 @@ async function publishFoldedGroups(groups, archiveBody = 'body'){
     pub.bundlePublisherOrder = async () => ['aa'];
     pub.standsDownFromBundle = () => false;
     pub.bundleHeldByIntent = async () => false;
+    pub.getLiveArchiveIntent = async () => null;
     pub.collectFoldArchive = async () => archiveAvailable ? { result: Promise.resolve({
         wrapperSectionIndex: 0, batchSeq: 0, count: 1, crc: '0',
         chunks: [archiveBody], headChars: archiveBody.length, signatures: []

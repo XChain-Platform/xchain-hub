@@ -41,6 +41,7 @@ const SUBMISSIONS_INFO_KEYS = [
     'submissionsPruneFailures', 'lastSubmissionsPruneFailureRound', 'consecutiveSkippedRounds', 'freshnessHydrateError',
     'processEpoch', 'round_timeouts', 'abandoned_rounds', 'lastAbandonedRound',
     'single_source_rounds', 'lastSingleSourceRound', 'oracle_fetch_failures',
+    'fallback_rounds', 'lastFallbackRound', 'lastFallbackLeader',
     'lastSuccessfulRoundTime', 'lastSuccessAgeMs', 'usingFallback', 'chainTipFetchFailures',
     'chainTipStalenessMs', 'chainTipBlockAgeMs', 'chainTipBlockStale'
 ];

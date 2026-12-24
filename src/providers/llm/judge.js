@@ -62,10 +62,9 @@ function capCandidates(candidates) {
 function judgeSystemPrompt(nonce) {
     // The claim below that only this message is a real instruction is a claim about
     // the WIRE, so each transport has to be made to honour it: the API branches send
-    // this block as the request's whole system field, and the claude_spawn branch takes
-    // the CLI's replacing system-prompt flag (via systemIsSoleInstruction at the judge
-    // call site) rather than its appending one, which would leave the block sitting on
-    // top of the CLI's own baked-in agent prompt.
+    // this block as the request's whole system field, claude_spawn takes its replacing
+    // system-prompt flag, and codex_spawn routes through an API fallback or refuses the
+    // call because that CLI has no replacing system channel.
     //
     // The evaluator role, the SECURITY data-vs-instruction framing, and the
     // verdict schema are TRUSTED instructions; carry them in the system role so
@@ -132,8 +131,8 @@ function judgeRequest(jm, judgeSystem, judgePrompt, attemptTimeoutMs, options) {
         system:      judgeSystem,
         // judgeSystem is hub-authored and tells the model that nothing outside
         // it is a real instruction, so it has to BE the whole system role, not a
-        // layer on a transport's own baseline. The claude_spawn branch reads
-        // this to take the CLI's replacing flag instead of its appending one.
+        // layer on a transport's own baseline. CLI transports either replace the
+        // baseline, route to an API system role, or refuse the call.
         systemIsSoleInstruction: true,
         model:       jm,
         // Give a judge headroom past its reasoning or thinking spend, by the same

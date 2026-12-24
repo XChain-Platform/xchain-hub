@@ -40,7 +40,8 @@ const { skipOrFail } = require('../../helpers/sibling_checkout.js');
 const SRC          = path.resolve(__dirname, '../../../src');
 const ENTRY_PATH   = path.join(SRC, 'consensus', 'gate_registry.js');
 const PARTS_DIR    = path.join(SRC, 'consensus', 'gate_registry');
-const PARTS        = ['shared_rows_1.js', 'shared_rows_2.js', 'shared_rows_3.js', 'shared_rows_4.js', 'shared_rows_5.js'];
+const PARTS        = ['shared_rows_1.js', 'shared_rows_2.js', 'shared_rows_3.js',
+                      'shared_rows_4.js', 'shared_rows_5.js', 'shared_rows_6.js'];
 // The rows this hub alone judges, queued after the block; not a twin, so it
 // carries no SHARED-GATES markers and is graded apart from PARTS.
 const HUB_PARTS    = ['hub_rows.js'];
@@ -49,7 +50,7 @@ const HUB_PARTS    = ['hub_rows.js'];
 // authored here, so it is the one file with no indexer twin).
 const TWINS        = ['regtest_env.js', 'shared_rows.js'].concat(PARTS);
 const INDEXER_DIR  = process.env.XCHAIN_INDEXER_DIR || path.join(SRC, '..', '..', 'xchain-indexer');
-const INDEXER_TWIN_COMMIT = '66969d2a3e9c1d411894a6b3c9fa657b34179a71';
+const INDEXER_TWIN_COMMIT = 'b12df4e3468445b3bf4ed630590f99e7192c30a8';
 
 function indexerGit(ctx, what, args, encoding = null) {
     if (!fs.existsSync(path.join(INDEXER_DIR, '.git'))) {
@@ -154,7 +155,7 @@ describe('src/consensus/gate_registry.js: the rows', function () {
 
 describe('src/consensus/gate_registry.js: the layout', function () {
 
-    it('keeps the SHARED block in the five part files, one marker pair each, and none in the entry', function () {
+    it('keeps the SHARED block in the six part files, one marker pair each, and none in the entry', function () {
         const markers = (text) => [
             text.split('\n').filter((l) => l === '// SHARED-GATES BEGIN').length,
             text.split('\n').filter((l) => l === '// SHARED-GATES END').length,

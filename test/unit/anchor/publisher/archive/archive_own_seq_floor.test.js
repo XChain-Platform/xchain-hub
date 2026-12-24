@@ -288,11 +288,11 @@ describe('StateAnchorPublisher: archive publish against an older same-content he
         for(const payload of sent.slice(1)) expect(payload.split('|')[2]).to.equal(String(ROUND_SEQ));
     });
 
-    it('still skips a chunk already present under the seq it is addressed to', async function () {
+    it('still skips a chunk already present under the signed round seq', async function () {
         const sent = [];
-        const pub = mkPublishPub(() => olderHead([0, 1]));
+        const pub = mkPublishPub(() => Object.assign(olderHead([0, 1]), { match_batch_seq: ROUND_SEQ }));
         await pub.publishArchive(mkRound(sent));
-        expect(sent.map(p => p.split('|').slice(1, 4).join('|'))).to.deep.equal(['2|' + OLDER_SEQ + '|2']);
+        expect(sent.map(p => p.split('|').slice(1, 4).join('|'))).to.deep.equal(['2|' + ROUND_SEQ + '|2']);
     });
 });
 

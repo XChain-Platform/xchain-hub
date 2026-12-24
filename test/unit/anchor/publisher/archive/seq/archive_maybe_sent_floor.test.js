@@ -35,6 +35,7 @@ function foldPublisher(result, stampError){
     pub.standsDownFromBundle = () => false;
     pub.bundleHeldByIntent = async () => false;
     pub.findExistingBundle = async () => null;
+    pub.getLiveArchiveIntent = async () => null;
     pub.collectFoldArchive = async () => ({ result: Promise.resolve({ cp: CP, batchSeq: SEQ, headChars: 1 }) });
     pub.armFoldArchiveRound = () => {};
     pub.collectBundleAttestation = async () => ({ attested: false, attestSigs: [] });

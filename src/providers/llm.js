@@ -86,8 +86,9 @@ const spend     = new SpendAudit({ hubConfig, logger, SpendGuard, resolveLlmVend
 const metaGates = new MetaGates({ logger, settings });
 const judge     = new JudgeAgreement({ logger, settings, spend, metaGates });
 const cliFallbackLogged = new Set();
+const soleInstructionFallbackLogged = new Set();
 const transportDeps = { runClaudePrint, runCodexExec, settings, _tokenUsage,
-    callAnthropic, logger, cliFallbackLogged };
+    callAnthropic, logger, cliFallbackLogged, soleInstructionFallbackLogged };
 
 exports.armSpendGuard = (cfg, persist) => spend.armSpendGuard(cfg, persist);
 exports.spendStats = (now) => spend.spendStats(now);
@@ -140,6 +141,7 @@ exports._vendorOfModel = vendorOfModel;
 exports._setConfig = (def) => settings.setConfig(def);
 exports._CONSUMED_CONFIG_KEYS = LlmSettings.CONSUMED_CONFIG_KEYS;
 exports._resetUnconsumedWarnState = () => settings.resetUnconsumedWarnState();
+exports.runLlmDispatchForTest = runLlmDispatch;
 
 // Issue an LLM call against the user-supplied prompt envelope.
 // Returns { body: Buffer(response_text_utf8), meta: <model_used> }.
@@ -297,6 +299,18 @@ async function runLlmDispatch({ prompt, system, systemIsSoleInstruction, model, 
     const call = { prompt, model, maxTokens, temperature, timeoutMs, _usage };
     if (auth.transport === 'openai_api') return dispatchOpenAi(transportDeps, call, auth, sys, jsonMode);
     if (auth.transport === 'codex_spawn') {
+        if (systemIsSoleInstruction && sys) {
+            if (!soleInstructionFallbackLogged.has(vendor)) {
+                soleInstructionFallbackLogged.add(vendor);
+                logger.warn('llm: Codex CLI has no sole-instruction system channel; using the OpenAI API when configured');
+            }
+            if (auth.apiFallback)
+                return dispatchOpenAi(transportDeps, call, auth.apiFallback, sys, jsonMode);
+            const err = new Error('llm: codex_spawn cannot carry a sole-instruction system block; configure an OpenAI API key or use another judge vendor');
+            err.kind = 'vendor_config';
+            err.transient = false;
+            throw err;
+        }
         return dispatchCliAuthFallback(transportDeps, 'openai', auth,
             () => dispatchCodexSpawn(transportDeps, call, auth, sys),
             (fallback) => dispatchOpenAi(transportDeps, call, fallback, sys, jsonMode));

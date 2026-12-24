@@ -28,10 +28,20 @@
  *
  *   walletSign(psbtHex) → Promise<txHex>     REQUIRED: sign a PSBT with the
  *                                            DOGE_ADDRESS private key
- *   broadcast(payload, { chain })            optional: replaces the default
- *                       → Promise<{txid}>    encoder build/sign/broadcast pipeline;
+ *   broadcast(payload, { chain, beforeBroadcast })
+ *                       → Promise<{txid}>    optional: replaces the default
+ *                                            encoder build/sign/broadcast pipeline;
  *                                            `chain` names the rail the calling
- *                                            publisher settles on
+ *                                            publisher settles on. When
+ *                                            `beforeBroadcast` is given, await it with
+ *                                            every signed tx hex in send order before
+ *                                            the first is sent, and send nothing if it
+ *                                            throws: it is how a lost reply is later
+ *                                            matched to its transaction
+ *   callsBeforeBroadcast: true               optional: declares that broadcast() keeps
+ *                                            the beforeBroadcast rule above. Without it a
+ *                                            hub killed while publishing an archive cannot
+ *                                            tell that nothing was sent, and holds
  *   getBalance()        → Promise<number>    optional: publisher low-balance checks
  *   chains: ['DOGE']                         optional: the coins this module can
  *                                            sign for; absent means DOGE only
@@ -94,6 +104,21 @@ function readDeclaredChains(mod, modulePath, defaultChains){
     return out;
 }
 
+// The options one broadcast hands the module: the rail, and the caller's beforeBroadcast
+// when it passed one. Other callers pass their own second argument, which stays private.
+function broadcastOptions(chain, opts){
+    const out = chain === undefined ? {} : { chain };
+    if(opts && typeof opts.beforeBroadcast === 'function') out.beforeBroadcast = opts.beforeBroadcast;
+    return out;
+}
+
+// One broadcast hook, carrying the module's declaration that it saves before it sends.
+function broadcastHook(mod, chain){
+    const hook = (payload, opts) => mod.broadcast(payload, broadcastOptions(chain, opts));
+    hook.callsBeforeBroadcast = mod.callsBeforeBroadcast === true;
+    return hook;
+}
+
 // Validate an already-required signer module and build the hooks object.
 // Split out of loadSignerHooks so a test can drive the real reference template
 // (docs/examples/doge-signer.example.js, which cannot be require()d without operator
@@ -112,10 +137,10 @@ function buildSignerHooks(mod, modulePath, defaultChains){
         source:       modulePath,
         chains:       chains,
         walletSignFn: (psbtHex) => mod.walletSign(psbtHex),
-        broadcastFn:  canBroadcast ? ((payload) => mod.broadcast(payload)) : null,
+        broadcastFn:  canBroadcast ? broadcastHook(mod, undefined) : null,
         // A module declaring two chains has one broadcast export, so each wiring
         // site hands it the rail it settles on; a one-chain module may ignore it.
-        broadcastFor: canBroadcast ? ((chain) => (payload) => mod.broadcast(payload, { chain: chain })) : null,
+        broadcastFor: canBroadcast ? ((chain) => broadcastHook(mod, chain)) : null,
         getBalanceFn: (typeof mod.getBalance === 'function') ? (() => mod.getBalance()) : null
     };
 }

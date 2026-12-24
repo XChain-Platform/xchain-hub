@@ -14,143 +14,20 @@
 // pinned in StateAnchorPublisher.anchor-intent.test.js.
 //
 // publishArchive broadcasts a v1 head plus N v2 chunks and only afterwards stamps the
-// source rows (backfillBatch). It passes NO existsCheck, because the archive path has
-// no mined-state query surface at all (getanchoraction serves CHECKPOINT_VERSIONS
-// only), so everything that knew a send had gone out lived in memory. A crash between
-// an accepted send and the back-fill therefore left every row still matching the
-// pending selectors with nothing recording that DOGE had paid, and the next flush
-// rebuilt the whole batch under a FRESH seq and re-paid for the head and every chunk.
+// source rows. The mined-state lookup keys on the CRC, which commits to batch_seq, so a
+// redraw cannot find the old head. The intent now saves the original lookup identity,
+// chunks and row ids so a restart finishes that seq before drawing another.
 //
-// These pin the anchor_published_archives marker: the per-network hold (the rebuild
-// draws a new seq, so a per-batch_seq marker could never match the round it must stop),
-// the arm-before-send ordering, the settle-on-completion release, and the withdraw/keep
-// split between a definitive pre-send failure and an ambiguous send.
+// These pin the per-network hold, the arm-before-send ordering, durable recovery, the
+// settle-on-completion release, and the definitive-versus-ambiguous withdrawal split.
 
 const { expect }           = require('chai');
-const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
-const ValidatorIdentity    = require('../../../../../src/validators/identity');
-const { DB_METHODS } = require('../../../../helpers/mockHub.js');
-
-const BLOCK = 100;
-const CP_ROW = {
-    id: 1, chain: 'BTC', network: 'regtest', block_index: 500, block_hash: 'c0'.repeat(32),
-    ledger_hash: 'a1'.repeat(32), actions_hash: 'b2'.repeat(32), contract_hash: 'c3'.repeat(32),
-    checkpoint_seq: BLOCK, snapshot_block: BLOCK, state_root: null, block_merkle_root: null
-};
-const MATCH_ROW = {
-    id: 1, match_id: 'm'.repeat(64), snapshot_block: BLOCK, network: 'regtest',
-    a_chain: 'BTC', a_action_index: 1, a_kind: 'swap', a_tick: 'AAA', a_amount: '1',
-    a_filled_before: '0', a_ownership: 0, a_payout_addr: 'addrA',
-    b_chain: 'DOGE', b_action_index: 2, b_kind: 'swap', b_tick: 'BBB', b_amount: '2',
-    b_filled_before: '0', b_ownership: 0, b_payout_addr: 'addrB',
-    effective_time: 10, finalizing_view: 0, validator_signatures: '[]', status: 'settled'
-};
+const {
+    BLOCK, ARCHIVE_ROWS, DB_METHODS, noUtxosNeverSent, mkDb, mkPub, mkRound,
+    seedSavedIntent, prepareResume, sqlHits, live
+} = require('./helpers/archive_intent_harness.js');
 
 // A pre-send failure as the built-in pipeline reports it: tagged neverSent.
-function noUtxosNeverSent() {
-    return Object.assign(new Error('no UTXOs available for Dpub1'), { neverSent: true });
-}
-
-// A db double that records every statement and keeps a real in-memory
-// anchor_published_archives table, so the hold/settle semantics are exercised through
-// the SQL the publisher actually issues rather than through a stubbed return value.
-// Any other SELECT is answered from `rows` by SQL fragment (the archive-suite idiom).
-function mkDb(opts){
-    opts = opts || {};
-    const seen     = [];
-    const archives = opts.archives || [];
-    const rows     = opts.rows || {};
-    return { ...DB_METHODS,
-        seen: seen,
-        archives: archives,
-        async doQuery(sql, params){
-            params = params || [];
-            seen.push({ sql: sql, params: params });
-            if(opts.failArchiveReads && sql.indexOf('FROM anchor_published_archives') !== -1)
-                throw new Error('db down');
-            if(sql.indexOf('SELECT network, batch_seq') === 0 && sql.indexOf('anchor_published_archives') !== -1){
-                return archives.filter(r => r.network === params[0] && r.settled_at == null)
-                               .sort((a, b) => new Date(b.intent_at) - new Date(a.intent_at))
-                               .slice(0, 1);
-            }
-            if(sql.indexOf('INSERT INTO anchor_published_archives') !== -1){
-                let row = archives.find(r => r.network === params[0] && r.batch_seq === params[1]);
-                if(!row){ row = { network: params[0], batch_seq: params[1] }; archives.push(row); }
-                row.intent_at = new Date(); row.sent_at = null; row.txid = null; row.settled_at = null;
-                return [];
-            }
-            if(sql.indexOf('UPDATE anchor_published_archives SET txid') !== -1){
-                for(let r of archives)
-                    if(r.network === params[1] && r.batch_seq === params[2]){ r.txid = params[0]; r.sent_at = new Date(); }
-                return [];
-            }
-            if(sql.indexOf('UPDATE anchor_published_archives SET settled_at') !== -1){
-                for(let r of archives)
-                    if(r.network === params[0] && r.batch_seq === params[1] && r.sent_at != null) r.settled_at = new Date();
-                return [];
-            }
-            if(sql.indexOf('DELETE FROM anchor_published_archives') !== -1){
-                for(let i = archives.length - 1; i >= 0; i--){
-                    let r = archives[i];
-                    if(r.network === params[0] && r.batch_seq === params[1] && r.sent_at == null) archives.splice(i, 1);
-                }
-                return [];
-            }
-            for(let frag of Object.keys(rows)) if(sql.indexOf(frag) !== -1) return rows[frag];
-            return [];
-        }
-    };
-}
-
-// A publisher wired so the archive path reaches its broadcast decision with the
-// election, attestation and reward machinery out of the way.
-function mkPub(db){
-    const identity = new ValidatorIdentity('11'.repeat(32));
-    const pub = new StateAnchorPublisher({
-        db: db, network: 'regtest', p2pConfig: {},
-        getIdentity: () => identity,
-        getPeerManager: () => ({ on(){}, removeListener(){}, broadcast(){} }),
-        rewardTracker: { anchorReward: '10.00000000', resolveSourceByPubkey: async (pk) => 'src_' + pk.substring(0, 8) },
-        resolveBtcLatestBlock: async () => BLOCK
-    });
-    pub.chunkRetryDelayMs     = 1;
-    pub.ambiguousPollDelayMs  = 1;
-    pub.ambiguousPollAttempts = 1;
-    pub.peerManager           = null;                     // skips the XANC_FINALIZED announce
-    pub.getActiveOraclePublishPubkeys = async () => [identity.getPubkeyHex().toLowerCase()];
-    pub.getArchivePublishPubkeys = block => pub.getActiveOraclePublishPubkeys(block);   // regtest elects on archive_publish, equal to this set with no rolled epoch
-    pub.recordReward         = () => {};
-    pub.runArchiveAttestationRound = async () => ({ met: false, sigs: [] });   // legacy v1, no quorum needed
-    return { pub: pub, identity: identity };
-}
-
-// A round shaped exactly like the one startArchiveRound hands to publishArchive,
-// single-member signing set (so the on-chain-validity gate short-circuits true).
-function mkRound(pub, identity, broadcastFn, batchSeq){
-    const cp        = pub.cpFromRow(CP_ROW);
-    const canonical = pub.archiveCanonical(cp, batchSeq, 1, 'deadbeef', 1);
-    return {
-        cp: cp, batchSeq: batchSeq, crc: 'deadbeef', count: 1, canonical: canonical,
-        b64: 'x', chunks: ['x'],
-        signer: { broadcastFn: broadcastFn },
-        quorum: 1, weighted: false,
-        matchIds: [{ match_id: MATCH_ROW.match_id, status: 'finalized' }],
-        callIds: [], rewardIds: [],
-        validators: [{ pubkey: identity.getPubkeyHex().toLowerCase(), source: 'src', weight: '1' }],
-        signatures: new Map([[identity.getPubkeyHex().toLowerCase(), identity.sign(canonical)]]),
-        done: true, timer: null
-    };
-}
-
-const ARCHIVE_ROWS = {
-    'FROM cross_chain_matches WHERE network = ? AND (batch_seq IS NULL': [MATCH_ROW],
-    'FROM state_checkpoints':                           [CP_ROW],
-    'COALESCE(GREATEST(':                               [{ next_seq: 7 }]
-};
-
-function sqlHits(db, needle){ return db.seen.filter(q => q.sql.indexOf(needle) !== -1); }
-const live    = (extra) => Object.assign({ network: 'regtest', batch_seq: 3, txid: null, intent_at: new Date(), sent_at: null, settled_at: null }, extra || {});
-
 describe('StateAnchorPublisher: durable at-most-once archive intent', function () {
 
     registerArchiveMarkerTests();
@@ -162,14 +39,15 @@ describe('StateAnchorPublisher: durable at-most-once archive intent', function (
 function registerArchiveMarkerTests() {
 
     describe('marker statements', function () {
-        it('arms intent with a window-refreshing upsert that clears the prior outcome', async function () {
+        it('arms an unsent intent without clearing a sent outcome in the upsert race', async function () {
             const db = mkDb();
             await mkPub(db).pub.recordArchiveIntent('regtest', 7);
             const q = sqlHits(db, 'INSERT INTO anchor_published_archives')[0];
-            expect(q.sql).to.contain('ON DUPLICATE KEY UPDATE intent_at = CURRENT_TIMESTAMP');
-            expect(q.sql).to.contain('sent_at = NULL');
-            expect(q.sql).to.contain('settled_at = NULL');
-            expect(q.params).to.deep.equal(['regtest', 7]);
+            expect(q.sql).to.contain('intent_at = IF(sent_at IS NULL, CURRENT_TIMESTAMP, intent_at)');
+            expect(q.sql).to.contain('txid = IF(sent_at IS NULL, NULL, txid)');
+            expect(q.sql).to.contain('settled_at = IF(sent_at IS NULL, NULL, settled_at)');
+            expect(q.sql).to.contain('resume_json = IF(sent_at IS NULL, VALUES(resume_json), resume_json)');
+            expect(q.params).to.deep.equal(['regtest', 7, null, null]);
         });
 
         it('reads only UNSETTLED intents for the network, newest first', async function () {
@@ -269,13 +147,14 @@ function registerArchiveStartOutcomeTests() {
             expect(sqlHits(db, 'COALESCE(GREATEST(')).to.have.length(0);   // no seq drawn, no co-sign round opened
         });
 
-        it('proceeds past the hold once the intent ages past the TTL', async function () {
+        it('keeps holding past the TTL while nothing shows what became of the head', async function () {
             const db = mkDb({ rows: ARCHIVE_ROWS, archives: [live({ intent_at: new Date(Date.now() - 60000) })] });
             const { pub } = mkPub(db);
             pub.anchorIntentTtlMs = 1000;
             const out = await pub.startArchiveRound({ broadcastFn: async () => ({ txid: 'fresh' }) }, BLOCK);
-            expect(out).to.not.equal('intent_held');
-            expect(sqlHits(db, 'COALESCE(GREATEST(')).to.have.length(1);
+            expect(out).to.equal('intent_held');
+            expect(sqlHits(db, 'COALESCE(GREATEST(')).to.have.length(0);
+            expect(pub.getAnchorStats().archiveHold).to.include({ batchSeq: 3, reason: 'search_failed', needsOperator: true });
         });
 
         it('proceeds when the only marker for the network is settled', async function () {
@@ -356,10 +235,20 @@ function registerArchivePublishTests() {
 }
 
 function registerArchiveCrashTests() {
-
     // The accepted-but-unacked window end to end: the process dies
     // before backfillBatch, and the next flush must NOT rebuild and re-pay.
     describe('crash after an accepted archive send', function () {
+        registerArchiveCrashStartCases();
+        registerArchiveCrashOutcomeCases();
+    });
+}
+
+function registerArchiveCrashStartCases(){
+    registerAmbiguousRestartCase();
+    registerSavedBatchResumeCase();
+}
+
+function registerAmbiguousRestartCase(){
         it('does not rebuild and re-broadcast the batch on the next flush', async function () {
             const db = mkDb({ rows: ARCHIVE_ROWS });
             const { pub, identity } = mkPub(db);
@@ -378,5 +267,129 @@ function registerArchiveCrashTests() {
             expect(out).to.equal('intent_held');
             expect(broadcasts, 'no second archive was paid for').to.equal(1);
         });
-    });
+}
+
+function registerSavedBatchResumeCase(){
+        it('resumes the saved batch after TTL without redrawing or publishing a second head', async function () {
+            const db = mkDb({ rows: ARCHIVE_ROWS });
+            const first = mkPub(db);
+            const sent = [];
+            const round = mkRound(first.pub, first.identity, async payload => {
+                sent.push(payload);
+                return { txid: 'first-head' };
+            }, 7, ['head-body', 'chunk-one', 'chunk-two']);
+            first.pub.broadcastArchiveChunks = async () => { throw new Error('process stopped after head'); };
+            try { await first.pub.publishArchive(round); } catch(e){ /* restart below */ }
+            expect(sent).to.have.length(1);
+            expect(db.archives[0].resume_json).to.be.a('string');
+            db.archives[0].intent_at = new Date(Date.now() - 60000);
+
+            const restarted = mkPub(db).pub;
+            restarted.anchorIntentTtlMs = 1;
+            restarted.dogeAddress = 'Dpub1';
+            restarted.indexers = { DOGE: { url: 'http://indexer.invalid' } };
+            let lookups = 0;
+            restarted.indexerCall = async (coin, method, params) => {
+                expect(coin).to.equal('DOGE');
+                expect(method).to.equal('getarchiveanchor');
+                if(params.batch_crc32 !== 'deadbeef') return { exists: false };
+                lookups++;
+                if(lookups > 1) throw new Error('indexer became unavailable after the resume snapshot');
+                return {
+                    exists: true, status: 'valid', txid: 'first-head', match_batch_seq: 7,
+                    total_chunks: 3, chunks_present: [0, 1]
+                };
+            };
+            const resumedSends = [];
+            const outcome = await restarted.startArchiveRound({ broadcastFn: async payload => {
+                resumedSends.push(payload);
+                return { txid: 'chunk-' + resumedSends.length };
+            } }, BLOCK);
+
+            expect(outcome).to.equal('published');
+            expect(resumedSends).to.have.length(1);
+            expect(String(resumedSends[0])).to.match(/^ANCHOR\|2\|7\|2\|/);
+            expect(sqlHits(db, 'COALESCE(GREATEST('), 'resume happens before a fresh seq is drawn').to.have.length(0);
+            expect(db.archives[0].settled_at).to.not.equal(null);
+        });
+}
+
+function registerArchiveCrashOutcomeCases(){
+    registerUndeterminedResumeCase();
+    registerAbsentResumeCase();
+    registerInvalidResumeCase();
+}
+
+function registerUndeterminedResumeCase(){
+        it('holds an expired saved batch when its chain lookup is undetermined', async function () {
+            const db = mkDb({ rows: ARCHIVE_ROWS });
+            const first = mkPub(db);
+            const round = mkRound(first.pub, first.identity, async () => ({ txid: 'first-head' }),
+                                  7, ['head-body', 'chunk-one']);
+            first.pub.broadcastArchiveChunks = async () => { throw new Error('process stopped after head'); };
+            try { await first.pub.publishArchive(round); } catch(e){ /* restart below */ }
+            db.archives[0].intent_at = new Date(Date.now() - 60000);
+
+            const restarted = mkPub(db).pub;
+            restarted.anchorIntentTtlMs = 1;
+            restarted.dogeAddress = 'Dpub1';
+            restarted.indexers = { DOGE: { url: 'http://indexer.invalid' } };
+            restarted.indexerCall = async () => { throw new Error('indexer offline'); };
+            let broadcasts = 0;
+            const outcome = await restarted.startArchiveRound({ broadcastFn: async () => {
+                broadcasts++;
+                return { txid: 'must-not-send' };
+            } }, BLOCK);
+
+            expect(outcome).to.equal('intent_held');
+            expect(broadcasts).to.equal(0);
+            expect(sqlHits(db, 'COALESCE(GREATEST('), 'no redraw while identity is unreadable').to.have.length(0);
+            expect(db.archives[0].settled_at).to.equal(null);
+        });
+}
+
+function registerAbsentResumeCase(){
+        it('holds a saved intent when the indexer shows no mined head, which proves nothing', async function () {
+            const { db, marker } = await seedSavedIntent();
+            const restarted = mkPub(db).pub;
+            restarted.dogeAddress = 'Dpub1';
+            restarted.indexers = { DOGE: { url: 'http://indexer.invalid' } };
+            restarted.indexerCall = async () => ({ exists: false });
+            let broadcasts = 0;
+
+            const outcome = await restarted.resumeArchiveIntent(marker, { broadcastFn: async () => {
+                broadcasts++;
+                return { txid: 'must-not-send' };
+            } });
+
+            expect(outcome).to.equal('held');
+            expect(broadcasts).to.equal(0);
+            expect(db.archives).to.have.length(1);
+            expect(db.archives[0].settled_at).to.equal(null);
+        });
+}
+
+function registerInvalidResumeCase(){
+        it('settles an invalid saved head as partial without publishing its chunks', async function () {
+            const { db, marker } = await seedSavedIntent(['head-body', 'chunk-one', 'chunk-two']);
+            const restarted = mkPub(db).pub;
+            restarted.dogeAddress = 'Dpub1';
+            restarted.indexers = { DOGE: { url: 'http://indexer.invalid' } };
+            restarted.indexerCall = async () => ({
+                exists: true, status: 'invalid: wrapper quorum', txid: 'first-head',
+                match_batch_seq: 7, total_chunks: 3, chunks_present: [0]
+            });
+            let broadcasts = 0;
+
+            const outcome = await restarted.resumeArchiveIntent(marker, { broadcastFn: async () => {
+                broadcasts++;
+                return { txid: 'must-not-send' };
+            } });
+
+            expect(outcome).to.equal('resumed');
+            expect(broadcasts).to.equal(0);
+            const backfill = sqlHits(db, 'UPDATE cross_chain_matches SET batch_seq')[0];
+            expect(backfill.params).to.include('__partial__');
+            expect(db.archives[0].settled_at).to.not.equal(null);
+        });
 }

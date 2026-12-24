@@ -47,13 +47,23 @@ module.exports = {
     // 'reorg:rollback-failed'), or with a rollbackCancelled error when stop() ends it.
     async driveRollback(rollback) {
         const epoch = this._rollbackRetryEpoch;
-        for (let attempt = 1; ; attempt++) {
+        let attempt = 1;
+        for (;;) {
             // Another path (a re-report, a later round) may have applied it meanwhile.
             if (attempt > 1 && this.processed.has(rollback.reorgId)) return;
             try {
                 await this.applyRollback(rollback);
                 return;
             } catch (err) {
+                if (err && err.code === 'DB_CIRCUIT_OPEN') {
+                    logger.warn(nodeUtil.format('Reorg: database breaker is open while applying rollback for %s; waiting for its retry window:',
+                        rollback.reorgId, err.message));
+                    if (await this.waitRollbackRetryAt(err.retryAt, epoch)) {
+                        if (this.processed.has(rollback.reorgId)) return;
+                        continue;
+                    }
+                    throw this.rollbackCancelledError(rollback.reorgId);
+                }
                 if (attempt >= this.rollbackRetryAttempts) {
                     this.reportRollbackExhausted(rollback, attempt, err);
                     throw err;
@@ -61,12 +71,17 @@ module.exports = {
                 logger.warn(nodeUtil.format('Reorg: rollback attempt %d of %d for %s failed, retrying:',
                     attempt, this.rollbackRetryAttempts, rollback.reorgId, err && err.message));
                 if (!(await this.waitRollbackRetry(attempt, epoch))) {
-                    const cancelled = new Error('rollback retry for ' + rollback.reorgId + ' cancelled by stop');
-                    cancelled.rollbackCancelled = true;
-                    throw cancelled;
+                    throw this.rollbackCancelledError(rollback.reorgId);
                 }
+                attempt++;
             }
         }
+    },
+
+    rollbackCancelledError(reorgId) {
+        const cancelled = new Error('rollback retry for ' + reorgId + ' cancelled by stop');
+        cancelled.rollbackCancelled = true;
+        return cancelled;
     },
 
     reportRollbackExhausted(rollback, attempts, err) {
@@ -82,8 +97,17 @@ module.exports = {
     // Resolves true after the backoff, false when stop() cancelled it or ran since
     // this rollback's first attempt.
     waitRollbackRetry(attempt, epoch) {
-        if (epoch !== this._rollbackRetryEpoch) return Promise.resolve(false);
         const delay = this.rollbackRetryBaseMs * 2 ** (attempt - 1);
+        return this.waitRollbackDelay(delay, epoch);
+    },
+
+    waitRollbackRetryAt(retryAt, epoch) {
+        const delay = Math.max(1, Number(retryAt) - Date.now());
+        return this.waitRollbackDelay(Number.isFinite(delay) ? delay : 1, epoch);
+    },
+
+    waitRollbackDelay(delay, epoch) {
+        if (epoch !== this._rollbackRetryEpoch) return Promise.resolve(false);
         return new Promise(resolve => {
             const wait = { resolve };
             wait.timer = setTimeout(() => {

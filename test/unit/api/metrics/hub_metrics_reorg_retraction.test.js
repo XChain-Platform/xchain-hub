@@ -23,6 +23,7 @@ const REORG_COUNTERS = [
     ['_followerRoundTimeouts', 'xchain_reorg_follower_round_timeouts_total', 5],
     ['_rollbacksExecuted', 'xchain_reorg_rollbacks_executed_total', 7],
     ['_rollbackFailures', 'xchain_reorg_rollback_failures_total', 2],
+    ['_disputedRereadGaps', 'xchain_reorg_disputed_reread_gaps_total', 4],
     ['_selfVerifyAbstains', 'xchain_reorg_self_verify_abstains_total', 11]
 ];
 

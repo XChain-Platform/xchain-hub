@@ -25,6 +25,7 @@ const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { serialPass } = require('./drain_serial.js');
 const { archiveTermActive, judgeDrainAnchors } = require('./deferred_drain/archive_fold_term.js');
 const { isPinnedEntry, legacyPinGateState, judgeWithLegacyPin } = require('./legacy_reward_pin.js');
+const { markerWireActive } = require('./bundle/marker_wire.js');
 const { judgeWithReplayNodeClass } = require('./deferred_drain/replay_node_class.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -59,18 +60,25 @@ module.exports = {
     // consensus_state until the drain settles it, and start() restores the queue from
     // there (reward_journal/journal.js), so a restart inside the window forfeits nothing.
     deferRewardAttestation(e){
-        if(!e || !ar.isAnchorRewardDeriveActive(Number(e.snapshotBlock), e.network)) return;   // gate INERT: no rows exist at all
-        if(!e.txid || !e.publisher || !Array.isArray(e.attestSigs) || e.attestSigs.length === 0) return;
+        if(!e || !ar.isAnchorRewardDeriveActive(Number(e.snapshotBlock), e.network))
+            return Promise.resolve(true);   // gate INERT: no rows exist at all
+        if(!e.txid || !e.publisher || !Array.isArray(e.attestSigs) || e.attestSigs.length === 0)
+            return Promise.resolve(true);
         let key = [e.rewardType, String(e.roundReference), String(e.snapshotBlock),
                    String(e.publisher), String(e.txid)].join('|');
-        if(this._deferredRewardAttest.has(key)) return;
+        if(this._deferredRewardAttest.has(key)){
+            const entry = this._deferredRewardAttest.get(key);
+            const pending = this.rewardJournalWrites().get(key);
+            if(!pending) return this.persistDeferredRewardAttest(key, entry);
+            return pending.then(ok => ok || this.persistDeferredRewardAttest(key, entry));
+        }
         // A peer relay can never evict a local publish reward. When a local entry needs
         // room, prefer the oldest relay and retain the prior local-only fallback.
         if(this._deferredRewardAttest.size >= this.announceQueueMax){
             if(!e.federate){
                 logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' +
                             this.announceQueueMax + '); refused relayed entry ' + key);
-                return;
+                return Promise.resolve(true);
             }
             let oldest = [...this._deferredRewardAttest].find(([, entry]) => !entry.federate);
             oldest = oldest ? oldest[0] : this._deferredRewardAttest.keys().next().value;
@@ -80,10 +88,11 @@ module.exports = {
         }
         let entry = Object.assign({}, e, { at: Date.now() });
         this._deferredRewardAttest.set(key, entry);
-        this.persistDeferredRewardAttest(key, entry);
+        const persisted = this.persistDeferredRewardAttest(key, entry);
         logger.info('StateAnchorPublisher: reward attestation ' + e.rewardType + '/' + e.roundReference +
                     ' held until anchor ' + e.txid + ' is ' + this.dogeConfirmations + ' deep on DOGE (' +
                     this._deferredRewardAttest.size + ' pending)');
+        return persisted;
     },
 
     // The anchor-attest rail's QUEUE-DRAIN RULE for the height watermark.
@@ -181,7 +190,8 @@ module.exports = {
         let expect = {
             rewardType: e.rewardType, network: e.network, publisher: e.publisher,
             roundReference: Number(e.roundReference), snapshotBlock: Number(e.snapshotBlock),
-            minConfirmations: (minConfirmations != null) ? Number(minConfirmations) : this.dogeConfirmations
+            minConfirmations: (minConfirmations != null) ? Number(minConfirmations) : this.dogeConfirmations,
+            markerSections: markerWireActive(e.network, e.snapshotBlock)
         };
         if(String(expect.rewardType) === 'anchor_archive' && archiveTermActive(String(expect.network || ''), 'BTC', expect.snapshotBlock)) return 'rejected';
         const judge = (rows, wanted) => judgeWithLegacyPin(this, rows, wanted, screenLegacy, judgeDrainAnchors, logger);

@@ -109,6 +109,11 @@ module.exports = {
     // keeps working, but a signer for another chain MUST declare it.
     chains: ['DOGE'],
 
+    // Tells the hub that broadcast() below awaits beforeBroadcast before every first send.
+    // Declare it only while that is true: the hub then reads an archive with nothing saved
+    // as never sent.
+    callsBeforeBroadcast: true,
+
     // Full publish pipeline for a raw wire payload string → { txid }.
     // Mirrors sdk lifecycleManager.submitAction's encode/sign/broadcast +
     // P2SH phase-2 reveal, minus the action-composition step (the hub hands
@@ -121,7 +126,11 @@ module.exports = {
     // phase 1 is on chain and its reveal did not go out, and no tag on a phase-1
     // broadcast failure, which the hub classifies from the error itself. Any
     // replacement signer that runs a multi-phase pipeline owes the caller the same.
-    async broadcast(payload) {
+    //
+    // The hub passes beforeBroadcast for a payload it must never pay for twice. Await it
+    // with the signed transactions before the first is sent. If a reply is then lost, the
+    // hub can look the exact transaction up instead of holding its next archive.
+    async broadcast(payload, { beforeBroadcast } = {}) {
         const encoder = sdk.requireEncoder();
 
         const txParams = { data: payload, pubkey: ADDRESS, change: ADDRESS,
@@ -193,6 +202,8 @@ module.exports = {
                 });
                 spendSigned = sdk.wallet.signRevealPsbt(spendResult.psbt, WIF);
             }
+            if (beforeBroadcast)
+                await beforeBroadcast(twoPhase ? [signed.txHex, spendSigned.txHex] : [signed.txHex]);
         } catch (err) {
             throw tagFailure(err, 'doge-signer: publish failed before any broadcast: ', { neverSent: true });
         }

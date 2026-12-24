@@ -87,7 +87,6 @@ const SpendGuard        = require('../lib/spend_guard.js');
 const { bftQuorumOrSingle } = require('../lib/bft_quorum.js');
 const { resolveQuorumNetwork } = require('./quorum_network.js');
 const { isAmbiguousSendError } = require('../lib/guards/idempotent_broadcast.js');
-const { sumUtxosCoins, summarizeUtxoConfirmations } = require('../lib/utxo_balance.js');
 const { forwardableUtxos } = require('../lib/encoder/encoder_utxo_forward.js');
 const { signReconciled }         = require('../lib/guards/psbt_intent_guard.js');
 const { abandonBuild }           = require('../lib/encoder/encoder_reservation.js');
@@ -143,6 +142,9 @@ const archiveRootObservedMethods   = require('./publisher/archive/root/root_obse
 const archiveVerifyMethods         = require('./publisher/archive/verify.js');
 const archiveQuarantineMethods     = require('./publisher/archive/quarantine.js');
 const archivePublishMethods        = require('./publisher/archive/publish.js');
+const archiveResumeMethods         = require('./publisher/archive/resume.js');
+const archiveSendResolveMethods    = require('./publisher/archive/send/resolve.js');
+const { signedIdentityMethods }    = require('./publisher/archive/send/signed_identity.js');
 const archiveFinalizedMethods      = require('./publisher/archive/finalized.js');
 const archiveFinalizedApplyMethods = require('./publisher/archive/finalized_apply.js');
 const archiveObservedMethods       = require('./publisher/archive/observed.js');
@@ -152,6 +154,7 @@ const archiveRootStoreMethods      = require('./publisher/archive/root/root_stor
 const archiveRootMirrorMethods     = require('./publisher/archive/root/root_mirror.js');
 const signerMethods                = require('./publisher/signers.js');
 const broadcastMethods             = require('./publisher/broadcast.js');
+const confirmedInputMethods        = require('./publisher/broadcast/confirmed_input.js');
 const intentMethods                = require('./publisher/intents.js');
 const anchorStampSweepMethods      = require('./publisher/maintenance/anchor_stamp_sweep.js');
 const optionMethods                = require('./publisher/options.js');
@@ -246,25 +249,6 @@ class StateAnchorPublisher {
         }
     }
 
-    // Per-broadcast confirmed-input check, BEFORE anything is built or signed, and
-    // it records the reserve reading it took on the way past.
-    // The flush-level gate saw the wallet before this pass started spending;
-    // several anchors go out back-to-back from one wallet, and the last
-    // confirmed output can be gone by the second one. Typed so the caller can
-    // treat it as a deferral rather than a failed publish.
-    refuseWhenNoConfirmedInput(utxos, allowUnconfirmed){
-        if(!allowUnconfirmed && Array.isArray(utxos)){
-            let summary = summarizeUtxoConfirmations(utxos, 1);
-            this.lastUtxoReserve = { total: summary.total, confirmed: summary.confirmed,
-                                     unconfirmed: summary.unconfirmed, known: summary.known, at: summary.at };
-            if(summary.known && summary.total > 0 && summary.confirmed === 0){
-                let e = new Error('NO_CONFIRMED_UTXO: every spendable output at ' + this.dogeAddress + ' is unconfirmed');
-                e.anchorNoConfirmedUtxo = true;
-                throw e;
-            }
-        }
-    }
-
     async defaultBroadcast(payload, signer, opts){
         signer = signer || this.resolveSigner();
         let txHex;
@@ -322,6 +306,8 @@ class StateAnchorPublisher {
                 payload, who: 'StateAnchorPublisher'
             });
             if(!txHex || typeof txHex !== 'string') throw new Error('wallet sign hook returned invalid tx hex');
+            // The caller's last step before the send; a failure here means nothing was sent.
+            if(opts && opts.beforeBroadcast) await opts.beforeBroadcast([txHex]);
         } catch(e){
             await abandonBuild(signer.encoder, psbtResult, 'StateAnchorPublisher');
             throw e;
@@ -364,6 +350,9 @@ const PART_METHODS = [
     archiveRootSignMethods,
     archiveVerifyMethods,
     archiveQuarantineMethods,
+    archiveResumeMethods,
+    archiveSendResolveMethods,
+    signedIdentityMethods,
     archivePublishMethods,
     archiveFinalizedMethods,
     archiveFinalizedApplyMethods,
@@ -375,6 +364,7 @@ const PART_METHODS = [
     archiveRootMirrorMethods,
     signerMethods,
     broadcastMethods,
+    confirmedInputMethods,
     intentMethods,
     anchorStampSweepMethods,
     optionMethods

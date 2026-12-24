@@ -6,9 +6,21 @@
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
-async function prepareFoldArchive(ctx, group, network, snapshotBlock, active) {
+// A fold carries an archive head too, so an earlier unsettled head must be resolved first.
+// Held: the bundle publishes its checkpoints without an archive.
+async function collectClearFoldArchive(ctx, group, network, signer) {
+    const marker = await ctx.getLiveArchiveIntent(network);
+    if (marker) {
+        if (ctx.archiveRoundIntentHeld(marker, network)) return null;
+        const outcome = await ctx.resolveExpiredArchiveIntent(marker, signer || ctx.resolveSigner());
+        if (outcome !== 'released') return null;
+    }
+    return ctx.collectFoldArchive(group, network);
+}
+
+async function prepareFoldArchive(ctx, group, network, snapshotBlock, active, signer) {
     if (!active) return null;
-    const section = await ctx.collectFoldArchive(group, network).catch((error) => {
+    const section = await collectClearFoldArchive(ctx, group, network, signer).catch((error) => {
         logger.warn(
             'StateAnchorPublisher: folded archive preparation failed for ' +
                 network +
@@ -24,8 +36,8 @@ async function prepareFoldArchive(ctx, group, network, snapshotBlock, active) {
     return section;
 }
 
-async function prepareBundleFoldArchive(ctx, group, network, snapshotBlock, active) {
-    if (!active) return prepareFoldArchive(ctx, group, network, snapshotBlock, false);
+async function prepareBundleFoldArchive(ctx, group, network, snapshotBlock, active, signer) {
+    if (!active) return prepareFoldArchive(ctx, group, network, snapshotBlock, false, signer);
     let adoption = null;
     try {
         adoption = await ctx.findExistingBundle(group);
@@ -33,7 +45,7 @@ async function prepareBundleFoldArchive(ctx, group, network, snapshotBlock, acti
         adoption = null;
     }
     if (adoption && adoption.exists && Number(adoption.version) !== 3) return null;
-    return prepareFoldArchive(ctx, group, network, snapshotBlock, true);
+    return prepareFoldArchive(ctx, group, network, snapshotBlock, true, signer);
 }
 
 async function reconcileFoldArchiveAdoption(ctx, archiveSection, result, network) {

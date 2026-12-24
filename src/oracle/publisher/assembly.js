@@ -63,16 +63,12 @@ module.exports = {
         // the signature set against.
         let anchor = parseInt(rounds[rounds.length - 1].btcBlockHeight);
 
-        // Who publishes this window, and whether this hub is it.
-        let election = await this.electWindowPublisher(windowIndex, first, last, anchor, takeover);
-        if (!election || this._stopped) return;
         let signer = this.getBatchSigner();
         if (!signer) {
             logger.warn('OraclePublisher: no OracleBatchSigner available; window [' + first + ',' +
                 last + '] stays unpublished');
             return;
         }
-
         // The proposal covers the WINDOW, not the span this hub happens to hold. A hub
         // that restarted inside its own window holds only part of it, and everything
         // downstream (packing, the anchor, the signing round's own gap fill, every
@@ -82,7 +78,11 @@ module.exports = {
         let exempt = new Set();
         if (!(await this.fillWindowToBounds(signer, first, last, rounds, anchor, exempt))) return;
         anchor = parseInt(rounds[rounds.length - 1].btcBlockHeight);
-
+        // Commit the publisher decision only after filling establishes the wire's true
+        // tail anchor. Follower memo, pruning, and takeover scheduling are side effects,
+        // so none may be derived from a partial window's stale anchor.
+        let election = await this.electWindowPublisher(windowIndex, first, last, anchor, takeover);
+        if (!election || this._stopped) return;
         // The self-check. A window published with a hole in it puts a signed, permanent
         // claim on chain that the missing round did not finalize.
         if (!(await this.windowCoverageComplete(first, last, rounds)) || this._stopped) return;

@@ -73,9 +73,7 @@ module.exports = {
     // set. On met:false the caller publishes NOTHING for this window: the sigs
     // collected so far are returned for observability only, never for a wire.
     async collectBatchSignatures(firstRound, lastRound, btcBlockHeight, rounds, exempt){
-        let first  = parseInt(firstRound);
-        let last   = parseInt(lastRound);
-        let anchor = parseInt(btcBlockHeight);
+        const first = parseInt(firstRound), last = parseInt(lastRound), anchor = parseInt(btcBlockHeight);
         let empty  = { met: false, sigs: [], firstRound: first, lastRound: last, btcBlockHeight: anchor };
 
         if(this._stopped) return empty;
@@ -159,7 +157,6 @@ module.exports = {
         // in-span fill collectBatchSignatures already runs.
         if((last - first + 1) > PRICE_BATCH_MAX_ROUND_COUNT) return true;
         if(!this.identity) return false;
-
         let signingSet;
         try {
             signingSet = await this.resolvePriceSet(anchor);
@@ -169,9 +166,21 @@ module.exports = {
             return false;
         }
         if(this._stopped) return false;
-        let me = this.leaderInSigningSet(signingSet, anchor, first, last);
-        if(me === null || this.peerlessMultiMemberSet(signingSet, anchor, first, last)) return false;
-        return (await this.fillWindowGaps(first, last, rounds, signingSet, me, exempt)) !== null;
+        if(signingSet.length === 0) return false;
+        const me = this.identity.getPubkeyHex().toLowerCase();
+        let held = await this.fillWindowGaps(first, last, rounds, signingSet, me, exempt);
+        if(held === null || this._stopped) return false;
+        // Filling can reveal a later tail anchor with a different capability set.
+        // Resolve that final set once, require this leader there, and give its members
+        // one bounded chance to fill anything the preliminary set could not establish.
+        const finalAnchor = parseInt(rounds[rounds.length - 1].btcBlockHeight);
+        const finalSet = finalAnchor === anchor ? signingSet : await resolveBatchSigningSet.call(this, finalAnchor, first, last);
+        if(finalSet === null || this._stopped) return false;
+        const finalMe = this.leaderInSigningSet(finalSet, finalAnchor, first, last);
+        if(finalMe === null || this.peerlessMultiMemberSet(finalSet, finalAnchor, first, last)) return false;
+        const initialKeys = signingSet.map(v => v.pubkey).join(','), finalKeys = finalSet.map(v => v.pubkey).join(',');
+        if(initialKeys !== finalKeys) held = await this.fillWindowGaps(first, last, rounds, finalSet, finalMe, exempt);
+        return held !== null;
     },
 
     // Add every missing round finalized here or by an answering peer to the proposal

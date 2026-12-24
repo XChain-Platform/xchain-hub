@@ -8,6 +8,7 @@ const { expect } = require('chai');
 const testDb = require('../../helpers/testDb');
 
 const MIGRATION = '2026-11-27-price-snapshots-archive-anchor-stamp.sql';
+const RETIRED_REPAIR = '2026-12-23-price-snapshots-archive-pending-expression.sql';
 const PROOF = '{"batch":{"first_round":41001,"last_round":41001,"btc_block_height":700},"sigs":[]}';
 const PROOF_SHA = crypto.createHash('sha256').update(PROOF).digest('hex');
 const ADMIT = { admit_block_btc: 51, admit_block_ltc: 52, admit_block_doge: 53 };
@@ -38,6 +39,13 @@ async function ageSchema() {
         'archived_batch_block_time <> batch_block_time OR ' +
         'archived_proof_sha <> SHA2(consensus_proof, 256)) STORED, ' +
         'ADD INDEX idx_archive_pending_round (archive_pending, round_number)');
+}
+
+async function ageBootDriftedSchema() {
+    await ageSchema();
+    await db.doQuery('ALTER TABLE price_snapshots ADD COLUMN archived_reference_block BIGINT DEFAULT NULL, ' +
+        'ADD COLUMN archived_source_action_index BIGINT DEFAULT NULL');
+    await db.doQuery('DELETE FROM schema_migrations WHERE name = ?', [RETIRED_REPAIR]);
 }
 
 async function insertStampedBatchRow() {
@@ -120,5 +128,22 @@ describe('Integration: price archive anchor stamp on real MariaDB', function () 
         await migrateAndCheckSeed();
         await moveAnchorAndCheckPending();
         await checkGuardedStamp();
+    });
+
+    it('refuses the retired repair repeatedly without re-pending an aged archive', async function () {
+        await ageBootDriftedSchema();
+        await insertStampedBatchRow();
+
+        for(let attempt = 0; attempt < 2; attempt++){
+            let error = null;
+            try {
+                await db.runDatedMigrations({ includeManual: true, only: [RETIRED_REPAIR] });
+            } catch(e){ error = e; }
+            expect(error && error.message).to.include('cannot prove archived landing anchors');
+            expect(Number((await readRow(41001)).archive_pending)).to.equal(0);
+            expect(await db.findPriceSnapshotRoundsByBatchSeq(10)).to.deep.equal([]);
+            const index = await db.doQuery("SHOW INDEX FROM price_snapshots WHERE Key_name = 'idx_archive_pending_round'");
+            expect(index).to.have.lengthOf(2);
+        }
     });
 });

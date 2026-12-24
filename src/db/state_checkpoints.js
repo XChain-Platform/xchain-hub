@@ -53,6 +53,18 @@ const PENDING_ANCHOR_CHECKPOINTS_SQL =
     '  AND superseder.supersedes_from IS NOT NULL' +
     '  AND superseder.supersedes_from <= sc.block_index)';
 
+const PROVISIONAL_FLOOR_SQL =
+    " AND (sc.chain <> 'BTC' OR sc.checkpoint_seq > ?)" +
+    " AND (sc.chain <> 'LTC' OR sc.checkpoint_seq > ?)" +
+    " AND (sc.chain <> 'DOGE' OR sc.checkpoint_seq > ?)";
+
+function provisionalFloorArgs(floors){
+    return ['BTC', 'LTC', 'DOGE'].map(chain => {
+        const value = Number(floors && floors[chain]);
+        return Number.isSafeInteger(value) && value >= 0 ? value : -1;
+    });
+}
+
 module.exports = {
     // Checkpoints the ANCHOR archive still owes a batch to. The table is append-only (a
     // reorged height gets a new row at a higher checkpoint_seq), so an unstamped row is
@@ -238,21 +250,38 @@ module.exports = {
         return this.doQuery(PENDING_ANCHOR_CHECKPOINTS_SQL + ' AND sc.network = ?', [checkpointIntervalBlocks, anchorEveryNCheckpoints, network]);
     },
 
+    // Read the newest unanchored quorum-signed supersession marker for each chain.
+    async findUnanchoredSupersessionMarkersByNetwork(network) {
+        return this.doQuery(
+            'SELECT sc.* FROM state_checkpoints sc JOIN (' +
+            ' SELECT chain, network, MAX(checkpoint_seq) AS max_seq FROM state_checkpoints' +
+            ' WHERE network = ? AND supersedes_from IS NOT NULL AND rules_digest IS NOT NULL' +
+            ' GROUP BY chain, network' +
+            ') latest ON latest.chain = sc.chain AND latest.network = sc.network' +
+            ' AND latest.max_seq = sc.checkpoint_seq WHERE sc.anchor_txid IS NULL',
+            [network]);
+    },
+
     // Per chain of one network, the oldest snapshot_block among the unanchored checkpoints
     // on the anchor stride above the newest anchored one; without an anchor, the first
     // such checkpoint starts the age. It also counts rows no bundle carries (markers,
     // rootless, superseded, below CHECKPOINT_COMMITMENT), so it is never younger than
     // findOldestBundleEligibleCheckpointBlocksByNetwork. Followers read this one.
-    async findOldestUnanchoredCheckpointBlocksByNetwork(checkpointIntervalBlocks, anchorEveryNCheckpoints, network) {
-        return this.doQuery(
+    async findOldestUnanchoredCheckpointBlocksByNetwork(checkpointIntervalBlocks, anchorEveryNCheckpoints,
+        network, floors = null) {
+        const prefix =
             'SELECT sc.chain, MIN(sc.snapshot_block) AS oldest_block FROM state_checkpoints sc LEFT JOIN (' +
             '  SELECT chain, network, MAX(checkpoint_seq) AS anchored_seq FROM state_checkpoints' +
             '  WHERE anchor_txid IS NOT NULL AND network = ? GROUP BY chain, network' +
             ') a ON sc.chain = a.chain AND sc.network = a.network ' +
             'WHERE sc.network = ? AND sc.anchor_txid IS NULL ' +
-            'AND (a.anchored_seq IS NULL OR sc.checkpoint_seq > a.anchored_seq) ' +
-            'AND MOD(FLOOR(sc.checkpoint_seq / ?), ?) = 0 GROUP BY sc.chain',
+            'AND (a.anchored_seq IS NULL OR sc.checkpoint_seq > a.anchored_seq) ';
+        const suffix = 'AND MOD(FLOOR(sc.checkpoint_seq / ?), ?) = 0 GROUP BY sc.chain';
+        if(!floors) return this.doQuery(prefix + suffix,
             [network, network, checkpointIntervalBlocks, anchorEveryNCheckpoints]);
+        return this.doQuery(prefix + PROVISIONAL_FLOOR_SQL + ' ' + suffix,
+            [network, network, ...provisionalFloorArgs(floors),
+                checkpointIntervalBlocks, anchorEveryNCheckpoints]);
     },
 
     // The age above restricted to rows a v0 bundle can carry: no supersede field, all four
@@ -260,8 +289,9 @@ module.exports = {
     // superseded by a later marker under the selector's reader rule. Markers are read in
     // one grouped pass and anti-joined, so the cost stays linear in the chain's rows;
     // a correlated NOT EXISTS would rescan every later row per candidate row.
-    async findOldestBundleEligibleCheckpointBlocksByNetwork(checkpointIntervalBlocks, anchorEveryNCheckpoints, network, commitmentFloor) {
-        return this.doQuery(
+    async findOldestBundleEligibleCheckpointBlocksByNetwork(checkpointIntervalBlocks, anchorEveryNCheckpoints,
+        network, commitmentFloor, floors = null) {
+        const prefix =
             'SELECT sc.chain, MIN(sc.snapshot_block) AS oldest_block FROM state_checkpoints sc LEFT JOIN (' +
             '  SELECT chain, network, MAX(checkpoint_seq) AS anchored_seq FROM state_checkpoints' +
             '  WHERE anchor_txid IS NOT NULL AND network = ? GROUP BY chain, network' +
@@ -270,13 +300,17 @@ module.exports = {
             '  WHERE supersedes_from IS NOT NULL AND network = ? GROUP BY chain, checkpoint_seq' +
             ') m ON m.chain = sc.chain AND m.checkpoint_seq > sc.checkpoint_seq AND m.supersedes_from <= sc.block_index ' +
             'WHERE sc.network = ? AND sc.anchor_txid IS NULL ' +
-            'AND (a.anchored_seq IS NULL OR sc.checkpoint_seq > a.anchored_seq) ' +
-            'AND MOD(FLOOR(sc.checkpoint_seq / ?), ?) = 0 ' +
+            'AND (a.anchored_seq IS NULL OR sc.checkpoint_seq > a.anchored_seq) ';
+        const suffix = 'AND MOD(FLOOR(sc.checkpoint_seq / ?), ?) = 0 ' +
             'AND sc.supersedes_from IS NULL AND sc.rules_digest IS NULL ' +
             'AND sc.state_root IS NOT NULL AND sc.state_root_version IS NOT NULL ' +
             'AND sc.block_merkle_root IS NOT NULL AND sc.block_merkle_version IS NOT NULL ' +
-            'AND sc.snapshot_block >= ? AND m.chain IS NULL GROUP BY sc.chain',
+            'AND sc.snapshot_block >= ? AND m.chain IS NULL GROUP BY sc.chain';
+        if(!floors) return this.doQuery(prefix + suffix,
             [network, network, network, checkpointIntervalBlocks, anchorEveryNCheckpoints, commitmentFloor]);
+        return this.doQuery(prefix + PROVISIONAL_FLOOR_SQL + ' ' + suffix,
+            [network, network, network, ...provisionalFloorArgs(floors),
+                checkpointIntervalBlocks, anchorEveryNCheckpoints, commitmentFloor]);
     },
 
     // Every superseding row (supersedes_from set), the columns the reader rule reads.

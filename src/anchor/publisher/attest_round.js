@@ -30,6 +30,7 @@ const eq = require('../../consensus/equivocation_header.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { ALLOWED_CHAINS } = require('../checkpoint_engine/constants.js');
 const { XANCPUB_SIGN_REQ, XANCPUB_SIGN } = require('./constants.js');
+const selectorRowMethods = require('./attest_round/selector_rows.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -45,6 +46,8 @@ function sha256Hex(text){
 }
 
 module.exports = {
+
+    ...selectorRowMethods,
 
     // Publisher-attestation canonical (XANCPUB): the string the 2f+1 oracle_publish quorum
     // signs to ATTEST which validator earns the anchor reward. MUST be BYTE-IDENTICAL to the
@@ -133,7 +136,9 @@ module.exports = {
                 network: String(b.network), snapshot_block: Number(b.snapshot_block),
                 sections: b.sections.map(s => ({ chain: String(s.chain), block_index: Number(s.block_index),
                                                  checkpoint_seq: Number(s.checkpoint_seq) })),
-                body: this.buildV7Payload(b.sections, publisher, []),
+                body: typeof this.hasSupersessionMarker === 'function' && this.hasSupersessionMarker(b.sections)
+                    ? this.buildV4Payload(b.sections, publisher, [])
+                    : this.buildV7Payload(b.sections, publisher, []),
                 publisher: publisher, sig_pubkey: me, sig: mySig
             });
             this.checkAttestQuorum();
@@ -250,7 +255,10 @@ module.exports = {
             mine.push(local[0]);
         }
         if(!(await this.sectionsAreSelectorRows(network, snapshotBlock, mine))) return;
-        if(this.buildV7Payload(mine, publisher, []) !== String(d.body || '')) return;
+        const rebuilt = typeof this.hasSupersessionMarker === 'function' && this.hasSupersessionMarker(mine)
+            ? this.buildV4Payload(mine, publisher, [])
+            : this.buildV7Payload(mine, publisher, []);
+        if(rebuilt !== String(d.body || '')) return;
         // The proposer's own SNAPSHOT_BLOCK claim has to be the one our rows produce, or
         // the canonical we co-sign would name a block the bundle does not commit to.
         if(mine.reduce((m, r) => Math.max(m, Number(r.snapshot_block)), 0) !== snapshotBlock) return;
@@ -265,39 +273,13 @@ module.exports = {
         // The ladder check runs for EVERY set size: a single-member set must still bind
         // sender === eligible[0] (rank 0), or any current member could impersonate the
         // sole elected publisher. Age counts from the oldest content our rows owe.
-        if(!(await this.bundleSenderUnlocked(network, snapshotBlock, eligible, sender, mine))){
+        if(!(await this.bundleSenderUnlocked(network, snapshotBlock, eligible, sender, mine, true))){
             logger.warn('StateAnchorPublisher: declining XANCPUB co-sign for ' + network + ' @ ' + snapshotBlock +
                         ': reason=publisher_rank_locked publisher=' + sender);
             return;
         }
         // Co-sign through the slot latch: a failover can propose a second publisher here.
         return await this.coSignBundleAttestation(network, snapshotBlock, myPubkey, canonical);
-    },
-
-    // True when every section is the row this hub's own bundle selector would publish for
-    // its chain: the newest anchor-eligible unanchored checkpoint. An older unanchored seq is
-    // superseded and never anchored, so a bundle built on one is declined, with a warning.
-    async sectionsAreSelectorRows(network, snapshotBlock, rows){
-        let eligible;
-        try {
-            eligible = await this.findAnchorEligibleSections();
-        } catch(err){
-            logger.warn('StateAnchorPublisher: declining XANCPUB co-sign for ' + network + ' @ ' + snapshotBlock +
-                        ': the bundle selector could not be read (' + (err && err.message) + ')');
-            return false;
-        }
-        let newest = new Map();
-        for(let r of (eligible || [])) if(String(r.network) === network) newest.set(String(r.chain), r);
-        for(let row of rows){
-            let sel = newest.get(String(row.chain));
-            if(sel && Number(sel.block_index) === Number(row.block_index) &&
-               Number(sel.checkpoint_seq) === Number(row.checkpoint_seq)) continue;
-            logger.warn('StateAnchorPublisher: declining XANCPUB co-sign for ' + network + ' @ ' + snapshotBlock +
-                        ': section ' + row.chain + ' seq ' + row.checkpoint_seq + ' is not the newest eligible ' +
-                        'unanchored checkpoint here (' + (sel ? 'selector holds seq ' + sel.checkpoint_seq : 'none') + ')');
-            return false;
-        }
-        return true;
     },
 
     // Broadcast this hub's XANCPUB co-signature unless it already signed a different

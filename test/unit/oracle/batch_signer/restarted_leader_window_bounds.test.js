@@ -57,7 +57,7 @@ function registerFillTests() {
     it('fills the trailing rounds its peers finalized and publishes the whole window', async function () {
         mesh = buildMesh(4, { perNodeRounds: i => i === 0 ? only([100, 101]) : baseRounds(), timeoutMs: 400 });
         quickFill(mesh);
-        let h = leaderPublisher(only([100, 101]));
+        const h = leaderPublisher(only([100, 101]));
         await h.p.assembleWindow(0);
 
         expect(h.broadcasts, 'one wire for the window').to.have.length(1);
@@ -71,6 +71,54 @@ function registerFillTests() {
         mesh = buildMesh(4, { perNodeRounds: i => i === 0 ? only([104, 105]) : baseRounds(), timeoutMs: 400 });
         quickFill(mesh);
         let h = leaderPublisher(only([104, 105]));
+        await h.p.assembleWindow(0);
+
+        expect(h.broadcasts).to.have.length(1);
+        expect(header(h.broadcasts[0])).to.equal('100|105|5005|6');
+    });
+}
+
+function registerFinalAnchorTests() {
+    it('elects at the filled tail when the held anchor made this hub a follower', async function () {
+        mesh = buildMesh(4, { perNodeRounds: i => i === 0 ? only([100, 101]) : baseRounds(), timeoutMs: 400 });
+        quickFill(mesh);
+        const h = leaderPublisher(only([100, 101]));
+        const me = h.p.identity.getPubkeyHex().toLowerCase();
+        const peer = 'ff'.repeat(32);
+        sinon.stub(h.p, 'getActiveOraclePublishPubkeys').callsFake(async anchor =>
+            Number(anchor) === 5005 ? [me, peer] : [peer, me]);
+        await h.p.assembleWindow(0);
+
+        expect(h.broadcasts).to.have.length(1);
+        expect(header(h.broadcasts[0])).to.equal('100|105|5005|6');
+        expect(h.p._followerRounds).to.equal(0);
+    });
+
+    it('stands down when the filled tail elects another publisher', async function () {
+        mesh = buildMesh(4, { perNodeRounds: i => i === 0 ? only([100, 101]) : baseRounds(), timeoutMs: 400 });
+        quickFill(mesh);
+        const h = leaderPublisher(only([100, 101]));
+        const me = h.p.identity.getPubkeyHex().toLowerCase();
+        const peer = 'ff'.repeat(32);
+        sinon.stub(h.p, 'getActiveOraclePublishPubkeys').callsFake(async anchor =>
+            Number(anchor) === 5005 ? [peer, me] : [me, peer]);
+        await h.p.assembleWindow(0);
+
+        expect(h.broadcasts).to.have.length(0);
+        expect(h.p._followerRounds).to.equal(1);
+        expect(h.p._assembledWindows.has(0)).to.equal(true);
+    });
+
+    it('fills through a held-anchor price-set change and validates membership at the tail', async function () {
+        mesh = buildMesh(4, { perNodeRounds: i => i === 0 ? only([100, 101]) : baseRounds(), timeoutMs: 400 });
+        quickFill(mesh);
+        const fullSet = mesh.pubkeys.map((pubkey, i) => ({ pubkey, source: 'src' + i, amount: '1' }));
+        const heldSet = fullSet.slice(1);
+        for (const node of mesh.nodes) {
+            sinon.stub(node.signer, 'resolvePriceSet').callsFake(async anchor =>
+                Number(anchor) === 5005 ? fullSet : heldSet);
+        }
+        let h = leaderPublisher(only([100, 101]));
         await h.p.assembleWindow(0);
 
         expect(h.broadcasts).to.have.length(1);
@@ -197,6 +245,7 @@ describe('OraclePublisher PRICE batch rail: a restarted leader proposes the whol
         cleanupPublisherBatch();
     });
     registerFillTests();
+    registerFinalAnchorTests();
     registerWithholdTests();
     registerLandedTests();
     registerPeerLandedTests();

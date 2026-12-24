@@ -22,9 +22,9 @@
 'use strict';
 
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
-const checkpointForms = require('../checkpoint_engine/canonical_forms.js');
 const canonicalForms = require('./canonical_forms.js');
 const bundleSizing = require('./fold/bundle_sizing.js');
+const supersessionMethods = require('./bundle/supersession.js');
 const { ANCHOR_BUNDLE_MAX_BYTES } = require('./constants.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -38,7 +38,7 @@ function orderedSections(sections){
     });
 }
 
-function appendSections(ctx, parts, ordered){
+function appendSections(ctx, parts, ordered, markerWire = false){
     for(let s of ordered){
         let sigs = ctx.parseSigs(s.validator_signatures).map(sig => ({
             pubkey: String(sig.pubkey).toLowerCase(),
@@ -51,8 +51,11 @@ function appendSections(ctx, parts, ordered){
                    s.ledger_hash, s.actions_hash, s.contract_hash,
                    String(s.checkpoint_seq), String(s.snapshot_block),
                    String(s.state_root || '').toLowerCase(), String(s.state_root_version),
-                   String(s.block_merkle_root || '').toLowerCase(), String(s.block_merkle_version),
-                   String(sigs.length));
+                   String(s.block_merkle_root || '').toLowerCase(), String(s.block_merkle_version));
+        if(markerWire)
+            parts.push(s.supersedes_from == null ? '' : String(s.supersedes_from),
+                       s.rules_digest == null ? '' : String(s.rules_digest).toLowerCase());
+        parts.push(String(sigs.length));
         for(let sig of sigs) parts.push(sig.pubkey, sig.sig);
     }
 }
@@ -75,6 +78,7 @@ async function resolveFoldBlock(ctx){
 module.exports = {
 
     ...bundleSizing,
+    ...supersessionMethods,
 
     // The BUNDLE election key. One election per bundle, so the key binds only what a
     // bundle is identified by: its network and its snapshot_block (the MAX over the
@@ -140,25 +144,22 @@ module.exports = {
     // The statement lives in db/state_checkpoints.js beside its D24 note: the
     // `anchor_txid IS NULL` predicate stays OUTSIDE the MAX subquery.
     async findAnchorEligibleSections(){
-        return this.network
+        const rows = this.network
             ? await this.db.findAnchorEligibleUnanchoredCheckpointsByNetwork(this.checkpointIntervalBlocks,
                                                                              this.anchorEveryNCheckpoints, this.network)
             : await this.db.findAnchorEligibleUnanchoredCheckpoints(this.checkpointIntervalBlocks,
                                                                     this.anchorEveryNCheckpoints);
-    },
-
-    // Is CHECKPOINT_COMMITMENT active at this section's OWN network and snapshot_block?
-    // The bundle selector's floor reads it here, so a test harness can override the
-    // gate on one publisher instance without touching the shared registry.
-    sectionCommitmentActive(row){
-        return checkpointForms.isCheckpointCommitmentActive(row);
-    },
-
-    // The lowest snapshot_block sectionCommitmentActive accepts on `network`, or null when
-    // it accepts none; the leader's ladder age reads it so both floors stay one rule. A
-    // harness that overrides sectionCommitmentActive overrides this beside it.
-    commitmentFloorBlock(network){
-        return checkpointForms.checkpointCommitmentFloor(network);
+        if(!this.network || !supersessionMethods.supersessionMarkersArmed.call(this) || !this.db ||
+           typeof this.db.findUnanchoredSupersessionMarkersByNetwork !== 'function') return rows;
+        const markers = await this.db.findUnanchoredSupersessionMarkersByNetwork(this.network);
+        const merged = new Map((rows || []).map(row => [String(row.chain), row]));
+        for(const marker of markers || []){
+            if(!this.supersessionMarkerActive(marker)) continue;
+            const prior = merged.get(String(marker.chain));
+            if(!prior || Number(marker.checkpoint_seq) > Number(prior.checkpoint_seq))
+                merged.set(String(marker.chain), marker);
+        }
+        return [...merged.values()];
     },
 
     // Group the result set into ONE bundle per network. A chain absent from a
@@ -177,7 +178,7 @@ module.exports = {
                 continue;
             }
             // Skip a supersession marker: no v0 section carries the SUPERSEDE segment its signatures end in.
-            if(canonicalForms.hasSupersedeFields(row)){
+            if(canonicalForms.hasSupersedeFields(row) && !this.supersessionMarkerActive(row)){
                 logger.warn('StateAnchorPublisher: checkpoint ' + row.chain + '/' + row.network + ' @ ' + row.block_index +
                              ' (seq ' + row.checkpoint_seq + ') carries supersession fields; skipped, an ANCHOR v0 section carries no SUPERSEDE segment');
                 continue;
@@ -248,7 +249,7 @@ module.exports = {
                           'signer count comes down');
         }
         for(let group of split.bundles){
-            const contentBlock = await this.bundleContentBlock(network, group, true);
+            const contentBlock = await this.bundleContentBlock(network, group, true, true);
             await this.publishBundle(signer, network, group, this.bundleLadderBlock(group, btcBlock, contentBlock),
                                      failoverOnly, anchored, skipped,
                                      { active: foldActive, block: foldBlock });
@@ -319,6 +320,16 @@ module.exports = {
         let snapshotBlock = ordered.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
         let parts = ['ANCHOR', '0', network, String(snapshotBlock), String(ordered.length)];
         appendSections(this, parts, ordered);
+        appendPublisherTail(parts, publisher, attestSigs);
+        return parts.join('|');
+    },
+
+    buildV4Payload(sections, publisher, attestSigs){
+        const ordered = orderedSections(sections);
+        const network = ordered.length > 0 ? String(ordered[0].network) : '';
+        const snapshotBlock = ordered.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
+        const parts = ['ANCHOR', '4', network, String(snapshotBlock), String(ordered.length)];
+        appendSections(this, parts, ordered, true);
         appendPublisherTail(parts, publisher, attestSigs);
         return parts.join('|');
     },

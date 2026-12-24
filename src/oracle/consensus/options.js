@@ -72,6 +72,12 @@ function initRoundCounters() {
     this._singleSourceRounds    = 0;
     this._lastSingleSourceRound = null;
 
+    // Successful fallback rounds otherwise disappear when finalization clears the
+    // watchdog seat, leaving repeated deterministic-leader failures uncounted.
+    this._fallbackRounds     = 0;
+    this._lastFallbackRound  = null;
+    this._lastFallbackLeader = null;
+
     // Rounds this hub watched open and then recorded as abandoned,
     // same counter convention as _roundTimeouts. Distinct from it: a timeout
     // counts only the two PBFT seats that held a pending round, while the

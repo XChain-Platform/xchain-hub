@@ -9,8 +9,8 @@
 // General Public License v3.0 or later; see LICENSE.md.
 
 const { expect } = require('chai');
-const registry = require('../../../../src/consensus/gate_registry.js');
-const commit = require('../../../../src/oracle/consensus/commit.js');
+const registry = require('../../../../../src/consensus/gate_registry.js');
+const commit = require('../../../../../src/oracle/consensus/commit.js');
 
 const KEY = 'oracle/consensus/commit.COUNT_QUORUM_SIGNED_ACTIVATION';
 const MEMBERS = new Set(['a', 'b', 'c']);

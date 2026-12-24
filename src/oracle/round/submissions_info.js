@@ -280,6 +280,18 @@ function consensusGaugeFields() {
             ? (this.oracleConsensus._lastSingleSourceRound != null
                 ? this.oracleConsensus._lastSingleSourceRound : null)
             : null,
+        // Successful fallback rounds reach quorum, so the failure counters stay flat.
+        // Preserve their count and last covered leader after consensus clears its seat.
+        fallback_rounds:          this.oracleConsensus
+            ? (this.oracleConsensus._fallbackRounds || 0)
+            : 0,
+        lastFallbackRound:        this.oracleConsensus
+            ? (this.oracleConsensus._lastFallbackRound != null
+                ? this.oracleConsensus._lastFallbackRound : null)
+            : null,
+        lastFallbackLeader:       this.oracleConsensus
+            ? (this.oracleConsensus._lastFallbackLeader || null)
+            : null,
         oracle_fetch_failures:    this.fetchFailures
     };
 }

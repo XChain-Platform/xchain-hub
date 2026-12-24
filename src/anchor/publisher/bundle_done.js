@@ -130,7 +130,8 @@ module.exports = {
             // those is what left anchor_txid NULL fleet-wide. Queue for re-verification;
             // the queued entry is re-verified in full before it can stamp anything, so
             // queuing grants no authority.
-            this.deferBundleDone(d, sender, unproven);
+            const seenOnChain = verdicts.every(v => v === 'shallow' || v === 'verified');
+            this.deferBundleDone(d, sender, unproven, seenOnChain);
             return true;
         }
         return false;
@@ -139,9 +140,12 @@ module.exports = {
     // Queue an authenticated-but-not-yet-buried BUNDLE_DONE for re-verification. Keyed on
     // the announcement's identity INCLUDING the txid, so two competing txids for one
     // bundle are tracked separately and whichever actually confirms wins.
-    deferBundleDone(d, sender, reason){
+    deferBundleDone(d, sender, reason, seenOnChain = false){
         let key = [String(d.network), Number(d.snapshot_block), String(d.txid)].join('|');
-        if(this._deferredBundleDone.has(key)) return;
+        if(this._deferredBundleDone.has(key)) {
+            if(seenOnChain) this._deferredBundleDone.get(key).seenOnChain = true;
+            return;
+        }
         // Bounded: drop the OLDEST entry rather than the new one (Map preserves
         // insertion order), so a flood cannot pin the queue on stale announcements.
         if(this._deferredBundleDone.size >= this.announceQueueMax){
@@ -150,7 +154,9 @@ module.exports = {
             logger.warn('StateAnchorPublisher: deferred BUNDLE_DONE queue full (' + this.announceQueueMax +
                          '); dropped the oldest entry ' + oldest);
         }
-        this._deferredBundleDone.set(key, { d: d, sender: sender, at: Date.now() });
+        this._deferredBundleDone.set(key, {
+            d: d, sender: sender, at: Date.now(), seenOnChain: !!seenOnChain
+        });
         logger.info('StateAnchorPublisher: BUNDLE_DONE for ' + d.network + ' @ ' + d.snapshot_block +
                     ' not yet buried (' + reason + '); queued for re-verification (' +
                     this._deferredBundleDone.size + ' pending)');
@@ -195,6 +201,7 @@ module.exports = {
                 let verdicts = [];
                 for(let row of rows)
                     verdicts.push(await this.verifyAnchorOnChain(row, { txid: String(d.txid), rejectVersions: [1, 2] }));
+                if(verdicts.every(v => v === 'shallow' || v === 'verified')) entry.seenOnChain = true;
                 let rejected = verdicts.find(v => String(v).startsWith('rejected'));
                 if(rejected){
                     this._deferredBundleDone.delete(key);

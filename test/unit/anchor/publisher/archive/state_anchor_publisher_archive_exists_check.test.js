@@ -21,11 +21,8 @@
 // the restart does not preserve (getNextBatchSeq is MAX(batch_seq)+1 fleet-wide, so a
 // peer archiving in the meantime moves it).
 //
-// These pin the content-addressed guard: the head is adopted when the same batch
-// (checkpoint identity + crc + match_count, scoped to our own publishing address) is
-// already on-chain, each chunk slot is resolved on its own so a partial archive resumes
-// without re-paying for the chunks that landed, the resumed chunks are addressed to the
-// seq the head ACTUALLY landed under, and every "can't tell" degrades to publishing.
+// These pin the same-round content guard. Cross-restart recovery is covered by the
+// durable-intent suite because the CRC commits to batch_seq and cannot match a redraw.
 
 const { expect }           = require('chai');
 const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
@@ -40,7 +37,7 @@ const CP = {
 const CRC        = 'deadbeef';
 const COUNT      = 4;
 const ROUND_SEQ  = 12;          // the seq THIS process allocated
-const LANDED_SEQ = 9;           // the seq the earlier (crashed) attempt published under
+const LANDED_SEQ = ROUND_SEQ;
 const CHUNKS     = ['chunk0', 'chunk1', 'chunk2'];
 
 // A publisher wired so publishArchive reaches its broadcast decisions with the
@@ -67,6 +64,10 @@ function mkPub(indexerReply) {
     pub.getLiveArchiveIntent  = async () => null;
     pub.recordArchiveIntent   = async () => {};
     pub.markArchiveSent       = async () => {};
+    pub.markArchiveBackfilled = async () => {};
+    pub.markArchiveFinalized = async () => {};
+    pub.markArchiveRewarded = async () => {};
+    pub.settleResumedArchiveIntent = async () => {};
     pub.withdrawArchiveIntent = async () => {};
     pub.backfillBatch = async (seq, matches, txid) => { backfills.push({ seq, matches, txid }); };
     pub.recordReward  = () => {};
@@ -130,6 +131,17 @@ describe('StateAnchorPublisher: content-addressed archive-anchor existence check
 
 function registerArchiveExistencePublishTests() {
 
+    it('real archive builds under different seqs have different CRCs', async () => {
+        const { pub } = mkPub(() => ABSENT);
+        pub.network = 'regtest';
+        pub.resolveCapabilitySet = async () => [];
+        const first = await pub.buildArchive('regtest', 9, [], CP.snapshot_block, [], [], {});
+        const redraw = await pub.buildArchive('regtest', 10, [], CP.snapshot_block, [], [], {});
+        expect(JSON.parse(first.json).batch_seq).to.equal(9);
+        expect(JSON.parse(redraw.json).batch_seq).to.equal(10);
+        expect(pub.archiveWire(first.json).crc).to.not.equal(pub.archiveWire(redraw.json).crc);
+    });
+
     it('the guard exists and is threaded through the v1 head broadcast', () => {
         const { pub } = mkPub(() => ABSENT);
         expect(typeof pub.findExistingArchiveAnchor, 'findExistingArchiveAnchor must exist').to.equal('function');
@@ -161,21 +173,20 @@ function registerArchiveExistencePublishTests() {
         expect(Object.keys(call.params)).to.not.include('batch_seq');
     });
 
-    it('re-spends NOTHING when the identical batch is already on-chain under a different seq', async () => {
+    it('re-spends NOTHING when the same-round batch is already on-chain', async () => {
         const { pub, sent, backfills } = mkPub(() => onChain([0, 1, 2]));
         await pub.publishArchive(mkRound(sent));
         expect(sent.length, 'a completed archive must not be paid for twice').to.equal(0);
         // The adopted head's txid is what the rows are stamped with: it is the archive.
         expect(backfills[0].txid).to.equal('aa'.repeat(32));
-        // Local bookkeeping stays on this round's seq (peers authenticated the FINALIZED
-        // against it); only the on-chain chunk addressing follows the adopted head.
+        // Local bookkeeping and chunk addressing both use the signed round's seq.
         expect(backfills[0].seq).to.equal(ROUND_SEQ);
     });
 }
 
 function registerArchiveExistenceRecoveryTests() {
 
-    it('resumes a PARTIAL archive: only the missing chunk is sent, under the ADOPTED seq', async () => {
+    it('resumes a PARTIAL same-round archive: only the missing chunk is sent', async () => {
         const { pub, sent } = mkPub(() => onChain([0, 1]));      // head + chunk 1 landed, chunk 2 did not
         await pub.publishArchive(mkRound(sent));
         expect(sent.length, 'only the missing chunk costs a fee').to.equal(1);

@@ -126,6 +126,7 @@ class ReorgHandler extends EventEmitter {
         this._followerRoundTimeouts = 0;
         this._rollbacksExecuted = 0;
         this._rollbackFailures = 0;
+        this._disputedRereadGaps = 0;
         this._selfVerifyAbstains = 0;
     }
 

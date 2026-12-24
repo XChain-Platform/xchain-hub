@@ -104,8 +104,8 @@ class JudgeAgreement {
     }
 
     // Only carry models that can receive the trusted judge framing in a real
-    // system/developer turn (see modelCarriesSystemRole). A model that
-    // cannot is skipped rather than silently flattening the SECURITY
+    // system/developer turn (see modelCarriesSystemRole); runLlmDispatch also checks
+    // the resolved transport. A model that cannot is skipped rather than flattening the SECURITY
     // data-vs-instruction boundary into the same user turn as the
     // nonce-fenced untrusted candidates; if that drops the chain to empty,
     // the existing !reached -> no_quorum path below still applies.

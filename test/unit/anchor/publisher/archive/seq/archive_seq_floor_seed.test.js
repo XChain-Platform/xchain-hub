@@ -11,15 +11,17 @@
 // contact legal@dankest.llc.
 
 const { expect } = require('chai');
-const StateAnchorPublisher = require('../../../../src/anchor/publisher');
+const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
 
 function makePublisher(overrides){
     const calls = [];
     const consumed = [];
     const own = [];
     const pub = {
+        network: 'regtest',
         dogeAddress: 'Dpublisher',
         indexers: { DOGE: { url: 'http://doge-indexer' } },
+        db: { async getAnchorPublishedArchiveMaxSeq(){ return []; } },
         async indexerCall(coin, method, params){
             calls.push({ coin, method, params });
             return { exists: false };
@@ -28,6 +30,7 @@ function makePublisher(overrides){
         noteOwnArchiveSeq(seq){ own.push(seq); }
     };
     Object.assign(pub, overrides || {});
+    pub.refreshDurableArchiveSeqFloor = StateAnchorPublisher.prototype.refreshDurableArchiveSeqFloor;
     pub.seedArchiveSeqFloor = StateAnchorPublisher.prototype.seedArchiveSeqFloor;
     return { pub, calls, consumed, own };
 }

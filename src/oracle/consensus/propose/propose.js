@@ -31,7 +31,8 @@ const logger = getLogger();
 // Open the leader's pending round: the locked snapshot and quorum, this hub's own seeded
 // vote and signature, and any early PREPARE/COMMIT replayed into it.
 function openLeaderRound(ctx, mySig) {
-    let { round, aggregated, digest, btcBlockHeight, btcBlockTime, admitBlocks, snapshot, quorum, weighted, memberPubkeys } = ctx;
+    let { round, aggregated, digest, btcBlockHeight, btcBlockTime, admitBlocks, snapshot, quorum,
+        weighted, memberPubkeys, fallback, fallbackLeader } = ctx;
     let pending = {
         round:          round,
         prices:         aggregated,
@@ -57,7 +58,9 @@ function openLeaderRound(ctx, mySig) {
         validators:     this.normalizeValidators(snapshot, weighted),
         // Snapshot member pubkeys for the count-mode vote tally (Oracle M1).
         // Null (no usable snapshot) keeps the legacy raw-sender count.
-        memberPubkeys:  memberPubkeys || null
+        memberPubkeys:  memberPubkeys || null,
+        fallback:       !!fallback,
+        fallbackLeader: fallbackLeader || null
     };
 
     // Vote sets hold PROVEN SIGNING KEYS, not sender addrs: quorum is a count of
@@ -118,7 +121,8 @@ function broadcastProposal(ctx, submissions, isFallback, mySig) {
     this.peerManager.broadcast(ORACLE_PROPOSE, proposeBody);
 
     let tag = isFallback ? '[FALLBACK] ' : '';
-    logger.info('Oracle: ' + tag + 'Proposed round ' + round + ' with ' + aggregated.length +
+    const log = isFallback ? logger.warn.bind(logger) : logger.info.bind(logger);
+    log('Oracle: ' + tag + 'Proposed round ' + round + ' with ' + aggregated.length +
         ' prices (' + submissions.size + ' submissions)');
 
     this.checkPrepareQuorum(round);
@@ -138,7 +142,8 @@ module.exports = {
     // as before and a caller that does not await it observes no change. A hub with no
     // fresh tip proposes nothing rather than a guessed height (section 5.3); the fallback
     // seat then takes the round on the same rule.
-    async proposeRound(round, submissions, isFallback, btcBlockHeight, btcBlockTime, snapshot, quorum, weighted, memberPubkeys) {
+    async proposeRound(round, submissions, isFallback, btcBlockHeight, btcBlockTime, snapshot, quorum,
+        weighted, memberPubkeys, fallbackLeader = null) {
         let aggregated = this.aggregateAll(submissions);
         if (aggregated.length === 0) {
             logger.warn('Oracle: Round ' + round + ' aggregation yielded no prices from ' + (submissions ? submissions.size : 0) +
@@ -166,7 +171,8 @@ module.exports = {
         // with sigs from other validators.
         let mySig = this.signPriceV0(round, btcBlockTime, aggregated, btcBlockHeight, admitBlocks);
 
-        let ctx = { round, aggregated, digest, btcBlockHeight, btcBlockTime, admitBlocks, snapshot, quorum, weighted, memberPubkeys };
+        let ctx = { round, aggregated, digest, btcBlockHeight, btcBlockTime, admitBlocks, snapshot,
+            quorum, weighted, memberPubkeys, fallback: !!isFallback, fallbackLeader };
         let pending = openLeaderRound.call(this, ctx, mySig);
         armProposalTimeout.call(this, round, pending);
         broadcastProposal.call(this, ctx, submissions, isFallback, mySig);

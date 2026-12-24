@@ -27,52 +27,15 @@ const { resolveQuorumNetwork } = require('../quorum_network.js');
 const ValidatorIdentity = require('../../validators/identity.js');
 const swq = require('../../consensus/stake_weighted_quorum.js');
 const ar = require('../../consensus/gates/anchor_reward_gate.js');
-const { XANCREWARD, XANCPUB_SIGN_REQ, XANCPUB_SIGN } = require('./constants.js');
+const { XANCREWARD } = require('./constants.js');
+const { MARKER_BUNDLE_VERSION, markerWireActive } = require('./bundle/marker_wire.js');
 const attestRoundMethods = require('./attest_round.js');
 const rowBindingGate = require('./reward/row_binding_gate.js');
+const installFoldAttestHooks = require('./reward/fold_attest_hooks.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
-function installFoldAttestHooks(){
-    let openRound = attestRoundMethods.openAttestRound;
-    let handleReq = attestRoundMethods.handleAttestSignReq;
-    let handleSign = attestRoundMethods.handleAttestSign;
-    attestRoundMethods.openAttestRound = function(...args){
-        let peerManager = this.peerManager;
-        let broadcast = peerManager && peerManager.broadcast;
-        if(!broadcast || !this._foldArchiveRound) return openRound.apply(this, args);
-        peerManager.broadcast = (type, data) => {
-            if(type === XANCPUB_SIGN_REQ) data.archive = this.foldArchiveRequest(this._foldArchiveRound);
-            return broadcast.call(peerManager, type, data);
-        };
-        try { return openRound.apply(this, args); }
-        finally { peerManager.broadcast = broadcast; }
-    };
-    attestRoundMethods.handleAttestSignReq = async function(envelope){
-        // Gate the archive co-sign on THIS request's own verdict, never on a flag set by
-        // patching the shared broadcast, which overlapping requests would trip for each other.
-        // Start request validation alongside the bundle handler. Archive admission is
-        // awaited before signing-set and body verification so a declined sender cannot
-        // become an observed archive leader or burn the durable wrapper slot.
-        let verdict = handleReq.call(this, envelope).then(v => v === true);
-        let archiveReply = this.coSignFoldArchiveRequest(envelope, verdict).catch(() => null);
-        let peerManager = this.peerManager;
-        let accepted = await verdict;
-        let signed = await archiveReply;
-        if(accepted && signed && peerManager){
-            this.recordObservedArchiveLeader(signed.batchSeq, signed.sender, signed.cp);
-            this.recordObservedFoldArchiveKey(signed.batchSeq, signed.sender, signed);
-            this.recordObservedArchiveContent(signed.batchSeq, signed.sender, signed.archive);
-            peerManager.broadcast(XANCPUB_SIGN, signed.reply);
-        }
-    };
-    attestRoundMethods.handleAttestSign = async function(envelope){
-        this.acceptFoldArchiveSignature(envelope && envelope.data);
-        await handleSign.call(this, envelope);
-    };
-}
-
-installFoldAttestHooks();
+installFoldAttestHooks(attestRoundMethods);
 
 module.exports = {
 
@@ -92,11 +55,18 @@ module.exports = {
     // this publisher's payload-build gate: re-deriving it from
     // this.hub.network inside RewardTracker double-credited on an unscoped hub.
     recordReward(rewardType, roundNumber, pubkey, blockIndex, network){
+        this.recordRewardDurably(rewardType, roundNumber, pubkey, blockIndex, network)
+            .catch(e => logger.warn('StateAnchorPublisher: reward record failed (' + rewardType + '/' + roundNumber + '): ' + (e && e.message)));
+    },
+
+    // Completion paths that carry their own durable retry marker await this form.
+    // Other callers retain the fire-and-forget wrapper above.
+    async recordRewardDurably(rewardType, roundNumber, pubkey, blockIndex, network){
         if(!this.hub.rewardTracker || typeof this.hub.rewardTracker.recordAnchorReward !== 'function') return;
         if(!pubkey) return;
-        this.hub.rewardTracker
-            .recordAnchorReward(rewardType, roundNumber, String(pubkey).toLowerCase(), Number.isFinite(blockIndex) ? blockIndex : 0, network)
-            .catch(e => logger.warn('StateAnchorPublisher: reward record failed (' + rewardType + '/' + roundNumber + '): ' + (e && e.message)));
+        await this.hub.rewardTracker.recordAnchorReward(
+            rewardType, roundNumber, String(pubkey).toLowerCase(),
+            Number.isFinite(blockIndex) ? blockIndex : 0, network);
     },
 
     // Option C (derive-on-BTC-side): after a v0/v1 anchor lands on-chain, publish
@@ -256,7 +226,8 @@ module.exports = {
         if(!chain || !publisher || !sender) return null;
         if(!/^[0-9a-f]{64}$/.test(txid)) return null;
         if(!Number.isFinite(roundRef) || !(Number.isSafeInteger(blockIndex) && blockIndex >= 0) || !Number.isFinite(cpSeq)) return null;
-        if(![0, 1, 3].includes(version)) return null;                             // only the attestation-bearing ANCHOR versions carry a reward
+        const markerBundle = version === MARKER_BUNDLE_VERSION && markerWireActive(network, snapshotBlock);
+        if(![0, 1, 3].includes(version) && !markerBundle) return null;            // only the attestation-bearing ANCHOR versions carry a reward
         if(rewardType !== 'anchor_archive' && rewardType !== 'anchor_bundle') return null;
         // BIND the two: v1 is the archive leg, v0/v3 the checkpoint-bundle leg, which is the
         // pairing the BTC derive path enforces (indexer anchor_proof_client._judge:
@@ -269,7 +240,7 @@ module.exports = {
         // never retracted, and the derive path rejects it forever: consensus-table
         // pollution and a permanently stranded credit. Reject at ingress instead.
         if((rewardType === 'anchor_archive') !== (version === 1)) return null;
-        if(rewardType === 'anchor_bundle' && version !== 0 && version !== 3) return null;
+        if(rewardType === 'anchor_bundle' && version !== 0 && version !== 3 && !markerBundle) return null;
         // Verify a bundle's round_reference IS its snapshot_block (the catch-up verifier's
         // rewardShape rule): the bundle XANCPUB canonical does not sign it, so any other value
         // is a relayer's choice, each one a new append-only row the derive path never pays.

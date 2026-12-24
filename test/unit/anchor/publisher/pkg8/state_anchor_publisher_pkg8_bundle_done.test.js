@@ -104,12 +104,14 @@ function registerSplitSuitePart1() {
     await r.pub.handleBundleDone(r.envelope);
     expect(r.updates.length, 'nothing stamped off an unconfirmed anchor').to.equal(0);
     expect(r.pub._deferredBundleDone.size, 'announcement retained for re-verification').to.equal(1);
+    expect([...r.pub._deferredBundleDone.values()][0].seenOnChain).to.equal(false);
 
     // Still not buried: the drain leaves it queued and stamps nothing.
     r.pub.verdict = 'shallow';
     await r.pub.drainDeferredBundleDone();
     expect(r.updates.length).to.equal(0);
     expect(r.pub._deferredBundleDone.size).to.equal(1);
+    expect([...r.pub._deferredBundleDone.values()][0].seenOnChain).to.equal(true);
 
     // 60 confirmations later. EVERY section is stamped from the one announcement.
     r.pub.verdict = 'verified';

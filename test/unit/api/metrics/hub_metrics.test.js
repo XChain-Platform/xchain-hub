@@ -188,12 +188,14 @@ function registerHubOracleRoundHeartbeatMetricsItemA98d6746Suite1Part3() {
         consecutiveSkippedRounds: 0,
         oracleConsensus: {
           _roundTimeouts: 0,
-          _singleSourceRounds: 5
+          _singleSourceRounds: 5,
+          _fallbackRounds: 3
         }
       })
     });
     const out = observability.registry.render();
     expect(out).to.match(/xchain_oracle_single_source_rounds_total 5\b/);
+    expect(out).to.match(/xchain_oracle_fallback_rounds_total 3\b/);
     expect(out).to.match(/xchain_oracle_round_timeouts_total 0\b/);
   });
 }

@@ -4,7 +4,14 @@ CREATE TABLE anchor_published_archives (
     txid        VARCHAR(64),                          -- DOGE txid of the v1 head once the broadcast returned one (NULL while intent-only)
     intent_at   DATETIME DEFAULT CURRENT_TIMESTAMP,  -- when broadcast intent was durably recorded, BEFORE the v1 send
     sent_at     DATETIME NULL DEFAULT NULL,          -- when the v1 broadcast returned a txid; NULL = intent only
-    settled_at  DATETIME NULL DEFAULT NULL,          -- when the round's bookkeeping finished; NULL = still in flight
+    settled_at   DATETIME NULL DEFAULT NULL,         -- when every completion stage finished; NULL = still in flight
+    resume_json  LONGTEXT NULL,                      -- original content identity, chunks and back-fill ids for restart recovery
+    send_json    LONGTEXT NULL,                      -- signed transactions of the head, saved before the first is broadcast; an "unsent" mark until then
+    search_json  TEXT NULL,                          -- lookups for a head whose signed transactions were not saved: since when they find nothing
+    record_at    DATETIME NULL DEFAULT NULL,         -- when this hub armed the row; older than intent_at = armed again by a version without these columns
+    backfilled_at DATETIME NULL DEFAULT NULL,        -- local archive rows were stamped for this batch
+    finalized_at DATETIME NULL DEFAULT NULL,         -- FINALIZED was sent to peers
+    rewarded_at  DATETIME NULL DEFAULT NULL,         -- earned reward work ran, or no reward was due
     PRIMARY KEY (network, batch_seq),
     KEY idx_open_intent (network, settled_at, intent_at)
 );
@@ -27,13 +34,14 @@ CREATE TABLE anchor_published_archives (
 -- dies with the process. This table is what makes the record of an archive send
 -- DURABLE across a restart.
 --
--- Why the hold is per-NETWORK and not per-batch_seq: a rebuild after a crash always
--- draws a FRESH seq (_getNextBatchSeq is MAX(batch_seq)+1, and two v1 anchors sharing
--- one seq corrupt chunk reassembly), so a marker consulted by exact batch_seq would
--- never match the round it has to stop. The publisher therefore holds on ANY unsettled
--- intent for the network, and `settled_at` is what distinguishes a round whose
--- bookkeeping finished (never blocks the next round) from one that vanished mid-flight
--- (blocks until it ages past ANCHOR_INTENT_TTL_MS).
+-- Why the hold is per-NETWORK and not per-batch_seq: a rebuild after a crash draws a
+-- fresh seq, while the CRC commits to the original seq. The nullable resume record
+-- preserves that original content identity, continuation bytes and back-fill ids so an
+-- expired intent can finish the old batch before any redraw. A head that is not mined may
+-- still wait in the mempool, so an expired row is never bypassed: send_json lets a restart
+-- look the exact transaction up and send the same bytes again, and a row without it holds
+-- until its head is seen mined or 24 hours of lookups in search_json found it nowhere. The three completion timestamps make every replay
+-- idempotent, and `settled_at` releases the path only after all three are present.
 --
 -- Retention: swept on the same window and the same two invariants as
 -- anchor_published_checkpoints (ANCHOR_MARKER_RETENTION_MS, floored at a multiple of

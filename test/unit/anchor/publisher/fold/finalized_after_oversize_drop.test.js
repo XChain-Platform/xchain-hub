@@ -24,6 +24,7 @@ function oversizePublisher(){
     pub.standsDownFromBundle = () => false;
     pub.bundleHeldByIntent = async () => false;
     pub.findExistingBundle = async () => null;
+    pub.getLiveArchiveIntent = async () => null;
     pub.collectFoldArchive = async () => ({ result: Promise.resolve({
         cp: CP, batchSeq: 0, headChars: 9000
     }) });
