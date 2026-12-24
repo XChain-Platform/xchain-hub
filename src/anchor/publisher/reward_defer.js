@@ -110,6 +110,9 @@ module.exports = {
     // A RELAYED entry also stops counting once `btcTip` reaches its derive height, since a
     // peer can queue the same reward again under a new txid after each TTL. The entry stays
     // queued and is still written when its anchor proves.
+    //
+    // Entries saved by an earlier process count only once the journal is read; until then the
+    // sampler holds the entry itself (peers/hub_db/admission_sampling/reward_journal_hold.js).
     deferredRewardAttestFloor(nowMs, btcTip){
         let now   = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : Date.now();
         let floor = null;

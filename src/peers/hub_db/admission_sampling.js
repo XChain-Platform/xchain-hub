@@ -24,6 +24,7 @@ const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const hubConfig = require('../../config');
 const HubDbPeerCatchup = require('./peer_catchup.js');
+const { createRewardJournalHold } = require('./admission_sampling/reward_journal_hold.js');
 const logger = getLogger();
 
 class HubDbAdmissionSampling {
@@ -295,11 +296,14 @@ class HubDbAdmissionSampling {
 
         // The anchor-attest queue-drain rule. A queued entry at snapshot S means
         // the row for S is not written yet, so the entry may not pass S - 1. An empty queue
-        // clears the cap and the generic bounded advance applies.
-        let pub   = hub.stateAnchorPublisher;
-        let floor = (pub && typeof pub.deferredRewardAttestFloor === 'function')
-            ? pub.deferredRewardAttestFloor(undefined, w.settledHeight('BTC', Date.now())) : null;
-        w.setTableCap('anchor_reward_attestations', 'BTC', (floor === null) ? null : floor - 1);
+        // clears the cap and the generic bounded advance applies, once the journal is read.
+        let pub    = hub.stateAnchorPublisher;
+        let btcTip = w.settledHeight('BTC', Date.now());
+        let floor  = (pub && typeof pub.deferredRewardAttestFloor === 'function')
+            ? pub.deferredRewardAttestFloor(undefined, btcTip) : null;
+        if (!this._rewardJournalHold) this._rewardJournalHold = createRewardJournalHold();
+        let caps   = [this._rewardJournalHold.cap(pub, w, btcTip), floor === null ? null : floor - 1].filter(c => c !== null);
+        w.setTableCap('anchor_reward_attestations', 'BTC', caps.length === 0 ? null : Math.min(...caps));
 
         this.sampleCapabilityCoverage(hub, w);
 
