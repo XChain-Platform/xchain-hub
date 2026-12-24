@@ -1293,6 +1293,12 @@
       "557a618c316d54315499fbba6ef2a248da6d919c1698fc367876b602cbe89959",
       "6f2ce30f44c0043b8589460914b77504c390c534dc4f53f26460cc2581d571da"
     ],
+    "157abe682dc3d76b": [
+      "9622ed06dc89a5bfa77fe6a60fa1fbc0bcffb3e83784554aec19f0ec4a15945a",
+      "9c26da3ba80a02d43fd9059da0da68d2f79a550c6b729713fddd885eb639ee4e",
+      "9b7a3f2bcfc0c204a35b6e8b8400a13eb2fa6fd891f496dd5ef9147987e5be75",
+      "bcad707b0a08c64d55b09e2e31b3207cbfeb4ed79509455a6f37dce9bb8a7e32"
+    ],
     "15939ca40e2b283e": [
       "f5ee6195fdff4e995c4a0cf56c4b4feb121d610fa99f57f5bbabf6c6dfdf5032",
       "d650ba52cf763fc4a3ec697e81e61087be618316eccc6bd162a358dd074f1434",
@@ -5831,6 +5837,14 @@
       "b13767a1758ffcc6ac160cd8cbbec746f8e60f468dd81003aa027a0aecac1a8a",
       "027cfd21fa6adb1c36b6c43368f4858e6cb4d8718e0dbb9eba723f583cba4985"
     ],
+    "5752a64c38d024c2": [
+      "0296795ead110c8f5267e36a7d00376a66d74070d6e266b12ebf5732eb4db62c",
+      "afc3079edf1d271957a289fd7e6c27bf66216d19189bbea9cc937416c0887590",
+      "08246313422da292b6095991fa41111f5f30729af9f28d41157aed0f62e94d56",
+      "84986e2a905e20d1ea3ef427433c18d4f7bc5c235c69550fbcb6f3d0f3da7d54",
+      "38ba180a5176fe9d1369bdbe1d1708f5993c07ea99b0a0e41e3e8db4289c9cb9",
+      "d3a7f78d4b7d74cfa2b8c8ccf60bd157887900e19b0296f3d0719bb2ad1987d4"
+    ],
     "57541f407f082a03": [
       "9ed44e541d4dff1337ce2d1391af8be07dda7ed4ae0e9aaa3e114de047537a3d",
       "8b8c300b8ee2b4cdeb94146212388987742ad04d334d04d82d0399d30af8f5f6",
@@ -8510,14 +8524,6 @@
       "be7c088d2f1a39d42682a3ad376b74f41b146daf4660cef6f22f60a557e646da",
       "1dc000d5508c5ce6e9d18d7c65fd75aa8ffa3550ce0d633d9ed3e82551a39778"
     ],
-    "80a2c0793c3962cd": [
-      "0296795ead110c8f5267e36a7d00376a66d74070d6e266b12ebf5732eb4db62c",
-      "afc3079edf1d271957a289fd7e6c27bf66216d19189bbea9cc937416c0887590",
-      "9753cee91279b83aab283b7836bcd27f84849b016f55d824ca4e793688abcfad",
-      "08246313422da292b6095991fa41111f5f30729af9f28d41157aed0f62e94d56",
-      "84986e2a905e20d1ea3ef427433c18d4f7bc5c235c69550fbcb6f3d0f3da7d54",
-      "38ba180a5176fe9d1369bdbe1d1708f5993c07ea99b0a0e41e3e8db4289c9cb9"
-    ],
     "814d21828c5a7872": [
       "27de4cdf6ee01930f9127e5f33917ef1078eb6e131c0b2f14e29d6aa414a70e9",
       "5d62ba7aa596c6d76cd0909f1caa252770b4bdfd5f9eccb083d0b0841a886836",
@@ -9892,6 +9898,25 @@
       "96146528ee622fe61dd703bb478ce8a88b742f1abd7da113ed381d83051c3dea",
       "a165d03e6d8caede8b8bb81f528b1daf00c23ac34f581c421006f3c9f8eaf7d4",
       "b290d1342ac5659c590e129c5319d443feb64086f3bb3405dec28ab4d6fe2b16"
+    ],
+    "98dc810916bc6ee8": [
+      "8310754c4ccab73d3abb3f744adcf0b70fd9ffd00d24eb701cfd4281c747fb8c",
+      "2369dad26c646af55fe71c6473b9f47b8e4535286711ebfb051531875e97dd59",
+      "2b0a61b25d8f75511fd9867d0fa9c025873e02925182dc9e6b3337c0be0a967c",
+      "a17772be680383211614b46001c35c32938fb9d022cf454680dab4b239108662",
+      "02d28323dcfb521698befa70a634f6b91a89ec0578f37916b40449cdaf65caf1",
+      "fd85d17cf080570c6cbda7c8523dfff5b9cd0f4999d124d4f0343b98a92d6c39",
+      "876c22fbcc0ae5d4ab07024dfd457d8f0ec9e6d87d6205cd8a6b657c9adc5423",
+      "5485d29ab77463d12420a1761c2d07d60db2202ccc6ce62df204df1a511f085a",
+      "0f0c911747e550bcd5b745874aeeaa60fc766c9bfeaca0032106ccfe006e3ca0",
+      "8f67395cdaa6b1ac8a30f1323c17a4687e89b0b2710e586bd368a493edccd5d5",
+      "451bad9206c5d63b1d4e99eac05daeb6efff2596f796241ef1494440725420d2",
+      "57c12d684a9ad560a9d59cc6140416587c4d8f3a97e57e16802aecca3c3d8fd3",
+      "91b146981ddb6b6d3c6f05d85bc56fdc0897962f7cce9e56bb6775f291a88780",
+      "bd756572a789fa11162cbbca3ab80fa04b045257fa9dc67fd93a92f2c412f024",
+      "b5f1d0d4aef57d428e308da166ba713f1a78b00c1fff2cef787ca7a74e02dd73",
+      "96a462c5a2829c16fbbb65b83c2c4b84f91eb2db63755d2835047f01216f2a9c",
+      "8bd0e3e7487c5b951d9b60ec84476c5bd7262bb5d19a56a8095989f704c92f61"
     ],
     "995a30343b89fbaa": [
       "ba5c3db34b4e0aa7e2daea04d9068ffa139bfb05e5baffcebaffc3244327a486",
@@ -12496,24 +12521,6 @@
       "affb232f50d98fa4754697f9b33dc5bc5b49f496022bd36281453c748ee2da94",
       "2d0effbbc27804761b60d4ad5fe8c7b9f81e4723a0f4e872f15a8500c692812f"
     ],
-    "c2ec85b3b0654b6c": [
-      "2369dad26c646af55fe71c6473b9f47b8e4535286711ebfb051531875e97dd59",
-      "2b0a61b25d8f75511fd9867d0fa9c025873e02925182dc9e6b3337c0be0a967c",
-      "a17772be680383211614b46001c35c32938fb9d022cf454680dab4b239108662",
-      "02d28323dcfb521698befa70a634f6b91a89ec0578f37916b40449cdaf65caf1",
-      "fd85d17cf080570c6cbda7c8523dfff5b9cd0f4999d124d4f0343b98a92d6c39",
-      "876c22fbcc0ae5d4ab07024dfd457d8f0ec9e6d87d6205cd8a6b657c9adc5423",
-      "5485d29ab77463d12420a1761c2d07d60db2202ccc6ce62df204df1a511f085a",
-      "0f0c911747e550bcd5b745874aeeaa60fc766c9bfeaca0032106ccfe006e3ca0",
-      "8f67395cdaa6b1ac8a30f1323c17a4687e89b0b2710e586bd368a493edccd5d5",
-      "451bad9206c5d63b1d4e99eac05daeb6efff2596f796241ef1494440725420d2",
-      "57c12d684a9ad560a9d59cc6140416587c4d8f3a97e57e16802aecca3c3d8fd3",
-      "91b146981ddb6b6d3c6f05d85bc56fdc0897962f7cce9e56bb6775f291a88780",
-      "bd756572a789fa11162cbbca3ab80fa04b045257fa9dc67fd93a92f2c412f024",
-      "b5f1d0d4aef57d428e308da166ba713f1a78b00c1fff2cef787ca7a74e02dd73",
-      "96a462c5a2829c16fbbb65b83c2c4b84f91eb2db63755d2835047f01216f2a9c",
-      "8bd0e3e7487c5b951d9b60ec84476c5bd7262bb5d19a56a8095989f704c92f61"
-    ],
     "c32df9a3b4c47fe5": [
       "c606f83f56984b51e9019484e4b160fef5019d6edd7c1b6a40574adb3f6a8cfe",
       "adcf2ff9632b4b1296aba45ddbfaf943ea55c2cf150ef5ebcaf92762c0f82e80"
@@ -12994,12 +13001,6 @@
       "5d3ecfd45bd98494d21b59c4122fb9fa82799a8ea8708924c6e7defef9c4153c",
       "05b954179b1ed1ba695d53397e95254d39e0daaf8abbae6831a25e9679c2a424",
       "72bdca4aea2be5319390b6852169b79ca112f6652857e11e0d0502e430326fdd"
-    ],
-    "cc37380dde10f884": [
-      "9c26da3ba80a02d43fd9059da0da68d2f79a550c6b729713fddd885eb639ee4e",
-      "9b7a3f2bcfc0c204a35b6e8b8400a13eb2fa6fd891f496dd5ef9147987e5be75",
-      "6eb40ab8e9a7ec109aad574435ccb908083f43732d18bd81ff414defdef56ad0",
-      "bcad707b0a08c64d55b09e2e31b3207cbfeb4ed79509455a6f37dce9bb8a7e32"
     ],
     "cc45ce8f4743c5bf": [
       "c29b44518cab53fcd8962c64e80a4dc8033c8a002f314e401408d8931dc54dd0",
@@ -15769,6 +15770,12 @@
       "3f3e628ad8fe6308403564408b2f72ad22552cf296384aef39110dff2458bb3a",
       "6a8d80e71f9b5b27d793b946d8004ec5549023915a9c4e55e08880d2550b4c1d"
     ],
+    "f7c1209ff5cdae55": [
+      "d67bf23e9b8778f17b5eb778d9fb6d4bae2d3eaf28995857fdabb4433bf831b4",
+      "1c39c7e7ab9be71287b7f90acacdd2348d71a8a117a2fa1a4ca0956459ed8eca",
+      "22a54e4b5bb94a66e58b6020841a31b0a83bd34188620dc29fdfd6821f5b75ac",
+      "01a7bc0036f5811100e46a666cef6384289023b69e826ec5df85b25c7143bfa6"
+    ],
     "f7f9925164d4bac2": [
       "7325826af7ac4a8626b602c5306e4d1b7011ff12ed7c67e01a88354a7d979786",
       "9f33b315023abaab8d0aa7499f7a62e2fcf32213170aee57970ea7a8a5c34018"
@@ -16313,8 +16320,8 @@
         "ci:security",
         "ci:regression"
       ],
-      "fileCount": 1380,
-      "titleCount": 12046,
+      "fileCount": 1381,
+      "titleCount": 12051,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -16426,6 +16433,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_batch_landing_backlog_pages.test.js": "2bd019bdabec73c4",
         "test/unit/anchor/publisher/archive/price/archive_price_batch_marker_retraction.test.js": "6a8187d4a62ac18c",
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
+        "test/unit/anchor/publisher/archive/price/archive_price_pushed_adoption.test.js": "f7c1209ff5cdae55",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
@@ -17146,7 +17154,7 @@
         "test/unit/db/prices/presence_read_keeps_producer_columns.test.js": "36267613ef6f900e",
         "test/unit/db/prices/retraction_tails_and_landing_clock_pins.test.js": "cade1d06fa3a2339",
         "test/unit/db/prices/skipped_marker_rewrite_keeps_first_reference.test.js": "498a3500c118f052",
-        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "80a2c0793c3962cd",
+        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "5752a64c38d024c2",
         "test/unit/db/prices/window_coverage_query.test.js": "5b3d6a5889c25d52",
         "test/unit/db/prices/window_landing_reset_statements.test.js": "8c75346b8b0d0e3f",
         "test/unit/db/prices/zero_stamp_rounds_absent_index.test.js": "f591c5047ee0b2da",
@@ -17499,7 +17507,7 @@
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
         "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
-        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
+        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "98dc810916bc6ee8",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
         "test/unit/peers/hub_db/price_round_walk_verifier_accepted.test.js": "b035d212136c99b0",
@@ -17753,8 +17761,8 @@
       }
     },
     "test": {
-      "fileCount": 1380,
-      "titleCount": 12046,
+      "fileCount": 1381,
+      "titleCount": 12051,
       "files": {
         "test/unit/activations/anchor_reward_activation_parity.test.js": "0133fd676538995b",
         "test/unit/activations/anchor_reward_null_threshold.test.js": "933e30dd79ca0699",
@@ -17866,6 +17874,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_batch_landing_backlog_pages.test.js": "2bd019bdabec73c4",
         "test/unit/anchor/publisher/archive/price/archive_price_batch_marker_retraction.test.js": "6a8187d4a62ac18c",
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
+        "test/unit/anchor/publisher/archive/price/archive_price_pushed_adoption.test.js": "f7c1209ff5cdae55",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
@@ -18586,7 +18595,7 @@
         "test/unit/db/prices/presence_read_keeps_producer_columns.test.js": "36267613ef6f900e",
         "test/unit/db/prices/retraction_tails_and_landing_clock_pins.test.js": "cade1d06fa3a2339",
         "test/unit/db/prices/skipped_marker_rewrite_keeps_first_reference.test.js": "498a3500c118f052",
-        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "80a2c0793c3962cd",
+        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "5752a64c38d024c2",
         "test/unit/db/prices/window_coverage_query.test.js": "5b3d6a5889c25d52",
         "test/unit/db/prices/window_landing_reset_statements.test.js": "8c75346b8b0d0e3f",
         "test/unit/db/prices/zero_stamp_rounds_absent_index.test.js": "f591c5047ee0b2da",
@@ -18939,7 +18948,7 @@
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
         "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
-        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
+        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "98dc810916bc6ee8",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
         "test/unit/peers/hub_db/price_round_walk_verifier_accepted.test.js": "b035d212136c99b0",
@@ -19139,8 +19148,8 @@
       }
     },
     "test:all": {
-      "fileCount": 1476,
-      "titleCount": 12975,
+      "fileCount": 1477,
+      "titleCount": 12980,
       "files": {
         "test/boundary/consensus_activation.test.js": "1cce93ce97880cf7",
         "test/chaos/api/rate_limit_saturation.test.js": "75b91fe8c6876a35",
@@ -19191,7 +19200,7 @@
         "test/integration/db/oracle_prices_latest.test.js": "bd120b3b26d416e5",
         "test/integration/db/price_archive_anchor_stamp_real.test.js": "a17087b500ccae61",
         "test/integration/db/price_batch_push_upsert_real.test.js": "332ad31d332a6591",
-        "test/integration/db/price_finalize_upsert_real.test.js": "cc37380dde10f884",
+        "test/integration/db/price_finalize_upsert_real.test.js": "157abe682dc3d76b",
         "test/integration/governance/governance.test.js": "b1b9d82b90e50b13",
         "test/integration/governance/vote_seq_monotonic.test.js": "6cbbc1fc0801f2b4",
         "test/integration/oracle/oracle_fiat_dispenser.test.js": "c287aa6628079b5a",
@@ -19348,6 +19357,7 @@
         "test/unit/anchor/publisher/archive/price/archive_price_batch_landing_backlog_pages.test.js": "2bd019bdabec73c4",
         "test/unit/anchor/publisher/archive/price/archive_price_batch_marker_retraction.test.js": "6a8187d4a62ac18c",
         "test/unit/anchor/publisher/archive/price/archive_price_common_floor.test.js": "66ae9ee11cd64fb6",
+        "test/unit/anchor/publisher/archive/price/archive_price_pushed_adoption.test.js": "f7c1209ff5cdae55",
         "test/unit/anchor/publisher/archive/price/archive_price_recovery_shape.test.js": "9047fa5d5fa7d64c",
         "test/unit/anchor/publisher/archive/price/archive_price_startup_backlog_backfill.test.js": "8cb05c0532eaa01c",
         "test/unit/anchor/publisher/archive/price/archive_price_tombstone_local_skip.test.js": "abac712dc27ad288",
@@ -20068,7 +20078,7 @@
         "test/unit/db/prices/presence_read_keeps_producer_columns.test.js": "36267613ef6f900e",
         "test/unit/db/prices/retraction_tails_and_landing_clock_pins.test.js": "cade1d06fa3a2339",
         "test/unit/db/prices/skipped_marker_rewrite_keeps_first_reference.test.js": "498a3500c118f052",
-        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "80a2c0793c3962cd",
+        "test/unit/db/prices/upserts_preserve_disputed_status.test.js": "5752a64c38d024c2",
         "test/unit/db/prices/window_coverage_query.test.js": "5b3d6a5889c25d52",
         "test/unit/db/prices/window_landing_reset_statements.test.js": "8c75346b8b0d0e3f",
         "test/unit/db/prices/zero_stamp_rounds_absent_index.test.js": "f591c5047ee0b2da",
@@ -20421,7 +20431,7 @@
         "test/unit/peers/hub_db/peer_catchup_single_flight.test.js": "8448e4c4109e6894",
         "test/unit/peers/hub_db/peer_catchup_state_stability.test.js": "0bb333b17333c929",
         "test/unit/peers/hub_db/peer_catchup_walk_order.test.js": "8599f4bee913bd6c",
-        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "c2ec85b3b0654b6c",
+        "test/unit/peers/hub_db/price_catchup_round_group.test.js": "98dc810916bc6ee8",
         "test/unit/peers/hub_db/price_catchup_verifiers.test.js": "da43a7ac3686121e",
         "test/unit/peers/hub_db/price_round_groups.test.js": "6fc683d25823316b",
         "test/unit/peers/hub_db/price_round_walk_verifier_accepted.test.js": "b035d212136c99b0",
@@ -20714,7 +20724,7 @@
         "test/integration/db/oracle_prices_latest.test.js": "bd120b3b26d416e5",
         "test/integration/db/price_archive_anchor_stamp_real.test.js": "a17087b500ccae61",
         "test/integration/db/price_batch_push_upsert_real.test.js": "332ad31d332a6591",
-        "test/integration/db/price_finalize_upsert_real.test.js": "cc37380dde10f884",
+        "test/integration/db/price_finalize_upsert_real.test.js": "157abe682dc3d76b",
         "test/integration/governance/governance.test.js": "b1b9d82b90e50b13",
         "test/integration/governance/vote_seq_monotonic.test.js": "6cbbc1fc0801f2b4",
         "test/integration/oracle/oracle_fiat_dispenser.test.js": "c287aa6628079b5a",
