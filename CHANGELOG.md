@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-23
+
+### Added
+
+- Hub peers can refuse messages signed for another network, behind an activation that stays off on mainnet and testnet.
+- Hubs can retry an abandoned configuration round and apply configuration changes in agreed order, behind activations that stay off on mainnet and testnet.
+
+### Fixed
+
+- Row-root archive frames stay within the peer payload limit, so a full batch no longer drops the author's peer sockets.
+- Followers settle stranded row-root batches through signed reconciliation or on-chain discovery.
+- One hub can no longer push another hub's price submission out of a round.
+
 ## [1.0.10] - 2026-12-22
 
 ### Changed
