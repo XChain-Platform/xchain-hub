@@ -378,7 +378,8 @@ jobs:
       # Both are re-taken again at their v1.0.0-train masters (SDK 1.0.1, sync 1.0.0):
       # the SDK reworded a file-assembly title and sync armed the DOGE mainnet floor.
       # The hub baseline moves again past the testnet arming, which retitled the
-      # gate-registry, archive-digest and PBFT future-view tests.
+      # gate-registry, archive-digest and PBFT future-view tests, and past the
+      # pushed-row adoption change, which rewrote its unit and integration tests.
       # The SDK baseline is re-taken at its 1.0.2 master merge: the preflight
       # lifecycle suite split into lifecycle_caller_options.test.js, the timeout
       # budget tests moved under a fake clock, and the explorer path segment now
@@ -392,7 +393,7 @@ jobs:
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:
-          ref: 309b4a5db39dbdb131600f03dfeefa2c892981f4
+          ref: 1ba0165e4e818b4d2379c49c61d58c8bd4b7bf08
           path: suite-title-pins/hub/xchain-hub
 
       - name: Check out the re-taken SDK suite-title pin
