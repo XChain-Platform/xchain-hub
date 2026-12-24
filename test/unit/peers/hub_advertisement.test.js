@@ -40,6 +40,20 @@ function deliverHeartbeat(sender, receiver, ws, data) {
 }
 
 describe('hub API address advertisement', function () {
+    it('advertises settled root floors and expires them with heartbeat freshness', function () {
+        const author = 'a'.repeat(64);
+        const a = makeHub('ws://hub-a.example:10002', null);
+        const b = makeHub('ws://hub-b.example:10002', null);
+        const ws = connectReceiver(b, a);
+        a.manager._anchorRootSettled = [[author, 18]];
+        deliverHeartbeat(a, b, ws);
+        expect(b.manager.peerSettledRootSeq(a.manager.validatorAddr, author)).to.equal(18);
+        expect(b.manager.peerSupportsAnchorRootProtocol(a.manager.validatorAddr)).to.equal(true);
+        b.manager.peerRules.get(a.manager.validatorAddr).at = Date.now() - 120001;
+        expect(b.manager.peerSettledRootSeq(a.manager.validatorAddr, author)).to.equal(null);
+        expect(b.manager.peerSupportsAnchorRootProtocol(a.manager.validatorAddr)).to.equal(false);
+    });
+
     it('round-trips an address between two hubs over a signed peer heartbeat', function () {
         const a = makeHub('ws://hub-a.example:10002', 'https://api-a.example:10002/rpc/');
         const b = makeHub('ws://hub-b.example:10002', 'https://api-b.example:10002/');
@@ -58,7 +72,9 @@ describe('hub API address advertisement', function () {
         expect(hub.manager.heartbeatData('test')).to.not.have.property('api_url');
         expect(hub.manager.getHubAdvertisements()).to.deep.equal([]);
     });
+});
 
+describe('hub API address advertisement', function () {
     it('omits a peer that advertises no address', function () {
         const a = makeHub('ws://hub-a.example:10002', null);
         const b = makeHub('ws://hub-b.example:10002', 'http://hub-b.example:10002');

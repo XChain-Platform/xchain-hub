@@ -45,6 +45,7 @@ const ADD_INDEX      = new RegExp('^ADD\\s+(UNIQUE\\s+)?(?:INDEX|KEY)\\s+(IF\\s+
 const DROP_INDEX     = new RegExp('^DROP\\s+(?:INDEX|KEY)\\s+(?:IF\\s+EXISTS\\s+)?' + NAME + '$', 'i');
 const DROP_PRIMARY   = /^DROP\s+PRIMARY\s+KEY$/i;
 const ADD_PRIMARY    = /^ADD\s+PRIMARY\s+KEY\s*\(([^)]*)\)$/i;
+const ONLINE_OPTION  = /^(?:ALGORITHM\s*=\s*INPLACE|LOCK\s*=\s*NONE)$/i;
 // Row-level steps that serve the DDL beside them: the dedup before a unique key and
 // the backfill before a widened one. They change rows, not shape, so they carry no
 // end state of their own; the key they prepare for stands for them.
@@ -105,6 +106,9 @@ function noteIndex(plan, table, name, change){
 // One ALTER clause into the plan; false when the clause is not a known shape.
 function planClause(plan, table, clause){
     let m;
+    // Execution constraints do not alter the schema end state. Recognize only the
+    // non-copying, non-blocking pair used by online secondary-index migrations.
+    if(ONLINE_OPTION.test(clause)) return true;
     if((m = clause.match(MODIFY_COLUMN))){
         plan.columns.push({ table, column: m[1].toLowerCase(), expect: columnExpectation(m[2]) });
         return true;

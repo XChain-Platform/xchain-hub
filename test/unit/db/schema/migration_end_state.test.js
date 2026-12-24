@@ -124,6 +124,13 @@ function registerIndexTests() {
 
 function registerPlanTests() {
     describe('what a plan can stand for', function () {
+        it('treats online index execution constraints as schema-neutral', function () {
+            const plan = planEndState(['ALTER TABLE t ADD INDEX IF NOT EXISTS idx_a (a), ' +
+                'ALGORITHM=INPLACE, LOCK=NONE']);
+            expect(plan.unknown).to.deep.equal([]);
+            expect(plan.indexes.get('t.idx_a').columns).to.deep.equal(['a']);
+        });
+
         it('row-level DELETE and UPDATE steps carry no end state of their own', function () {
             const plan = planEndState(['DELETE t1 FROM t t1 INNER JOIN t t2 WHERE t1.id > t2.id', 'UPDATE t SET a = 1']);
             expect(plan.unknown).to.deep.equal([]);

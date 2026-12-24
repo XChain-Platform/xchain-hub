@@ -25,7 +25,7 @@
 
 'use strict';
 
-const { getLogger } = require('../../observability');
+const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
 // Bounds on one sweep. flush() holds its _flushing latch across the sweep, so an unbounded

@@ -24,6 +24,19 @@ const rulesDigest = require('../../consensus_rules_digest.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
+function settledRoots(value){
+    const roots = new Map();
+    if(!Array.isArray(value)) return roots;
+    for(const entry of value.slice(0, 256)){
+        if(!Array.isArray(entry) || entry.length !== 2) continue;
+        const author = String(entry[0] || '').toLowerCase();
+        const seq = Number(entry[1]);
+        if(/^[0-9a-f]{64}$/.test(author) && Number.isSafeInteger(seq) && seq >= 0)
+            roots.set(author, seq);
+    }
+    return roots;
+}
+
 class PeerRules {
 
 // Record a peer's advertised consensus rules and raise the two alarms this
@@ -42,6 +55,9 @@ class PeerRules {
         this.peerRules.set(sender, {
             digest:  digest,
             version: (typeof data.version === 'string') ? data.version : null,
+            anchorRootProtocol: Number.isSafeInteger(Number(data.anchor_root_protocol))
+                ? Number(data.anchor_root_protocol) : 0,
+            anchorRootSettled: settledRoots(data.anchor_root_settled),
             at:      Date.now()
         });
 
@@ -94,6 +110,27 @@ class PeerRules {
         logger.warn(message);
     }
 
+    peerSupportsAnchorRootProtocol(sender) {
+        const rule = this.peerRules.get(String(sender || ''));
+        return this.peerRuleFresh(rule) && Number(rule.anchorRootProtocol) >= 1;
+    }
+
+    peerRuleFresh(rule, now = Date.now()) {
+        if(!rule || !Number.isFinite(Number(rule.at))) return false;
+        const heartbeatMs = parseInt(this.config.P2P_HEARTBEAT_INTERVAL) || 15000;
+        return Number(rule.at) >= now - (heartbeatMs * 8);
+    }
+
+    peerSettledRootSeq(peerAddr, author) {
+        let sender = String(peerAddr || '');
+        const peer = this.peers instanceof Map ? this.peers.get(peerAddr) : null;
+        if(peer && peer.validatorAddr) sender = String(peer.validatorAddr);
+        const rule = this.peerRules.get(sender);
+        if(!this.peerRuleFresh(rule) || !(rule.anchorRootSettled instanceof Map)) return null;
+        const seq = rule.anchorRootSettled.get(String(author || '').toLowerCase());
+        return Number.isSafeInteger(seq) ? seq : -1;
+    }
+
     // Snapshot for the operator-facing surfaces (hub status / health). `agree` is the
     // count of live peers on this hub's own digest, so a monitor can alarm on it
     // without re-deriving the comparison.
@@ -101,6 +138,7 @@ class PeerRules {
         let mine = rulesDigest.computeConsensusRulesDigest();
         let peers = [];
         for (let [addr, r] of this.peerRules) {
+            if(!this.peerRuleFresh(r)) continue;
             peers.push({ peer: addr, digest: r.digest, version: r.version, at: r.at,
                          agrees: r.digest === mine.digest });
         }

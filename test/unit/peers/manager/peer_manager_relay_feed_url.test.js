@@ -42,6 +42,12 @@ function connectsFor(addr) {
     return seen;
 }
 
+function feedsFor(addr) {
+    const seen = [];
+    pm.on('peer:feed', peerAddr => { if (peerAddr === addr) seen.push(peerAddr); });
+    return seen;
+}
+
 describe('PeerManager relayed gossip and feed URLs', function () {
     beforeEach(function () {
         pm = new PeerManager({
@@ -71,9 +77,11 @@ describe('PeerManager relayed gossip and feed URLs', function () {
     it('still gives an inbound peer the feed URL of its own outbound connection', function () {
         pm.peers.set(SENDER_FEED, outboundPeer(SENDER_FEED, SENDER));
         const connects = connectsFor(SENDER);
+        const feeds = feedsFor(SENDER);
         deliverOver(SENDER_FEED, SENDER);
         expect(pm.validatorFeedUrls.get(SENDER)).to.equal(SENDER_FEED);
         expect(pm.peers.get(SENDER).feedUrl).to.equal(SENDER_FEED);
-        expect(connects).to.deep.equal([SENDER]);
+        expect(connects).to.deep.equal([]);
+        expect(feeds).to.deep.equal([SENDER]);
     });
 });

@@ -46,7 +46,7 @@ describe('outbound peer connection timeout', function () {
         PeerConnections.prototype.connectToPeer.call(pm, 'peer.example:10001');
 
         expect(latestSocket.options).to.deep.equal({
-            maxPayload: 4096,
+            maxPayload: PeerConnections.gossipReceiveMaxPayload(pm.config),
             handshakeTimeout: 10000
         });
         latestSocket.emit('error', new Error('Opening handshake has timed out'));

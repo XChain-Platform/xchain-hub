@@ -26,6 +26,8 @@ const { archiveBodyDigestFields } = require('./content_binding/body_digest_gate.
 const { listIdsOf } = require('./list/list_rows_select.js');
 const archivePublishGate = require('../../archive_publish_gate.js');
 const { selfVerifiedArchive } = require('./quarantine.js');
+const { rootBackfillIds } = require('./root/root_backfill.js');
+const { dataFits, legacyFinalizedFits } = require('./root/frame_budget.js');
 const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
 const { selectArchiveRoundInput } = require('./round_selection.js');
@@ -34,6 +36,13 @@ const swq = require('../../../consensus/stake_weighted_quorum.js');
 const { XANC_SIGN_REQ } = require('../constants.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
+
+function archiveRequestFits(ctx, request, projected, batchSeq){
+    if(dataFits(ctx, XANC_SIGN_REQ, request) && legacyFinalizedFits(ctx, projected)) return true;
+    logger.warn('StateAnchorPublisher: archive batch ' + batchSeq +
+        ' deferred because its legacy consensus frames exceed P2P_MAX_PAYLOAD');
+    return false;
+}
 
 module.exports = {
 
@@ -55,14 +64,12 @@ module.exports = {
         // One at a time across signature collection and an in-flight publish.
         if(this._archiveRound || this._archivePublishing) return this.archiveFlushStatus('round_pending', 'round_or_publish_pending');
         if(this.archiveTipUnresolved(electionBlock)) return this.archiveFlushStatus('none', 'tip_unresolved');
-
         // Election uses the current BTC block so a new validator can take over a
         // stalled publish. This set chooses the driver; the snapshot-block set below
         // still decides which signatures count on-chain.
         let electionPubkeys = await this.archiveElectionPubkeys(electionBlock, this.network);
         let me = this.identity ? String(this.identity.getPubkeyHex()).toLowerCase() : null;
         if(!this.archiveElectionAdmits(electionPubkeys, me, electionBlock)) return this.archiveFlushStatus('none', 'election_not_admitted');
-
         const selected = await selectArchiveRoundInput(this);
         if(selected.status) return selected.status;
         let { cps, network, rows } = selected;
@@ -94,6 +101,16 @@ module.exports = {
         let canonical = this.archiveCanonical(cp, batchSeq, archive.count, wire.crc, wire.chunks.length, wire.body_sha256);
         if(!this.identity) throw new Error('no validator identity: cannot sign archives');
         let myPubkey = this.identity.getPubkeyHex().toLowerCase();
+        const request = {
+            ...(wire.body_sha256 != null ? { body_sha256: wire.body_sha256 } : {}),
+            checkpoint: cp, batch_seq: batchSeq, match_count: archive.count,
+            batch_crc32: wire.crc, total_chunks: wire.chunks.length, archive_b64: wire.b64,
+            election_block: (Number.isFinite(electionBlock) ? electionBlock : 0),
+            sig_pubkey: myPubkey, sig: 'f'.repeat(128)
+        };
+        const projected = Object.assign({ cp, batchSeq }, rootBackfillIds(JSON.parse(archive.json)));
+        if(!archiveRequestFits(this, request, projected, batchSeq))
+            return this.archiveFlushStatus('none', 'payload_limit');
         let signingSet = await this.archiveSigningSet(cp);
         if(this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return this.archiveFlushStatus('none', 'signing_set_unresolved');
         if(!(await this.claimArchiveWrapperSlot(canonical))) return this.archiveFlushStatus('none', 'wrapper_slot_already_signed');

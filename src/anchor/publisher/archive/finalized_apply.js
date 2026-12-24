@@ -283,6 +283,18 @@ module.exports = {
 
     finalizedCanonical(batchSeq, txid, count){
         return 'XANCFIN|' + String(batchSeq) + '|' + String(txid || '') + '|' + String(count);
+    },
+
+    // A root-only FINALIZED has a distinct signature domain. A v1.0.10 follower
+    // checks the legacy canonical, rejects this frame, and leaves its signed body
+    // untouched until it upgrades. New followers bind settlement to the exact root
+    // commitment and still accept legacy full-list FINALIZED frames.
+    finalizedRootCanonical(batchSeq, txid, rowRoot, rowCount, matchCount, checkpoint){
+        const cp = checkpoint || {};
+        return ['XANCFINROOT', String(batchSeq), String(txid || ''),
+            String(rowRoot || '').toLowerCase(), String(rowCount), String(matchCount),
+            String(cp.chain || ''), String(cp.network || ''), String(cp.block_index),
+            String(cp.checkpoint_seq), String(cp.snapshot_block)].join('|');
     }
 
 };

@@ -275,12 +275,12 @@ describe('row-root store lifecycle', function () {
         return { publisher, round, abandoned, stored };
     }
 
-    it('abandons the proposed body when the round ends without quorum', async function () {
+    it('retains the proposed body when the round ends without quorum', async function () {
         const { publisher, round, abandoned } = lifecycle();
         publisher.finishFoldArchiveRound(round, null);
         await round.result;
         await new Promise(resolve => setImmediate(resolve));
-        expect(abandoned.calledOnceWith('regtest', fixture.roots[3])).to.equal(true);
+        expect(abandoned.called).to.equal(false);
     });
 
     it('keeps the body as signed when the round reaches quorum', async function () {
@@ -301,6 +301,7 @@ describe('row-root observed head and peer fetch', function () {
                 getAnchorRootBatch: sinon.stub().resolves(held),
                 updateAnchorRootBatchAnchored: sinon.stub().resolves()
             },
+            verifyRootArchiveOnChain: sinon.stub().resolves('verified'),
             peerManager: { broadcast: sinon.stub(), sendToPeer: sinon.stub() }
         });
         publisher.recordObservedRootArchiveKey(7, LEADER, {
@@ -323,8 +324,8 @@ describe('row-root observed head and peer fetch', function () {
         const publisher = observer([]);
         await publisher.settleObservedRootArchive(finalized, LEADER);
         expect(publisher.peerManager.broadcast.calledOnceWithExactly(constants.XANCROWS_REQ,
-            { network: 'regtest', row_root: fixture.roots[3] })).to.equal(true);
-        const pending = publisher.anchorRootRowRequests.get('regtest|' + fixture.roots[3]);
+            { network: 'regtest', row_root: fixture.roots[3], cursor: 0 })).to.equal(true);
+        const pending = [...publisher.anchorRootRowRequests.values()][0];
         expect(pending).to.include({ rowCount: 3, matchCount: 2, anchorTxid: 'c'.repeat(64) });
     });
 
