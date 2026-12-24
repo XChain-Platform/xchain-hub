@@ -24,6 +24,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { setImmediate: nextTurn } = require('node:timers/promises');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
@@ -32,6 +33,10 @@ const logger = getLogger();
 // table's 64-character key_name, so a digest of it follows the prefix.
 const REWARD_JOURNAL_PREFIX = 'xancreward_pending:';
 const REWARD_JOURNAL_DIGEST_CHARS = 44;
+
+// How long one read of the journal may take. start() waits for the first one, so a read
+// that never settles delays start by this much and no more.
+const REWARD_JOURNAL_READ_MS = 10000;
 
 // Persisted, not rebuilt from chain: the XANCPUB quorum the row carries is held only
 // in the attestation round's memory, and no DOGE indexer RPC serves the v0/v1 tail.
@@ -66,6 +71,16 @@ function parseJournalRow(row){
     return { key: saved.key, entry: Object.assign({}, e, { at: Math.min(Number(e.at), Date.now()) }) };
 }
 
+// Settle as `read` does, or reject once REWARD_JOURNAL_READ_MS pass; a late reply is dropped.
+function withinReadLimit(read){
+    let timer;
+    const limit = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('no answer in ' + REWARD_JOURNAL_READ_MS + 'ms')), REWARD_JOURNAL_READ_MS);
+        if(timer.unref) timer.unref();
+    });
+    return Promise.race([read, limit]).finally(() => clearTimeout(timer));
+}
+
 module.exports = {
 
     // In-flight journal writes by queue key, so a drop can wait for the row it deletes.
@@ -75,12 +90,18 @@ module.exports = {
     },
 
     // Store one queued entry, after any earlier write or delete of the same row, so the
-    // row always ends as the queue does. Never throws: a failed write leaves the entry in
+    // row always ends as the queue does. While the journal is unread the write adds a row but
+    // never replaces one, because a saved entry this hub has not seen may stand there; the
+    // restore settles which of the two is kept. Never throws: a failed write leaves the entry in
     // memory, where the drain still proves and writes it unless the process restarts first.
     persistDeferredRewardAttest(key, e){
-        let value = journalValue(key, e);
         let write = Promise.resolve(this.rewardJournalWrites().get(key))
-            .then(() => this.db.setConsensusState(journalKey(key), value, value))
+            .then(() => this.rewardJournalRead())
+            .then((read) => {
+                let value = journalValue(key, this._deferredRewardAttest.get(key) || e);
+                return read ? this.db.setConsensusState(journalKey(key), value, value)
+                            : this.db.createConsensusStateIfAbsent(journalKey(key), value);
+            })
             .then(() => true, (err) => {
                 logger.warn('StateAnchorPublisher: could not journal reward attestation ' + key + ' (' +
                             (err && err.message) + '); it is held in memory only and a restart forfeits it');
@@ -92,13 +113,19 @@ module.exports = {
 
     // Take an entry out of the queue (synchronously, for the queue-full path) and delete
     // its row after the row's own write settles, so a late INSERT cannot revive it on the
-    // next boot. Never throws: a row left behind is restored and re-proved, and a
-    // repeated attestation write is an INSERT IGNORE no-op.
+    // next boot. The delete waits one turn of the event loop and is skipped when the same
+    // entry was stored again by then: that write replaces the row, so the row is never
+    // missing in between. Never throws: a row left behind is restored and re-proved, and
+    // a repeated attestation write is an INSERT IGNORE no-op.
     async dropDeferredRewardAttest(key){
         this._deferredRewardAttest.delete(key);
         let writes = this.rewardJournalWrites();
         let removal = Promise.resolve(writes.get(key))
-            .then(() => this.db.deleteConsensusState(journalKey(key)))
+            .then(() => nextTurn())
+            .then(() => {
+                if(writes.get(key) !== removal || this._deferredRewardAttest.has(key)) return undefined;
+                return this.db.deleteConsensusState(journalKey(key));
+            })
             .catch((err) => {
                 logger.warn('StateAnchorPublisher: could not delete the journal row of reward attestation ' + key +
                             ' (' + (err && err.message) + '); the next boot restores and re-proves it');
@@ -121,26 +148,45 @@ module.exports = {
         return this._rewardJournalRestore;
     },
 
+    // Has the journal been read? The first caller reads it, and callers that overlap share that
+    // read. After a failed read only the drain tries again, on its timer, so a peer's relays
+    // cannot start one scan of the table each while the database is failing.
+    rewardJournalRead(){
+        if(this._rewardJournalReadFailed && !this._rewardJournalRestore) return Promise.resolve(false);
+        return this.restoreDeferredRewardAttest();
+    },
+
     async readRewardJournal(){
         let rows;
         try {
-            rows = await this.db.findConsensusStateByPrefix(REWARD_JOURNAL_PREFIX);
+            rows = await withinReadLimit(this.db.findConsensusStateByPrefix(REWARD_JOURNAL_PREFIX));
         } catch(err){
+            this._rewardJournalReadFailed = true;
             logger.warn('StateAnchorPublisher: could not read the reward-attestation journal (' +
                         (err && err.message) + '); the next drain retries');
             return false;
         }
-        let saved = (Array.isArray(rows) ? rows : []).map(parseJournalRow).filter(Boolean)
-            .filter(s => !this._deferredRewardAttest.has(s.key));
-        let merged = [...this._deferredRewardAttest].concat(saved.map(s => [s.key, s.entry]))
+        this.mergeSavedRewardAttest((Array.isArray(rows) ? rows : []).map(parseJournalRow).filter(Boolean));
+        return true;
+    },
+
+    // Join the saved entries with those queued before the read. For the same reward and txid the
+    // saved entry stands, except that this hub's own publish replaces what a peer relayed.
+    mergeSavedRewardAttest(rows){
+        const queue = this._deferredRewardAttest;
+        const ownPublish = s => Boolean((queue.get(s.key) || {}).federate) && !s.entry.federate;
+        let replaced = rows.filter(ownPublish).map(s => s.key);
+        let saved = rows.filter(s => !ownPublish(s));
+        let merged = [...new Map([...queue].concat(saved.map(s => [s.key, s.entry])))]
             .sort((a, b) => Number(a[1].at) - Number(b[1].at));
-        this._deferredRewardAttest.clear();
-        for(let [key, e] of merged) this._deferredRewardAttest.set(key, e);
+        queue.clear();
+        for(let [key, e] of merged) queue.set(key, e);
         this._rewardJournalRestored = true;
+        this._rewardJournalReadFailed = false;
+        for(let key of replaced) this.persistDeferredRewardAttest(key, queue.get(key));
         if(saved.length > 0)
             logger.info('StateAnchorPublisher: restored ' + saved.length + ' pending reward attestation(s) ' +
                         'from the journal; each is re-proved on DOGE before its row is written');
-        return true;
     }
 
 };

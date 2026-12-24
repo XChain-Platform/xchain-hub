@@ -70,6 +70,12 @@ module.exports = {
             return Promise.resolve(true);
         let key = [e.rewardType, String(e.roundReference), String(e.snapshotBlock),
                    String(e.publisher), String(e.txid)].join('|');
+        if(!this._deferredRewardAttest.has(key) && this.rewardJournalWrites().has(key))
+            return this.storeThenQueueRewardAttest(key, e);
+        return this.queueRewardAttest(key, e);
+    },
+
+    queueRewardAttest(key, e){
         if(this._deferredRewardAttest.has(key)) return this.requeueRewardAttest(key, e);
         if(!this.makeRewardQueueRoom(key, e)) return Promise.resolve(true);
         const entry = newQueueEntry(e, Date.now());
