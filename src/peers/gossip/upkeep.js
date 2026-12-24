@@ -29,7 +29,14 @@ const logger = getLogger();
 class PeerUpkeep {
 
     heartbeatData(version) {
-        let data = { version: version, rules: rulesDigest.computeConsensusRulesDigest().digest };
+        let data = {
+            version: version,
+            rules: rulesDigest.computeConsensusRulesDigest().digest,
+            // Signed feature negotiation for the form-2 archive wire. Older hubs ignore
+            // this additive field; upgraded hubs never ask an old peer for a paged body.
+            anchor_root_protocol: 1,
+            anchor_root_settled: Array.isArray(this._anchorRootSettled) ? this._anchorRootSettled : []
+        };
         if (this.publicApiUrl) data.api_url = this.publicApiUrl;
         return data;
     }
@@ -38,17 +45,34 @@ class PeerUpkeep {
         let interval = this.config.P2P_HEARTBEAT_INTERVAL || 15000;
         let version = '0.0.0';
         try { version = require('../../../package.json').version; } catch(e) {}
+        Promise.resolve(this.refreshAnchorRootSettled()).catch(error =>
+            logger.warn('P2P: initial root settlement heartbeat refresh failed: ' +
+                (error && error.message ? error.message : String(error))));
         this.heartbeatTimer = setInterval(() => {
             // `rules` rides INSIDE data, not beside it, because getSignablePayload's
-            // preimage is a fixed field list (id/type/sender/timestamp/data/sig_pubkey)
+            // preimage is a fixed field list (id/type/sender/timestamp/data/sig_pubkey/net)
             // that hashes `data` verbatim: a key added here is covered by the signature,
-            // while a new TOP-LEVEL envelope field would be unsigned and so spoofable by
-            // anyone who can reach the socket. Safe across a rolling deploy in both
+            // while an unlisted TOP-LEVEL envelope field would be unsigned and spoofable.
+            // `net` is the deliberate activation-gated exception. Safe across a rolling deploy in both
             // directions: an older hub verifies a newer sender's signature over the data
             // it actually received and simply ignores the key it does not know, and a
             // newer hub reports `rules: null` for an older sender rather than a mismatch.
             this.broadcast('HEARTBEAT', this.heartbeatData(version));
+            Promise.resolve(this.refreshAnchorRootSettled()).catch(error =>
+                logger.warn('P2P: root settlement heartbeat refresh failed: ' +
+                    (error && error.message ? error.message : String(error))));
         }, interval);
+    }
+
+    async refreshAnchorRootSettled() {
+        if(!this.db || typeof this.db.findAnchorRootSettledSeqs !== 'function') return;
+        const network = String(this.config.HUB_NETWORK || '');
+        if(!network) return;
+        const rows = await this.db.findAnchorRootSettledSeqs(network);
+        this._anchorRootSettled = (rows || []).map(row => [
+            String(row.author || '').toLowerCase(), Number(row.batch_seq)
+        ]).filter(([author, seq]) => /^[0-9a-f]{64}$/.test(author) &&
+            Number.isSafeInteger(seq) && seq >= 0).slice(0, 256);
     }
 
     startDedupPruner() {
@@ -62,6 +86,13 @@ class PeerUpkeep {
             // is what keeps peerMsgCounts bounded to the active-peer set.
             for (let [addr, entry] of this.peerMsgCounts) {
                 if ((now - entry.windowStart) > 60000) this.peerMsgCounts.delete(addr);
+            }
+            for (const [key, entry] of this.signerMsgCounts) {
+                if ((now - entry.windowStart) > 60000) this.signerMsgCounts.delete(key);
+            }
+            if(this.peerRules instanceof Map && typeof this.peerRuleFresh === 'function'){
+                for(const [sender, rule] of this.peerRules)
+                    if(!this.peerRuleFresh(rule, now)) this.peerRules.delete(sender);
             }
         }, this.config.P2P_DEDUP_PRUNE_INTERVAL || 30000);
     }
@@ -125,6 +156,21 @@ class PeerUpkeep {
         }
         entry.count++;
         return entry.count <= max;
+    }
+
+    checkSignerRate(key, limit) {
+        const now = Date.now();
+        const entry = this.signerMsgCounts.get(key);
+        if (!entry || (now - entry.windowStart) > 60000) {
+            if (!entry && this.signerMsgCounts.size >= this.dedupCacheMax) {
+                const oldest = this.signerMsgCounts.keys().next().value;
+                this.signerMsgCounts.delete(oldest);
+            }
+            this.signerMsgCounts.set(key, { count: 1, windowStart: now });
+            return true;
+        }
+        entry.count++;
+        return entry.count <= limit;
     }
 
     // Record/update a peer in the database (fire and forget)

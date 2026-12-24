@@ -5,11 +5,8 @@
 
 const hubConfig = require('../../config.js');
 const roundIngest = require('./round_ingest.js');
-const { validateBatchWindow, validateBatchAnchors, validateBatchRounds,
-        refuseUnanchoredOrStraddlingBatch, validateBatchSigs } = require('./batch_validation.js');
-const { verifyBatchQuorum } = require('./batch_verification.js');
 const { validateOraclePriceIdentity, validateOraclePriceValue,
-        validateOraclePriceWireFields, parsePushGeneration, effectiveAtFor } = require('./single_validation.js');
+        validateOraclePriceWireFields, effectiveAtFor } = require('./single_validation.js');
 const { registerCatchupVerifier } = require('../../peers/hub_db/catchup_verifiers.js');
 const { catchupHub } = require('../../peers/hub_db/catchup_context.js');
 const { isProducerRoundRow, groupKey, groupAgrees, sameValue } = require('../../peers/hub_db/price_round_groups.js');
@@ -51,108 +48,6 @@ function aggregatorFrom(context) {
     if (context && context.priceAggregator) return context.priceAggregator;
     const hub = catchupHub(context);
     return hub && hub.priceAggregator;
-}
-
-function admissionColumns(aggregator, admitBlocks) {
-    return aggregator.admission.admitBlocksToColumns(admitBlocks === undefined ? null : admitBlocks);
-}
-
-function rowHasAdmission(row, columns) {
-    return sameValue(row.admit_block_btc, columns.admit_block_btc) &&
-        sameValue(row.admit_block_ltc, columns.admit_block_ltc) &&
-        sameValue(row.admit_block_doge, columns.admit_block_doge);
-}
-
-function matchingPair(row, pairs) {
-    return (pairs || []).find(pair => sameValue(pair.pair || pair.coinPair, row.coin_pair) &&
-        sameValue(pair.price, row.price));
-}
-
-function roundRowMatches(row, sourceChain, roundData, aggregator) {
-    const generation = parsePushGeneration(roundData.push_generation);
-    if (generation.reason) return false;
-    if (!sameValue(row.round_number, roundData.round) ||
-        !sameValue(row.block_timestamp, roundData.timestamp) ||
-        !sameValue(row.reference_block, roundData.block_index) ||
-        !sameValue(row.consensus_round, 1) ||
-        !sameValue(row.reference_chain, sourceChain) || !sameValue(row.source_chain, sourceChain) ||
-        !sameValue(row.source_action_index, roundData.action_index == null ? null : roundData.action_index) ||
-        !sameValue(row.push_generation, generation.value) ||
-        !matchingPair(row, roundData.pairs)) return false;
-    return rowHasAdmission(row, admissionColumns(aggregator, roundData.admit_blocks));
-}
-
-async function verifyRoundRow(row, context, proof) {
-    const aggregator = aggregatorFrom(context);
-    const supplied = context && context.priceProof;
-    if (!aggregator || !supplied || !supplied.roundData) return refuse('complete signed round unavailable');
-    const sourceChain = supplied.sourceChain || row.source_chain;
-    const roundData = Object.assign({}, supplied.roundData, { sigs: proof });
-    if (!SOURCE_CHAINS.has(sourceChain) || !roundRowMatches(row, sourceChain, roundData, aggregator)) {
-        return refuse('row does not match signed round');
-    }
-    const boundReason = priceProofBound(proof);
-    if (boundReason) return refuse(boundReason);
-    const verified = await roundIngest.verifyValidatedRound.call(aggregator, sourceChain, roundData, false);
-    if (!verified.accepted) return refuse(verified.reason);
-    if (String(row.consensus_proof) !== JSON.stringify(verified.verifiedSigs) ||
-        !sameValue(row.validator_count, verified.verifiedSigs.length)) {
-        return refuse('stored round proof is not the verified proof');
-    }
-    return { ok: true };
-}
-
-async function verifyBatchBody(aggregator, sourceChain, batchData) {
-    let head = validateBatchWindow.call(aggregator, sourceChain, batchData);
-    if (head.reason) return head;
-    let anchors = validateBatchAnchors.call(aggregator, batchData);
-    if (anchors.reason) return anchors;
-    Object.assign(head, anchors);
-    let parsed = validateBatchRounds.call(aggregator, batchData, head);
-    if (parsed.reason) return parsed;
-    let anchorReason = refuseUnanchoredOrStraddlingBatch.call(aggregator, head.btcBlockHeight, parsed.rounds);
-    if (anchorReason) return { reason: anchorReason };
-    const boundReason = priceProofBound(batchData.sigs);
-    if (boundReason) return { reason: boundReason };
-    let structural = validateBatchSigs(batchData);
-    if (structural.reason) return structural;
-    let verified = await verifyBatchQuorum.call(aggregator, structural.sigs, head, parsed.rounds);
-    if (verified.reason) return verified;
-    return { head, rounds: parsed.rounds, verified };
-}
-
-function batchRowMatches(row, sourceChain, batchData, checked, aggregator) {
-    const parsedGeneration = parsePushGeneration(batchData.push_generation);
-    if (parsedGeneration.reason) return false;
-    const round = checked.rounds.find(item => sameValue(item.round, row.round_number));
-    if (!round || !matchingPair(row, round.pairs) ||
-        !sameValue(row.block_timestamp, round.timestamp) ||
-        !sameValue(row.reference_block, checked.head.referenceBlock) ||
-        !sameValue(row.consensus_round, 1) ||
-        !sameValue(row.reference_chain, sourceChain) || !sameValue(row.source_chain, sourceChain) ||
-        !sameValue(row.source_action_index, batchData.action_index == null ? null : batchData.action_index) ||
-        !sameValue(row.batch_block_time, checked.head.blockTime)) return false;
-    if (!sameValue(row.push_generation, parsedGeneration.value)) return false;
-    return rowHasAdmission(row, admissionColumns(aggregator, round.admitBlocks));
-}
-
-async function verifyBatchRow(row, context, proof) {
-    const aggregator = aggregatorFrom(context);
-    const supplied = context && context.priceProof;
-    if (!aggregator || !supplied || !supplied.batchData) return refuse('complete signed batch unavailable');
-    const sourceChain = supplied.sourceChain || row.source_chain;
-    if (!SOURCE_CHAINS.has(sourceChain)) return refuse('invalid source_chain');
-    const batchData = Object.assign({}, supplied.batchData, { sigs: proof.sigs });
-    const checked = await verifyBatchBody(aggregator, sourceChain, batchData);
-    if (checked.reason) return refuse(checked.reason);
-    if (!batchRowMatches(row, sourceChain, batchData, checked, aggregator)) {
-        return refuse('row does not match signed batch');
-    }
-    if (String(row.consensus_proof) !== checked.verified.proofJson ||
-        !sameValue(row.validator_count, checked.verified.validatorCount)) {
-        return refuse('stored batch proof is not the verified proof');
-    }
-    return { ok: true };
 }
 
 // Routes the round's price snapshot read through the walk reader so a round costs at most one indexer read.
@@ -203,10 +98,10 @@ async function verifyProducerRound(row, context, proof) {
     return proofReason ? refuse(proofReason) : { ok: true };
 }
 
-// A skipped row is a hub's own record of a round it lost, and a disputed row is its own retraction of a
-// finalized row after a reorg. The status is local state the signers never signed, and another hub that
-// never saw the round has no basis to claim the same outcome, so only finalized rows are mirrored and
-// the walk passes the rest by without counting them as refusals.
+// Only finalized producer rounds are mirrored. Skipped and disputed rows are local state. Pushed and
+// batch rows are signed over material the stored row does not keep, so this hub receives them through
+// its own chain ingest and the indexer push queue. The walk passes every non-mirrored form without
+// counting it as a refusal.
 async function verifyPriceSnapshot(row, context) {
     if (!row || typeof row !== 'object' || row.status !== 'finalized') {
         const local = row && (row.status === 'skipped' || row.status === 'disputed');
@@ -217,8 +112,9 @@ async function verifyPriceSnapshot(row, context) {
     if (wrapped) return refuse('price snapshot ' + wrapped + ' is not a scalar');
     const proof = parseProof(row.consensus_proof);
     if (Array.isArray(proof) && isProducerRoundRow(row)) return verifyProducerRound(row, context, proof);
-    if (Array.isArray(proof)) return verifyRoundRow(row, context, proof);
-    if (proof && proof.batch && Array.isArray(proof.sigs)) return verifyBatchRow(row, context, proof);
+    if (Array.isArray(proof) || (proof && proof.batch && Array.isArray(proof.sigs))) {
+        return { ok: false, reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true };
+    }
     return refuse('invalid consensus_proof');
 }
 
@@ -279,4 +175,4 @@ async function verifyOraclePrice(row, context) {
 registerCatchupVerifier('price_snapshots', verifyPriceSnapshot);
 registerCatchupVerifier('oracle_prices', verifyOraclePrice);
 
-module.exports = { verifyPriceSnapshot, verifyOraclePrice, verifyBatchBody };
+module.exports = { verifyPriceSnapshot, verifyOraclePrice };

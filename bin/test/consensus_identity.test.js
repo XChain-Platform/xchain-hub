@@ -61,6 +61,12 @@ describe('bin/consensus-identity.js', function () {
         assert.strictEqual(value.gate_key_count, Object.keys(gates).length);
     });
 
+    it('keeps shared gates out of the hub-only digest', () => {
+        const shared = new Set(Object.keys(value.consensus_rules_gates));
+        const overlap = Object.keys(value.hub_only_rules_gates).filter((key) => shared.has(key));
+        assert.deepStrictEqual(overlap, []);
+    });
+
     it('finds no absent gate in a tree where nothing has moved', () => {
         assert.deepStrictEqual(value.absent_gates, [],
             'an absent gate here means a carrier has already left the top level of src/');

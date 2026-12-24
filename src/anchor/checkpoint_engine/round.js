@@ -94,8 +94,8 @@ module.exports = {
         if(declineTruncated) return this.noteLeaderDecline('truncated_snapshot', cp);
         // One payload per sequence (first of the two call sites, with co-sign), ahead of
         // the signature so a refused proposal never produces one.
-        if(!(await this.claimSeqSignature(cp, canonical)))
-            return this.noteLeaderDecline('seq_second_payload', cp);
+        const claim = await this.claimSeqSignature(cp, canonical);
+        if(!claim.ok) return this.noteLeaderDecline(claim.reason, cp);
         if(this.pending.has(id)) return;
         if(this.declinesOwnRound(cp)) return this.noteLeaderDecline('off_cadence', cp);
         this.noteRoundSignature(snapshotBlock);
@@ -338,11 +338,9 @@ module.exports = {
 
     roundId(cp){ return cp.chain + '|' + cp.network + '|' + cp.block_index + '|' + cp.checkpoint_seq; },
 
-    // Claim the right to sign `canonical` at this checkpoint's sequence: true for an
-    // unsigned sequence and for a re-delivery of the payload already signed there (a
-    // repeated canonical creates no second checkpoint), false for a DIFFERENT payload,
-    // which is the double-signature that lets one sequence carry two quorum-signed
-    // checkpoints. Call it wherever a signature leaves this hub; false means do not sign.
+    // Claim the right to sign `canonical` at this checkpoint's sequence. The result names
+    // whether a refusal found a second payload or could not durably record the first one.
+    // Call it wherever a signature leaves this hub; a false `ok` means do not sign.
     //
     // The refusal is unconditional, including for an honest leader that lost a round in
     // flight and re-proposes a new block at the same snapshot_block, and for a reorg that
@@ -361,25 +359,25 @@ module.exports = {
                           'sequence and refuses block ' + Number(cp.block_index) + ' (' +
                           String(cp.block_hash) + '). One signature per sequence is what keeps two ' +
                           'quorum-signed checkpoints from existing there; the proposer put two on the wire.');
-            return false;
+            return { ok: false, reason: 'seq_second_payload' };
         }
-        if(held) return (await held.stored) === digest;
-
-        let entry = { digest, stored: null };
-        entry.stored = this.persistSeqSignature(key, digest);
-        this._signedAtSeq.set(key, entry);
-        while(this._signedAtSeq.size > CHECKPOINT_SIGNED_SEQ_MEMORY)
-            this._signedAtSeq.delete(this._signedAtSeq.keys().next().value);
+        let entry = held;
+        if(!entry){
+            entry = { digest, stored: this.persistSeqSignature(key, digest) };
+            this._signedAtSeq.set(key, entry);
+            while(this._signedAtSeq.size > CHECKPOINT_SIGNED_SEQ_MEMORY)
+                this._signedAtSeq.delete(this._signedAtSeq.keys().next().value);
+        }
         let stored = await entry.stored;
-        if(stored === digest) return true;
+        if(stored === digest) return { ok: true, reason: null };
         if(this._signedAtSeq.get(key) === entry) this._signedAtSeq.delete(key);
-        if(stored === null) return false;
+        if(stored === null) return { ok: false, reason: 'seq_claim_unrecorded' };
         this._signedAtSeq.set(key, { digest: stored, stored: Promise.resolve(stored) });
         this._seqDoubleSignRefusals++;
         logger.error('StateCheckpointEngine: SECOND PAYLOAD at ' + cp.chain + '/' + cp.network +
                      ' seq ' + cp.checkpoint_seq + ': durable state records a different payload; ' +
                      'refusing block ' + Number(cp.block_index) + '.');
-        return false;
+        return { ok: false, reason: 'seq_second_payload' };
     },
 
     async persistSeqSignature(slot, digest){

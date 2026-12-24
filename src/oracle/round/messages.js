@@ -24,6 +24,7 @@
 const { isAdmissibleSigner, provenPubkey } = require('../../lib/chain_signer_admission.js');
 const { canonicalPrice } = require('../canonical_price.js');
 const { ORACLE_PRICE_SUBMIT } = require('./message_types.js');
+const { submissionSlot } = require('./submission_slot.js');
 const { dropIfNoPayload } = require('../../consensus/diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -50,24 +51,27 @@ module.exports = {
             this.submissions.set(round, new Map());
         }
 
-        // Record the submission (first submission per sender per round wins)
+        // Record the submission (first submission per sender per round wins, and a sender
+        // address another key already claimed is settled by submission_slot.js)
         let roundSubs = this.submissions.get(round);
-        if (roundSubs.has(envelope.sender)) return; // Already have a submission from this sender
-
         let senderPubkey = provenPubkey(envelope);
+        let slot = submissionSlot(this, roundSubs, round, envelope.sender, senderPubkey);
+        if (slot === null) return; // Already have a submission from this sender
+
         if (droppedAsDuplicateOrOverCap.call(this, roundSubs, envelope, round, senderPubkey)) return;
 
         let validPrices = canonicalSubmittedPrices.call(this, prices, envelope, round);
         if (validPrices === null) return;
 
-        roundSubs.set(envelope.sender, {
+        roundSubs.set(slot, {
             prices:    validPrices,
             sources:   sources || 0,
             timestamp: envelope.timestamp,
             // Proven signing key (lowercase hex), or null only on a pre-bootstrap
             // envelope that carried none. OracleConsensus keys its snapshot
             // membership filter on this.
-            pubkey:    senderPubkey
+            pubkey:    senderPubkey,
+            ...(slot === envelope.sender ? {} : { claimedSender: envelope.sender })
         });
 
         logger.info('Oracle: Received submission from ' + envelope.sender +

@@ -85,6 +85,20 @@ function validatorReadsRpc(ctx) {
             }
         },
 
+        // Operator export of verified config-PBFT equivocation pairs. The
+        // sensitive-read tier in api.js keeps the signatures off the public
+        // read surface, and this path never inserts them into slash_proposals.
+        async getconfigequivocationevidence(){
+            const consensus = hub.consensus;
+            if(!consensus || typeof consensus.exportConfigEquivocationEvidence !== 'function')
+                return {error: "config consensus not active"};
+            try {
+                return consensus.exportConfigEquivocationEvidence();
+            } catch (err) {
+                return {error: "error exporting config equivocation evidence"};
+            }
+        },
+
         // List per-validator capability qualification rows, optionally filtered by
         // pubkey and/or capability. Read-only companion to getcapabilitythresholds:
         // thresholds say what a capability requires, this says who currently holds it.

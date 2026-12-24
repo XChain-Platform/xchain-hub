@@ -183,7 +183,10 @@ const HUB_REORG_API_KEY   = hubConfig.HUB_REORG_API_KEY || '';
 // before the chain evicts them, which is a map of who to knock over. The ledger
 // facts themselves (last_rolled_epoch, absent_streak) are deliberately NOT served
 // here at all; they live on the BTC indexer, where they are authoritative.
-const SENSITIVE_READ_METHODS = new Set(['getallconfigs', 'getrollcallstatus']);const SENSITIVE_READ_AUTH = hubConfig.HUB_SENSITIVE_READ_AUTH !== '0';
+const SENSITIVE_READ_METHODS = new Set([
+    'getallconfigs', 'getrollcallstatus', 'getconfigequivocationevidence'
+]);
+const SENSITIVE_READ_AUTH = hubConfig.HUB_SENSITIVE_READ_AUTH !== '0';
 
 // Credential tier key; src/api/auth_gate.js says what it protects and the rollout order.
 const HUB_CONFIG_SECRETS_API_KEY = hubConfig.HUB_CONFIG_SECRETS_API_KEY || '';

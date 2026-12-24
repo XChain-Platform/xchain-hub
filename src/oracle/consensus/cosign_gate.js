@@ -27,6 +27,7 @@ const { PRICE_MAX, ORACLE_DEVIATION_THRESHOLD, ORACLE_MAX_CHANGE_PER_ROUND } = r
 const bcmath            = require('../../bcmath.js');
 const devband           = require('../../consensus/deviation_band.js');
 const { canonicalPrice } = require('../canonical_price.js');
+const { submitterAddress } = require('../round/submission_slot.js');
 const { PRICE_VALUE_RE_CANONICAL } = require('../../consensus/gates/price_scale_gate.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -49,7 +50,7 @@ function proposerExcludedAggregate(envelope, submissions) {
     let proposerPairs = new Set();
     let proposerPk = this.resolveSenderPubkey(envelope.sender);
     if (submissions) for (let [addr, sub] of submissions) {
-        if (addr === envelope.sender) { notePairs(proposerPairs, sub); continue; }
+        if (submitterAddress(addr, sub) === envelope.sender) { notePairs(proposerPairs, sub); continue; }
         let pk = (sub && sub.pubkey) ? String(sub.pubkey).toLowerCase() : this.resolveSenderPubkey(addr);
         if (proposerPk && pk === proposerPk) { notePairs(proposerPairs, sub); continue; }
         refSubs.set(addr, sub);

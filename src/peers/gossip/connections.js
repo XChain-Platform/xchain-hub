@@ -28,12 +28,20 @@ const nodeUtil = require('node:util');
 const hubVersion = require('../../../package.json').version;
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+const PeerMessages = require('./messages.js');
 const OUTBOUND_HANDSHAKE_TIMEOUT_MS = 10000;
 
-// The socket-level send ceiling sits above the per-send close in messages.js,
-// so it only stops a send path that bypasses that check.
+function gossipReceiveMaxPayload(config) {
+    return PeerMessages.P2P_LEGACY_FINALIZED_MAX_BYTES;
+}
+
+// The WebSocket parser needs the legacy FINALIZED allowance during the mixed
+// window. inbound.js keeps unauthenticated connections at 256 KiB and performs
+// the absolute byte check before parsing any larger established-peer frame.
 function createGossipWss(config) {
-    return websocketServerFactories.gossip({ WebSocket, config });
+    return websocketServerFactories.gossip({ WebSocket, config: Object.assign({}, config, {
+        P2P_MAX_PAYLOAD: gossipReceiveMaxPayload(config)
+    }) });
 }
 
 // What the P2P port answers over plain HTTP: the mirror-snapshot reads api.js
@@ -53,6 +61,18 @@ function serveFeedRequest(pm, req, res) {
     res.end('{"error":"not found"}');
 }
 
+// The socket boundary. A throw out of this listener is an uncaught exception that exits
+// the hub, and a frame can provoke one before its signature is checked: JSON.parse accepts
+// nesting deep enough that serializing the signed payload overflows the stack. No consensus
+// state is touched outside the listeners, which contain their own faults, so drop the frame.
+function receiveFrame(pm, ws, raw, addr) {
+    try { pm.handleInbound(ws, raw, addr); }
+    catch (err) {
+        logger.error(nodeUtil.format('P2P: dropping a frame from %s that could not be processed:',
+            addr || ws._peerAddr || ws._remoteIp, err && err.message ? err.message : err));
+    }
+}
+
 // One accepted inbound socket: the per-IP cap, the connection bookkeeping the
 // rate limiter keys on, and the socket handlers.
 function acceptInboundSocket(pm, ws, req) {
@@ -69,8 +89,9 @@ function acceptInboundSocket(pm, ws, req) {
     ws._peerAddr  = null;
     ws._isAlive   = true;
     ws._remoteIp  = remoteIp;
+    ws._p2pAuthenticated = false;
 
-    ws.on('message', (raw) => pm.handleInbound(ws, raw, null));
+    ws.on('message', (raw) => receiveFrame(pm, ws, raw, null));
     ws.on('pong', () => { ws._isAlive = true; });
     ws.on('close', (code, reason) => {
         let reasonStr = reason && reason.length ? reason.toString() : '';
@@ -91,12 +112,14 @@ function wireOutboundSocket(pm, addr, peer, ws) {
         // ceiling so the next real outage is noticed promptly.
         peer.failures  = 0;
         peer.lastError = null;
+        ws._p2pAuthenticated = false;
         if (reconnecting) pm.sendToPeer(addr, 'HEARTBEAT', pm.heartbeatData(hubVersion));
+        peer._connectEmitted = true;
         pm.emit('peer:connect', addr);
         logger.info('Connected to peer: ' + addr);
     });
 
-    ws.on('message', (raw) => pm.handleInbound(ws, raw, addr));
+    ws.on('message', (raw) => receiveFrame(pm, ws, raw, addr));
     ws.on('pong', () => { ws._isAlive = true; });
 
     ws.on('close', (code, reason) => {
@@ -107,6 +130,7 @@ function wireOutboundSocket(pm, addr, peer, ws) {
         }
         peer.state = 'closed';
         peer.ws = null;
+        peer._connectEmitted = false;
         pm.scheduleReconnect(addr);
     });
 
@@ -122,6 +146,10 @@ function wireOutboundSocket(pm, addr, peer, ws) {
 }
 
 class PeerConnections {
+
+    static gossipReceiveMaxPayload(config) {
+        return gossipReceiveMaxPayload(config);
+    }
 
     recordValidatorFeedUrl(validatorAddr, feedUrl) {
         if (!validatorAddr || !feedUrl) return false;
@@ -258,7 +286,7 @@ class PeerConnections {
         let peer = this.peers.get(addr);
         peer.state = 'connecting';
 
-        let maxPayload = this.config.P2P_MAX_PAYLOAD || 1048576;
+        let maxPayload = gossipReceiveMaxPayload(this.config);
         let url = /^wss?:\/\//.test(addr) ? addr : 'ws://' + addr;
         let ws;
         try {

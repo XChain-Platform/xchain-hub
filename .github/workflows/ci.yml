@@ -387,8 +387,8 @@ jobs:
       # preflight tests were retitled to mirror the indexer rows. The sync
       # baseline moves to its 1.0.8 master merge, where the equal-tip epoch
       # refresh test was retitled when the refresh was limited to missing keys,
-      # then to its 1.0.9 master merge, where the at-tip epoch test was retitled
-      # when the tip refresh took in the markets table.
+      # and again to its 1.0.9 master merge, where the equal-tip exclusion test
+      # dropped markets from its title because changed markets rows now refresh.
       - name: Check out the re-taken hub suite-title pin
         uses: actions/checkout@v4
         with:

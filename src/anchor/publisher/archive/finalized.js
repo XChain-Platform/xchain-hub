@@ -25,7 +25,62 @@ const ValidatorIdentity = require('../../../validators/identity.js');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
+async function authenticateRootFinalized(ctx, d, sender){
+    const emptyLists = ['matches', 'calls', 'rewards', 'bridges', 'policies',
+        'lists', 'checkpoints', 'prices', 'tombstones'];
+    if(emptyLists.some(key => !Array.isArray(d[key]) || d[key].length !== 0)) return false;
+    if(!ValidatorIdentity.verify(ctx.finalizedRootCanonical(
+        Number(d.batch_seq), d.txid, d.row_root, Number(d.row_count),
+        Number(d.match_count), d.checkpoint), String(d.sig || ''), sender)) return false;
+    const rootKey = ctx.recoverObservedRootArchiveKey
+        ? await ctx.recoverObservedRootArchiveKey(d, sender) : null;
+    if(!rootKey || String(d.network || '') !== String(rootKey.cp.network) ||
+       String(d.row_root || '').toLowerCase() !== String(rootKey.row_root) ||
+       Number(d.row_count) !== Number(rootKey.row_count) ||
+       Number(d.match_count) !== Number(rootKey.match_count)) return false;
+    // Membership and a signed FINALIZED do not grant leader authority. Prove
+    // the exact on-chain row root before recording leadership or moving seq.
+    if(await ctx.verifyRootArchiveOnChain(d, rootKey, sender) !== 'verified') return false;
+    ctx.recordObservedRootArchiveKey(Number(d.batch_seq), sender, {
+        cp: rootKey.cp, rowRoot: rootKey.row_root,
+        rowCount: rootKey.row_count, matchCount: rootKey.match_count
+    });
+    const storedRootKey = ctx.observedRootArchiveKey(Number(d.batch_seq), sender);
+    if(storedRootKey && Number.isSafeInteger(rootKey.doge_block))
+        storedRootKey.doge_block = rootKey.doge_block;
+    ctx.recordObservedArchiveLeader(Number(d.batch_seq), sender, rootKey.cp);
+    return true;
+}
+
 module.exports = {
+
+    // Reconnect replay can deliver a bounded burst of compact FINALIZED frames. Keep
+    // their database and indexer work serial, dedupe identical replays for one retry
+    // window, and cap memory independently of frame arrival rate.
+    enqueueFinalized(envelope){
+        const d = envelope && envelope.data;
+        if(!d) return Promise.resolve(false);
+        if(!(this._finalizedReceiveSeen instanceof Map)) this._finalizedReceiveSeen = new Map();
+        if(!Array.isArray(this._finalizedReceiveQueue)) this._finalizedReceiveQueue = [];
+        const now = Date.now();
+        for(const [seenKey, expiresAt] of this._finalizedReceiveSeen)
+            if(now >= expiresAt) this._finalizedReceiveSeen.delete(seenKey);
+        const key = [String(d.sig_pubkey || envelope.sender || ''), Number(d.batch_seq),
+            String(d.row_root || ''), String(d.txid || ''), String(d.sig || '')].join('|');
+        if(this._finalizedReceiveSeen.has(key)) return this._finalizedReceivePass || Promise.resolve(false);
+        const max = Math.max(1, Number(this.announceQueueMax) || 500);
+        if(this._finalizedReceiveQueue.length >= max) this._finalizedReceiveQueue.shift();
+        this._finalizedReceiveSeen.set(key, now + Math.max(1000,
+            Number(this.announceRetryMs) || 300000));
+        this._finalizedReceiveQueue.push(envelope);
+        if(!this._finalizedReceivePass){
+            this._finalizedReceivePass = (async () => {
+                while(this._finalizedReceiveQueue.length)
+                    await this.handleFinalized(this._finalizedReceiveQueue.shift());
+            })().finally(() => { this._finalizedReceivePass = null; });
+        }
+        return this._finalizedReceivePass;
+    },
 
     // Back-fills batch metadata from the archive leader so a rotated leader doesn't re-archive.
     async handleFinalized(envelope){
@@ -37,8 +92,12 @@ module.exports = {
         // to a federation member, so an empty set must reject. Otherwise a forged
         // FINALIZED backfills real matches as archived and strands them for recovery.
         if(pubkeys.length === 0 || !pubkeys.includes(sender)) return;
-        if(!ValidatorIdentity.verify(this.finalizedCanonical(Number(d.batch_seq), d.txid, d.matches.length),
-                                     String(d.sig || ''), sender)) return;
+        const rootOnly = Number(d.form) === 2;
+        if(rootOnly){
+            if(!(await authenticateRootFinalized(this, d, sender))) return;
+        } else if(!ValidatorIdentity.verify(
+            this.finalizedCanonical(Number(d.batch_seq), d.txid, d.matches.length),
+            String(d.sig || ''), sender)) return;
         // Authenticate the FINALIZED sender as an archive leader we actually
         // observed getting elected for THIS batch_seq (via handleSignReq). The
         // archive election is keyed on election_block, which the FINALIZED
@@ -55,9 +114,8 @@ module.exports = {
         // IGNORE-deduped). A Byzantine ELECTED leader announcing a never-published
         // txid is the residual, closable only by on-chain DOGE txid verification.
         if(!this.isObservedArchiveLeader(Number(d.batch_seq), sender)) return;
-        // Only the archive leader observed for this batch may teach its consumed seq.
-        // Fold followers record an admitted, signature-verified leader before a higher
-        // seq makes them decline the archive co-sign, preserving stale-hub catch-up.
+        // Root form reaches this point only after exact on-chain verification above.
+        // Legacy form retains its staged-sequence compatibility behavior.
         this.noteConsumedBatchSeq(Number(d.batch_seq), 'XANC_FINALIZED from ' + sender.substring(0, 12) + '...',
                                   'peer:' + sender);
         // XANC-FINALIZED-CONTENT-1: the signed canonical binds only (batch_seq,

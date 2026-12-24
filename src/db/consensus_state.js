@@ -65,6 +65,16 @@ module.exports = {
         return this.doQuery('INSERT INTO consensus_state (key_name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = ?, updated_at = NOW()', [key_name, value, value2]);
     },
 
+    // Advances a numeric sequence row without allowing a late writer to lower it.
+    async advanceConsensusSeq(key_name, seq) {
+        const value = String(seq);
+        return this.doQuery(
+            'INSERT INTO consensus_state (key_name, value) VALUES (?, ?) ' +
+            'ON DUPLICATE KEY UPDATE value = IF(CAST(value AS UNSIGNED) < CAST(? AS UNSIGNED), ?, value), updated_at = NOW()',
+            [key_name, value, value, value]
+        );
+    },
+
     // Inserts a row only when key_name is unused, so the first writer's value
     // stands; read it back with findConsensusState to learn which value won.
     async createConsensusStateIfAbsent(key_name, value) {

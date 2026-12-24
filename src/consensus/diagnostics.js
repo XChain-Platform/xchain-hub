@@ -45,16 +45,27 @@ const DROP_REASONS = new Set([
     'early_capacity',     // buffer full; oldest round or newest message evicted
     'oversized',          // pre-round envelope past the size ceiling
     'unknown_sender',     // admissible signature, but not an attributed validator
+    'config_invalid',     // config payload fails the closed blob schema
+    'view_out_of_range',  // sequence or view cannot enter the certified-view window
+    'stale_view',         // proposal view is below the locally certified floor
+    'wrong_leader',       // sender is not the pinned leader for the proposed view
+    'no_signer_key',      // authenticated sender cannot be resolved to a signing key
+    'held_uncertified_view', // valid future-view proposal held until certification
+    'view_change_retired', // config view-change message received after abandon-and-retry activation
     'round_lost',         // a price round this hub opened or scheduled ended with no row at all
     'malformed'           // signed envelope whose data is not an object
 ]);
 
 // The reasons a single connection can drive in a flood, so their lines share the
 // per-IP throttle below. The counter still advances on every drop.
-const THROTTLED_REASONS = new Set(['unknown_sender', 'malformed']);
+const THROTTLED_REASONS = new Set([
+    'unknown_sender', 'malformed', 'config_invalid', 'view_out_of_range',
+    'stale_view', 'wrong_leader', 'no_signer_key', 'held_uncertified_view',
+    'view_change_retired'
+]);
 
-// An unknown-sender flood is the one drop an outsider can drive, so it is the
-// one that needs a ceiling. The key is the TRANSPORT-verified remote IP, never
+// Frame-driven drops need a shared ceiling. The key is the transport-verified
+// remote IP, never
 // envelope.sender: a sender key is attacker-mintable, so keying on it would let
 // one connection rotate the field and mint a fresh entry per message, which
 // both defeats the throttle and grows the map without bound. PeerManager stamps

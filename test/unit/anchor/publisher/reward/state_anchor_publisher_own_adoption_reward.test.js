@@ -48,9 +48,9 @@ function makePub(answer) {
     return pub;
 }
 
-function adopt(pub, attested, anchorVersion) {
+function adopt(pub, attested, anchorVersion, stampedAllSections) {
     return pub.recordBundleReward(GROUP, ME, attested, attested ? SIGS : [], { exists: true, txid: TXID },
-                                  NET, SNAP, TXID, anchorVersion);
+                                  NET, SNAP, TXID, anchorVersion, stampedAllSections);
 }
 
 function onlyEntry(pub) {
@@ -60,6 +60,7 @@ function onlyEntry(pub) {
 
 describe('StateAnchorPublisher: reward on an adopted own bundle', function () {
     registerOwnAdoptionCases();
+    registerFreshSendCases();
     registerSkippedAdoptionCases();
     registerPublishStampCases();
     registerPublishRewardCases();
@@ -79,8 +80,30 @@ function registerOwnAdoptionCases() {
             expect(e.attestSigs).to.deep.equal(SIGS);
             expect(pub.rewardCalls.length, 'records the hub-local reward once').to.equal(1);
         });
+
+        it('withholds the local reward when adopted own v' + version + ' lost the stamp', async function () {
+            const pub = makePub({ exists: true, truncated: false, anchors: [anchorRow(version)] });
+            expect(await adopt(pub, true, version, false)).to.equal('ours');
+            expect(pub.rewardCalls, 'the losing local row stays absent').to.deep.equal([]);
+            expect(onlyEntry(pub).txid, 'the mined-anchor attestation remains deferred').to.equal(TXID);
+        });
     }
 
+    it('preserves the adopted local reward below the reward activation', async function () {
+        const prior = arMod.ANCHOR_REWARD_ACTIVATION.regtest;
+        arMod.ANCHOR_REWARD_ACTIVATION.regtest = SNAP + 1;
+        try {
+            const pub = makePub({ exists: true, truncated: false, anchors: [anchorRow(0)] });
+            expect(await adopt(pub, true, 0, false)).to.equal('ours');
+            expect(pub.rewardCalls, 'the pre-activation row remains unchanged').to.have.length(1);
+            expect(onlyEntry(pub).txid, 'the legacy attestation remains deferred').to.equal(TXID);
+        } finally {
+            arMod.ANCHOR_REWARD_ACTIVATION.regtest = prior;
+        }
+    });
+}
+
+function registerFreshSendCases() {
     it('still defers the reward for a fresh send, with no ownership lookup', async function () {
         let pub = makePub(() => { throw new Error('a fresh send must not look ownership up'); });
         expect(await pub.recordBundleReward(GROUP, ME, true, SIGS, { txid: TXID }, NET, SNAP, TXID, 0))

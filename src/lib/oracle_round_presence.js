@@ -32,10 +32,11 @@
  * otherwise finalized round), so folding it in would make healthy rounds diverge and
  * train operators to ignore the signal. Counts still ride along as detail.
  *
- * A hub that catches up from its peers stores finalized rounds only. A round the peers recorded
- * as skipped or disputed is their own local record, so a hub that was offline for it reads
- * missing beside their skipped or disputed. That divergence is accurate, since this hub did not
- * record the round, and the check keeps flagging it rather than tolerating the difference.
+ * A hub that catches up from its peers stores finalized producer rounds only. Pushed and
+ * batch-sourced rounds come from this hub's own chain ingest, including the indexer push queue
+ * and batch restore. Until ingest delivers a missed round, this hub can read missing beside a
+ * peer's finalized result. Skipped and disputed rows are also local state. The check keeps
+ * flagging each difference rather than tolerating it.
  */
 'use strict';
 

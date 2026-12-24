@@ -23,6 +23,8 @@ const nodeUtil = require('node:util');
 const { REORG_ALERT } = require('./message_types.js');
 const snapshotLock = require('./snapshot_lock.js');
 const gateRegistry = require('../../consensus/gate_registry.js');
+const hubConfig = require('../../config');
+const { isFederatedHub } = require('../../consensus/federation.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -94,11 +96,18 @@ module.exports = {
         if (pubkeys.size > 1) return true;
         let effective = this.peerManager && this.peerManager.effectiveSignerSet;
         if (effective && effective.size > 1) return true;
-        let declared = Number(this.hub && this.hub.p2pConfig && this.hub.p2pConfig.MIN_VALIDATORS);
-        if (Number.isFinite(declared) && declared > 1) return true;
         let peers = this.peerManager && this.peerManager.getPeerStatus
             ? this.peerManager.getPeerStatus().filter(peer => peer.state === 'open') : [];
-        return peers.length > 0;
+        const consensus = this.hub && typeof this.hub.getConsensus === 'function'
+            ? this.hub.getConsensus() : (this.hub && this.hub.consensus);
+        const minValidators = consensus && consensus.minValidators !== undefined
+            ? consensus.minValidators : hubConfig.MIN_VALIDATORS;
+        return isFederatedHub({
+            minValidators,
+            validators: this.validatorSet || [],
+            peers,
+            seedNodes: hubConfig.SEED_NODES,
+        });
     },
 
     async lockReorgFederationSnapshot(btcBlockHeight, inbound) {
@@ -158,7 +167,8 @@ module.exports = {
 
         let selfPubkey = this.selfReorgPubkey();
         let observer = !selfPubkey || !members.has(selfPubkey);
-        let quorum = snapshotLock.snapshotQuorum(members);
+        let quorum = snapshotLock.snapshotQuorum(members, stamped,
+            this.network || (this.hub && this.hub.network));
 
         return {
             active: true,

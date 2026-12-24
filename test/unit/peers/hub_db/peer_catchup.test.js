@@ -87,7 +87,7 @@ describe('hub DB peer catch-up paging', function () {
         fetchPage.onFirstCall().resolves({
             table: 'price_snapshots',
                 schema_version: HUB_SCHEMA_VERSION,
-            rows: [{ id: 41, round_number: 7 }, { id: 44, round_number: 8 }]
+            rows: [producerRow(41, 'BTC/USD'), { ...producerRow(44, 'LTC/USD'), round_number: 8 }]
         });
         fetchPage.onSecondCall().resolves({ table: 'price_snapshots', schema_version: HUB_SCHEMA_VERSION, rows: [] });
         const catchup = await completedCatchup({ db, fetchPage });
@@ -241,7 +241,7 @@ describe('hub DB peer catch-up persistence dispatch', function () {
         const db = {};
         for (const method of Object.values(methodByTable)) db[method] = sinon.stub().resolves();
         for (const [table, method] of Object.entries(methodByTable)) {
-            await HubDbPeerCatchup.storeVerifiedRow(db, table, {});
+            await HubDbPeerCatchup.storeVerifiedRow(db, table, table === 'price_snapshots' ? producerRow(1, 'BTC/USD') : {});
             expect(db[method].calledOnce, table).to.equal(true);
         }
     });

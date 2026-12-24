@@ -16,6 +16,12 @@ const { getLogger } = require('../../../../../../src/observability');
 const { listMetaHash } = require('../../../../../../src/cross_chain/list/canonical.js');
 const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 const vectors = require('../../../../../fixtures/anchor_archive_vectors.json');
+const { archiveCapabilityWants } = require('../../../../../../src/anchor/publisher/archive/capability_wants.js');
+const { archiveWithinRowCaps } = require('../../../../../../src/anchor/publisher/archive/archive_row_caps.js');
+const {
+    ARCHIVE_MAX_CAPABILITY_HEIGHTS,
+    archiveCapabilityHeightCount
+} = require('../../../../../../src/anchor/publisher/archive/verify/unheld_height.js');
 
 const TIP = 900000;
 const WRAPPER_BLOCK = TIP - 10;
@@ -247,6 +253,54 @@ function registerLeaderTests(){
     });
 }
 
+function registerCapabilityParityGateTests(){
+    const rewards = count => Array.from({ length: count }, (_, block_index) => ({ block_index }));
+    const prices = count => Array.from({ length: count }, (_, reference_block) => ({
+        round_number: 1, reference_block
+    }));
+
+    it('preserves the legacy count below activation and enforces shared wants above it', async function () {
+        const over = ARCHIVE_MAX_CAPABILITY_HEIGHTS + 1;
+        expect(archiveWithinRowCaps(
+            archive({ network: 'mainnet', rewards: rewards(over) }), getLogger(), () => true, 0, 'mainnet'))
+            .to.equal(true);
+        const { pub, reads } = buildPub();
+        expect(await pub.verifyArchiveRows(archive({ rewards: rewards(over) }), 0, 'regtest'))
+            .to.deep.equal({ ok: false, refused: [] });
+        expect(reads).to.deep.equal([]);
+        expect(archiveWithinRowCaps(
+            archive({ rewards: rewards(ARCHIVE_MAX_CAPABILITY_HEIGHTS) }),
+            getLogger(), () => true, 0, 'regtest')).to.equal(true);
+    });
+
+    it('counts only signature-proofed price heights from the shared wants list', function () {
+        const rows = prices(ARCHIVE_MAX_CAPABILITY_HEIGHTS + 1);
+        expect(archiveWithinRowCaps(
+            archive({ price_snapshots: rows }), getLogger(), () => false, 0, 'regtest')).to.equal(true);
+        expect(archiveWithinRowCaps(
+            archive({ price_snapshots: rows }), getLogger(), () => true, 0, 'regtest')).to.equal(false);
+    });
+
+    it('counts a price row when its proof predicate throws and refuses malformed wants', function () {
+        expect(archiveCapabilityHeightCount(
+            archive({ price_snapshots: prices(1) }), () => { throw new Error('bad proof'); })).to.equal(1);
+        expect(archiveWithinRowCaps(
+            archive({ rewards: [null] }), getLogger(), () => true, 0, 'regtest')).to.equal(false);
+    });
+
+    it('matches every distinct capability and block required by the shared list', function () {
+        const fixture = archive({
+            matches: [{ snapshot_block: 1 }], calls: [{ snapshot_block: 2 }],
+            bridge_transfers: [{ snapshot_block: 3 }], policy_snapshots: [{ snapshot_block: 4 }],
+            list_snapshots: [{ snapshot_block: 5 }], state_checkpoints: [{ snapshot_block: 6 }],
+            price_snapshots: [{ reference_block: 7 }], rewards: [{ block_index: 8 }]
+        });
+        const wants = archiveCapabilityWants(fixture, null, () => true);
+        const expected = new Set(wants.map(want => want.capability + '|' + Number(want.block))).size;
+        expect(archiveCapabilityHeightCount(fixture, () => true)).to.equal(expected);
+    });
+}
+
 describe('archive verifier capability height bounds', () => {
     let quiet;
 
@@ -262,4 +316,5 @@ describe('archive verifier capability height bounds', () => {
     describe('hostile proposer, per read site', registerHostileKindTests);
     describe('honest producers', registerHonestTests);
     describe('leader self-check', registerLeaderTests);
+    describe('capability parity activation', registerCapabilityParityGateTests);
 });

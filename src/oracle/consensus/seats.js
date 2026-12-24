@@ -23,6 +23,7 @@
 'use strict';
 
 const { FALLBACK_GRACE_MS } = require('./constants.js');
+const { submitterAddresses, fallbackBesideLeader } = require('../round/submission_slot.js');
 const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
@@ -68,7 +69,7 @@ function awaitLeaderOrFallback(seat, leader, leaderSubAddr, myAddr) {
     // the (presumed-dead) leader takes over as fallback proposer. Only the
     // elected fallback arms a timer; a live leader proposes immediately, so
     // by the time this fires the round is already taken and we abort.
-    let fb = [...submissions.keys()].filter(a => a !== leaderSubAddr).sort()[0];
+    let fb = fallbackBesideLeader(submissions, leaderSubAddr, leader);
     if (fb === myAddr) {
         this.noteRoundSeat(round, 'elected_fallback_awaiting_leader', { leader: leaderSubAddr });
         let t = setTimeout(() => {
@@ -84,7 +85,7 @@ function awaitLeaderOrFallback(seat, leader, leaderSubAddr, myAddr) {
             }
             // Re-elect against the (possibly grown) submission set in case
             // gossip delivered more submitters during the grace.
-            let fb2 = [...subs.keys()].filter(a => a !== this.leaderSubmissionAddr(subs, leader)).sort()[0];
+            let fb2 = fallbackBesideLeader(subs, this.leaderSubmissionAddr(subs, leader), leader);
             if (fb2 !== myAddr) {
                 this.noteRoundSeat(round, 'awaiting_other_fallback', { leader: leaderSubAddr, fallback: fb2 });
                 return;
@@ -107,7 +108,7 @@ function awaitLeaderOrFallback(seat, leader, leaderSubAddr, myAddr) {
 function fallbackWithoutLeader(seat, myAddr) {
     let { round, submissions, btcBlockHeight, btcBlockTime, snapshot, quorum, weighted, memberPubkeys } = seat;
     // Leader has no submission. Lowest addr (lex) among submitters takes over.
-    let fallbackAddr = [...submissions.keys()].sort()[0];
+    let fallbackAddr = submitterAddresses(submissions)[0];
     if (fallbackAddr !== myAddr) {
         // Someone else is the fallback. Wait for their PROPOSE.
         this.noteRoundSeat(round, 'awaiting_other_fallback', { leader: null, fallback: fallbackAddr });

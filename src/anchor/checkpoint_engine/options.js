@@ -178,7 +178,7 @@ module.exports = {
                                  supersede_no_disagreement: 0, supersede_target_mismatch: 0,
                                  supersede_digest_mismatch: 0, checkpoint_disagreement: 0,
                                  checkpoint_reorged: 0, indexer_divergence: 0, rootless: 0,
-                                 seq_second_payload: 0, supersede_below_gate: 0,
+                                 seq_second_payload: 0, seq_claim_unrecorded: 0, supersede_below_gate: 0,
                                  supersede_malformed: 0 };
         this._cosignDeclinesTotal = 0;
         this._lastCosignDeclineReason = null;
@@ -246,7 +246,7 @@ module.exports = {
                                  supersede_no_disagreement: 0, supersede_target_mismatch: 0,
                                  supersede_digest_mismatch: 0, checkpoint_disagreement: 0, checkpoint_reorged: 0,
                                  indexer_no_block: 0, off_cadence: 0, truncated_snapshot: 0,
-                                 seq_second_payload: 0 };
+                                 seq_second_payload: 0, seq_claim_unrecorded: 0 };
         this._leaderDeclinesTotal      = 0;
         this._lastLeaderDeclineByChain = {};
     }

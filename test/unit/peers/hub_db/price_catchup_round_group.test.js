@@ -138,10 +138,14 @@ describe('price catch-up of producer round groups', function () {
 
     it('leaves a pushed row without a proof refused and the table caught up', async function () {
         const env = setup();
-        const { catchup, logger } = walkOf(env, producerRows(env, 7, 1, { sourceChain: 'BTC' }), 2);
+        const pushed = producerRows(env, 7, 1, { sourceChain: 'BTC' })[0];
+        const batch = Object.assign({}, pushed, { id: 2, round_number: 8,
+            consensus_proof: JSON.stringify({ batch: { first_round: 8, last_round: 8 }, sigs: [] }) });
+        const { catchup, logger } = walkOf(env, [pushed, batch], 2);
         await catchup.run();
         expect(env.db.setFinalizedPriceSnapshotRound.called).to.equal(false);
-        expect(logger.warn.calledWithMatch('complete signed round unavailable')).to.equal(true);
+        expect(logger.warn.called).to.equal(false);
+        expect(catchup.refusals.size()).to.equal(0);
         expect(catchup.tableCaughtUp('price_snapshots')).to.equal(true);
     });
 });
@@ -256,20 +260,18 @@ function routedDb() {
 describe('price catch-up landing clock routing', function () {
     afterEach(function () { sinon.restore(); });
 
-    it('drops a peer landing clock from an array-proof pushed row', async function () {
+    it('drops a peer landing clock from an array-proof pushed row', function () {
         const db = routedDb();
-        await storePriceSnapshot(db, routedRow('[{"sig":"a"}]'));
-        expect(db.setPushedPriceSnapshotRound.calledOnce).to.equal(true);
+        expect(() => storePriceSnapshot(db, routedRow('[{"sig":"a"}]'))).to.throw('producer price rounds');
+        expect(db.setPushedPriceSnapshotRound.called).to.equal(false);
         expect(db.setBatchPriceSnapshotRound.called).to.equal(false);
-        expect(db.setPushedPriceSnapshotRound.firstCall.args).not.to.include(1700000500);
     });
 
-    it('stores a verified batch-proof landing clock', async function () {
+    it('stores a verified batch-proof landing clock', function () {
         const db = routedDb();
         const proof = JSON.stringify({ batch: { first_round: 9, last_round: 9 }, sigs: [] });
-        await storePriceSnapshot(db, routedRow(proof));
-        expect(db.setBatchPriceSnapshotRound.calledOnce).to.equal(true);
-        expect(db.setBatchPriceSnapshotRound.firstCall.args[9]).to.equal(1700000500);
+        expect(() => storePriceSnapshot(db, routedRow(proof))).to.throw('producer price rounds');
+        expect(db.setBatchPriceSnapshotRound.called).to.equal(false);
         expect(db.setPushedPriceSnapshotRound.called).to.equal(false);
     });
 

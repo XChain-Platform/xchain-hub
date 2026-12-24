@@ -28,12 +28,6 @@
  *   ANCHOR v2: continuation chunks when a v1 archive exceeds the per-action
  *               data budget.
  *
- * The version set RESTARTED at 0 pre-launch (spec anchor-v0-single-wire.md): the
- * whole legacy range is unparseable at/above ANCHOR_ACTIVATION, so no number below
- * carries meaning any more and the three wires above are the complete set. The
- * pre-restart shapes these two came from (the v7 bundle and the v6 archive head)
- * survive only in this file's method names, which are seams the suites drive.
- *
  * The v1 canonical covers the archive structure (batch_seq, count, crc32 of the
  * UNCOMPRESSED JSON, total_chunks), so stored checkpoint signatures cannot
  * authenticate an archive. The publisher therefore runs a fresh signing round
@@ -159,7 +153,7 @@ const archiveRootMirrorMethods     = require('./publisher/archive/root/root_mirr
 const signerMethods                = require('./publisher/signers.js');
 const broadcastMethods             = require('./publisher/broadcast.js');
 const intentMethods                = require('./publisher/intents.js');
-const anchorStampSweepMethods      = require('./publisher/anchor_stamp_sweep.js');
+const anchorStampSweepMethods      = require('./publisher/maintenance/anchor_stamp_sweep.js');
 const optionMethods                = require('./publisher/options.js');
 const { getLogger } = require('../observability');
 const logger = getLogger();
@@ -205,8 +199,39 @@ class StateAnchorPublisher {
     // the file holding the registration, so the registration lives with the class.
     listenToPeers(){
         if(this.peerManager){
-            this._messageHandler = (env) => this.handleMessage(env);
+            this._messageHandler = (env) => {
+                const handled = this.handleMessage(env);
+                if(env && env.type === 'HEARTBEAT' && env.sender &&
+                   this.peerManager.peers instanceof Map){
+                    let peerAddr = null;
+                    for(const [addr, peer] of this.peerManager.peers){
+                        if(String(addr) === String(env.sender) ||
+                           (peer && String(peer.validatorAddr) === String(env.sender))){
+                            peerAddr = addr;
+                            break;
+                        }
+                    }
+                    // Inbound records the authenticated heartbeat rules immediately
+                    // after emitting message. Defer one microtask so replay reads the
+                    // new settled floor rather than the preceding heartbeat.
+                    if(peerAddr !== null) Promise.resolve().then(() =>
+                        this.reannounceLatestOwnAnchor(peerAddr, { heartbeat: true }))
+                        .catch(error => logger.warn('StateAnchorPublisher: heartbeat replay failed: ' +
+                            (error && error.message)));
+                }
+                return handled;
+            };
             this.peerManager.on('message', this._messageHandler);
+            this._peerConnectHandler = addr => Promise.resolve(this.reannounceLatestOwnAnchor(addr))
+                .catch(error => logger.warn('StateAnchorPublisher: reconnect replay failed: ' +
+                    (error && error.message)));
+            this.peerManager.on('peer:connect', this._peerConnectHandler);
+            // P2P starts before the publisher. Replay to sockets that opened during that
+            // boot window instead of waiting for a reconnect that may never happen.
+            if(this.peerManager.peers instanceof Map){
+                for(const [addr, peer] of this.peerManager.peers)
+                    if(peer && peer.state === 'open') this._peerConnectHandler(addr);
+            }
         }
     }
 
@@ -214,6 +239,10 @@ class StateAnchorPublisher {
         if(this._messageHandler && this.peerManager){
             this.peerManager.removeListener('message', this._messageHandler);
             this._messageHandler = null;
+        }
+        if(this._peerConnectHandler && this.peerManager){
+            this.peerManager.removeListener('peer:connect', this._peerConnectHandler);
+            this._peerConnectHandler = null;
         }
     }
 

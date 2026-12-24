@@ -38,3 +38,5 @@ CREATE TABLE state_checkpoints (
 -- two rows at one seq and double-spend a DOGE anchor for one logical checkpoint.
 CREATE UNIQUE INDEX uq_chain_seq  ON state_checkpoints (chain, network, checkpoint_seq);
 CREATE        INDEX sc_chain_blk  ON state_checkpoints (chain, network, block_index);
+CREATE        INDEX idx_sc_network_anchor ON state_checkpoints (network, anchor_txid, chain, checkpoint_seq);
+CREATE        INDEX idx_sc_network_created ON state_checkpoints (network, created_at, id);

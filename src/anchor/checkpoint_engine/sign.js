@@ -305,9 +305,10 @@ module.exports = {
         // would have declined anyway never claims the sequence.
         this.yieldToLowerRound(cp);
         if(this.declinesOffCadence(cp)) return;
-        if(!(await this.claimSeqSignature(cp, canonical)))
-            return this.noteCosignDecline('seq_second_payload', cp,
-                'already signed a different payload at this seq');
+        const claim = await this.claimSeqSignature(cp, canonical);
+        if(!claim.ok) return this.noteCosignDecline(claim.reason, cp,
+            claim.reason === 'seq_second_payload' ? 'already signed a different payload at this seq' :
+                'could not record the seq signature slot; will retry once the write succeeds');
         this.yieldToLowerRound(cp);
         if(this.declinesOffCadence(cp)) return;
         this.noteRoundSignature(cp.snapshot_block);

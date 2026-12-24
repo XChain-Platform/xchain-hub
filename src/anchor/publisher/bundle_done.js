@@ -39,7 +39,7 @@ module.exports = {
         switch(envelope.type){
             case XANC_SIGN_REQ:  this.handleSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: SIGN_REQ error: ' + (e && e.message))); break;
             case XANC_SIGN:      this.handleSign(envelope).catch(e => logger.error('StateAnchorPublisher: SIGN error: ' + (e && e.message)));        break;
-            case XANC_FINALIZED: this.handleFinalized(envelope).catch(e => logger.error('StateAnchorPublisher: FINALIZED error: ' + (e && e.message))); break;
+            case XANC_FINALIZED: this.enqueueFinalized(envelope).catch(e => logger.error('StateAnchorPublisher: FINALIZED error: ' + (e && e.message))); break;
             case XANC_BUNDLE_DONE:   this.handleBundleDone(envelope).catch(e => logger.error('StateAnchorPublisher: BUNDLE_DONE error: ' + (e && e.message)));     break;
             case XANCPUB_SIGN_REQ: this.handleAttestSignReq(envelope).catch(e => logger.error('StateAnchorPublisher: XANCPUB_SIGN_REQ error: ' + (e && e.message))); break;
             case XANCPUB_SIGN:     this.handleAttestSign(envelope).catch(e => logger.error('StateAnchorPublisher: XANCPUB_SIGN error: ' + (e && e.message)));         break;

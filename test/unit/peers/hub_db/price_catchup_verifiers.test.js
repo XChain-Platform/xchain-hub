@@ -166,19 +166,8 @@ describe('price snapshot catch-up verifier', function () {
         const row = roundRow(data);
         const context = { peer: 'ws://peer', hub, priceProof: { sourceChain: 'BTC', roundData: data } };
 
-        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: true });
-        expect(await verifyPriceSnapshot(Object.assign({}, row, { price: '1' }), context))
-            .to.deep.equal({ ok: false, reason: 'row does not match signed round' });
-        expect(await verifyPriceSnapshot(Object.assign({}, row, { consensus_round: 2 }), context))
-            .to.deep.equal({ ok: false, reason: 'row does not match signed round' });
-        context.priceProof.roundData = Object.assign({}, data, { push_generation: '3junk' });
-        expect(await verifyPriceSnapshot(row, context))
-            .to.deep.equal({ ok: false, reason: 'row does not match signed round' });
-        context.priceProof.roundData = data;
-
-        const forgedProof = data.sigs.map(item => ({ pubkey: item.pubkey, sig: 'ab'.repeat(64) }));
-        const forgedRow = Object.assign({}, row, { consensus_proof: JSON.stringify(forgedProof) });
-        expect((await verifyPriceSnapshot(forgedRow, context)).reason).to.match(/^insufficient quorum/);
+        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: false,
+            reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
     });
 
     it('verifies batch rows against the signed batch header and body', async function () {
@@ -188,15 +177,8 @@ describe('price snapshot catch-up verifier', function () {
         const row = batchRow(data);
         const context = { peer: 'ws://peer', hub, priceProof: { sourceChain: 'BTC', batchData: data } };
 
-        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: true });
-        expect(await verifyPriceSnapshot(Object.assign({}, row, { consensus_round: 2 }), context))
-            .to.deep.equal({ ok: false, reason: 'row does not match signed batch' });
-        context.priceProof.batchData = Object.assign({}, data, { push_generation: '4junk' });
-        expect(await verifyPriceSnapshot(row, context))
-            .to.deep.equal({ ok: false, reason: 'row does not match signed batch' });
-        context.priceProof.batchData = data;
-        const forged = Object.assign({}, row, { consensus_proof: row.consensus_proof.replace(/.$/, '0') });
-        expect((await verifyPriceSnapshot(forged, context)).ok).to.equal(false);
+        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: false,
+            reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
     });
 
     it('requires complete signed price material instead of trusting a snapshot row', async function () {
@@ -205,7 +187,8 @@ describe('price snapshot catch-up verifier', function () {
         const row = roundRow(signedRound(aggregator, validators));
 
         expect(await verifyPriceSnapshot(row, { peer: 'ws://peer' }))
-            .to.deep.equal({ ok: false, reason: 'complete signed round unavailable' });
+            .to.deep.equal({ ok: false,
+                reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
     });
 });
 
@@ -218,28 +201,12 @@ describe('price catch-up proof bound', function () {
         const round = signedRound(aggregator, validators);
         const roundProof = oversizedProof(round.sigs[0]);
         const pushedRow = Object.assign(roundRow(round), { consensus_proof: JSON.stringify(roundProof) });
-        const pushed = await verifyPriceSnapshot(pushedRow, {
-            hub, priceProof: { sourceChain: 'BTC', roundData: round }
-        });
-
-        const batch = signedBatch(aggregator, validators);
-        const batchProof = { batch: JSON.parse(batchRow(batch).consensus_proof).batch,
-            sigs: oversizedProof(batch.sigs[0]) };
-        const pushedBatch = Object.assign(batchRow(batch), { consensus_proof: JSON.stringify(batchProof) });
-        const batched = await verifyPriceSnapshot(pushedBatch, {
-            hub, priceProof: { sourceChain: 'BTC', batchData: batch }
-        });
-
         const producer = Object.assign({}, pushedRow, {
             source_chain: 'DOGE', source_action_index: null, push_generation: 0
         });
         const produced = await verifyPriceSnapshot(producer, { hub, priceRoundRows: [producer] });
 
-        expect([pushed.reason, batched.reason, produced.reason]).to.deep.equal([
-            'price signature list exceeds validator bound',
-            'price signature list exceeds validator bound',
-            'price signature list exceeds validator bound'
-        ]);
+        expect(produced.reason).to.equal('price signature list exceeds validator bound');
         expect(verify.callCount).to.equal(0);
     });
 });

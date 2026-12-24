@@ -88,7 +88,9 @@ module.exports = {
     // together so one bad row cannot hide the good rows behind it in array order.
     async verifyArchiveRows(archive, wrapperSnapshotBlock, wrapperNetwork){
         if(!boundToWrapperNetwork(archive, wrapperNetwork)) return { ok: false, refused: [] };
-        if(!archiveWithinRowCaps(archive, logger)) return { ok: false, refused: [] };
+        if(!archiveWithinRowCaps(archive, logger, p => this.isSignatureProofedPrice(p),
+                                 wrapperSnapshotBlock, wrapperNetwork))
+            return { ok: false, refused: [] };
         const refused = [];
         let unaddressedFailure = false;
         for(const [kind, method] of ROW_VERIFY){

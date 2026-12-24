@@ -26,7 +26,8 @@ const handlers = [];
 function snapshotHub(self, snapshotValidators, options = {}) {
     const registry = new Map(snapshotValidators.map(v => [v.addr, v.pubkey]));
     const hub = createMockHub({
-        network: 'regtest',
+        network: options.hubNetwork === undefined ? 'regtest' : options.hubNetwork,
+        p2pConfig: options.p2pConfig,
         validatorAddr: self.addr,
         validatorPubkeys: registry,
         identity: { getPubkeyHex: sinon.stub().returns(self.pubkey) }
@@ -103,6 +104,22 @@ function registerSnapshotFormationTests() {
         expect(leftRound.digest).to.equal(rightRound.digest);
         expect(left.hub._peerManager.broadcast.firstCall.args[1].btcBlockHeight)
             .to.equal(SNAPSHOT_HEIGHT);
+    });
+
+    it('uses the configured deployment network for the five-member safe quorum', async function () {
+        const members = VALIDATORS_7.slice(0, 5);
+        const { handler } = snapshotHub(members[0], members, {
+            hubNetwork: '', p2pConfig: { HUB_NETWORK: 'regtest' }
+        });
+        handlers.push(handler);
+        handler.setValidatorSet(members);
+        const timestamp = Date.now();
+
+        await handler.reportReorg('BTC', 500, timestamp, OLD_HASH, NEW_HASH);
+
+        const pending = handler.pendingReorgs.get(`BTC:500:${timestamp}`);
+        expect(handler.network).to.equal('regtest');
+        expect(pending.quorum).to.equal(4);
     });
 
     it('refuses a federated regtest round when the stamped snapshot is unavailable', async function () {

@@ -17,7 +17,6 @@
  * Maintains WebSocket connections to peer validators and provides
  * message broadcast, relay, and deduplication. Higher layers (PBFT,
  * oracle) subscribe to events emitted by this class.
- *
  ********************************************************************/
 
 const EventEmitter     = require('events');
@@ -35,7 +34,6 @@ const PeerRules       = require('./gossip/rules.js');
 const PeerUpkeep      = require('./gossip/upkeep.js');
 const { resolvePublicApiUrl } = require('./hub_advertisement.js');
 
-// Bootstrap peers every new hub can reach, one endpoint per validator. The
 // port selects the network, so a seed on the wrong port reaches the wrong
 // federation. Mainnet validators publish their P2P port on 10021 to 10025, one
 // per host, because port 10001 on those hosts answers for a hub that is not a
@@ -140,7 +138,9 @@ const CONDITIONAL_SUBSCRIBERS = Object.freeze([
 ]);
 
 const PEER_EVENT_SUBSCRIBERS = Object.freeze([
-    Object.freeze({ event: 'peer:connect', subscriber: 'HubDbPeerCatchup' })
+    Object.freeze({ event: 'peer:connect', subscriber: 'HubDbPeerCatchup' }),
+    Object.freeze({ event: 'peer:connect', subscriber: 'StateAnchorPublisher' }),
+    Object.freeze({ event: 'peer:feed', subscriber: 'HubDbPeerCatchup' })
 ]);
 
 // The limits an operator sets on a peer: who is refused outright, how many
@@ -174,9 +174,14 @@ function initPeerLimits(pm, config) {
     // limit, which is meant for UNKNOWN peers. Dropping a known peer's PBFT
     // message stalls consensus liveness (a round can miss quorum and, absent
     // re-propose, wedge), so known peers get a much higher ceiling while
-    // unknown/unestablished peers keep the tight spam limit.
+    // unknown/unestablished peers keep the tight spam limit. This is the budget of
+    // one verified signer; an established link's own guard is sized from it to carry
+    // every signer's relayed traffic (inbound.js).
     pm.knownMsgRateLimit = parseInt(config.P2P_MSG_RATE_LIMIT_KNOWN) || Math.max(pm.msgRateLimit * 20, 2000);
     pm.peerMsgCounts  = new Map();
+    // Verified signer buckets stay separate from untrusted link keys, so IP
+    // churn cannot evict and reset a member's post-verification allowance.
+    pm.signerMsgCounts = new Map();
 
     // Dedup cache size bound; a non-positive value would evict the entry just
     // inserted, leaving the cache holding one id and gossip dedup

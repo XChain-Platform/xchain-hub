@@ -60,9 +60,9 @@ class ValidatorIdentity {
         return sig.toString('hex');
     }
 
-    // Get the canonical signable payload from a message envelope
-    // Deterministic: sorted keys in a specific order
-    static getSignablePayload(envelope) {
+    // The pre-network canonical stays explicit because an upgraded sender keeps
+    // this signature beside the network-bound one during rolling deployment.
+    static getLegacySignablePayload(envelope) {
         return JSON.stringify({
             id:         envelope.id,
             type:       envelope.type,
@@ -74,6 +74,21 @@ class ValidatorIdentity {
             // envelope without sig_pubkey produces the identical canonical it
             // was signed with, keeping backward compatibility across a rolling deploy.
             sig_pubkey: envelope.sig_pubkey
+        });
+    }
+
+    // Get the network-bound canonical signable payload from a message envelope.
+    // `net` is appended last and JSON.stringify omits it when undefined, so
+    // envelopes below the activation retain their exact legacy bytes.
+    static getSignablePayload(envelope) {
+        return JSON.stringify({
+            id:         envelope.id,
+            type:       envelope.type,
+            sender:     envelope.sender,
+            timestamp:  envelope.timestamp,
+            data:       envelope.data,
+            sig_pubkey: envelope.sig_pubkey,
+            net:        envelope.net
         });
     }
 

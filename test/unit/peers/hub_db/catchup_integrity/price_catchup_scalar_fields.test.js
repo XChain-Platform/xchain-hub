@@ -60,9 +60,10 @@ afterEach(function () { sinon.restore(); });
 
 describe('price catch-up scalar fields', function () {
     it('refuses an array-wrapped signed field on a pushed price round row', async function () {
-        const { hub, data, row } = signedRoundSetup();
-        const context = { peer: 'ws://peer', hub, priceProof: { sourceChain: 'BTC', roundData: data } };
-        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: true });
+        const { row } = signedRoundSetup();
+        const context = { peer: 'ws://peer' };
+        expect(await verifyPriceSnapshot(row, context)).to.deep.equal({ ok: false,
+            reason: 'pushed or batch price round is not mirrored by catch-up', notMirrored: true });
         const accepted = {};
         for (const field of ['round_number', 'coin_pair', 'price', 'reference_block',
             'block_timestamp', 'source_action_index']) {

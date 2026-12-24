@@ -16,6 +16,21 @@ const { getLogger } = require('../../../observability');
 const logger = getLogger();
 
 const REVERIFY_MS = 6 * 60 * 60 * 1000;
+const DEFAULT_FRAME_LIMIT = 1024 * 1024;
+const ROOT_FRAME_LIMIT = 256 * 1024;
+const FRAME_ALLOWANCE = 2048;
+
+function refusalFrameLimit(ctx, type){
+    const configured = ctx && ctx.peerManager && ctx.peerManager.config &&
+        parseInt(ctx.peerManager.config.P2P_MAX_PAYLOAD, 10);
+    const transport = Number.isSafeInteger(configured) && configured > 0
+        ? configured : DEFAULT_FRAME_LIMIT;
+    return Math.min(transport, type === 'XANCROOT_SIGN' ? ROOT_FRAME_LIMIT : DEFAULT_FRAME_LIMIT);
+}
+
+function refusalPageBytes(row){
+    return Buffer.byteLength(JSON.stringify(row), 'utf8') + 1;
+}
 
 function archiveRowKey(kind, row){
     row = row || {};
@@ -56,6 +71,49 @@ module.exports = {
     archiveRowKey,
     archiveRowHash,
     normalizedRefusedRows,
+
+    // A deterministic verifier can reject thousands of rows at once. Each page is
+    // independently signed, so the leader can apply it immediately and no consensus
+    // frame relies on the transport guard refusing an oversized all-rows reply.
+    broadcastPagedArchiveRowRefusal(type, batchSeq, refused, rowRoot){
+        if(!this.peerManager || !this.identity) return 0;
+        const rows = normalizedRefusedRows(refused);
+        const pubkey = this.identity.getPubkeyHex().toLowerCase();
+        let sent = 0;
+        let page = [];
+        const build = values => {
+            const data = {
+                batch_seq: Number(batchSeq), sig_pubkey: pubkey, sig: '',
+                refused_rows: values,
+                refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(
+                    Number(batchSeq), values, rowRoot))
+            };
+            if(rowRoot) data.row_root = String(rowRoot);
+            return data;
+        };
+        const emptyBytes = Buffer.byteLength(JSON.stringify({
+            batch_seq: Number(batchSeq), sig_pubkey: pubkey, sig: '', refused_rows: [],
+            refusal_sig: 'f'.repeat(128), ...(rowRoot ? { row_root: String(rowRoot) } : {})
+        }), 'utf8');
+        const pageBudget = refusalFrameLimit(this, type) - FRAME_ALLOWANCE;
+        let pageBytes = emptyBytes;
+        const flush = () => {
+            if(page.length === 0) return;
+            this.peerManager.broadcast(type, build(page));
+            sent++;
+            page = [];
+            pageBytes = emptyBytes;
+        };
+        for(const row of rows){
+            const bytes = refusalPageBytes(row);
+            if(page.length && pageBytes + bytes > pageBudget) flush();
+            if(pageBytes + bytes > pageBudget) continue;
+            page.push(row);
+            pageBytes += bytes;
+        }
+        flush();
+        return sent;
+    },
 
     // A refusal of a root-form round also names the row root, so it cannot be replayed
     // against another leader's batch that reuses the same sequence number.

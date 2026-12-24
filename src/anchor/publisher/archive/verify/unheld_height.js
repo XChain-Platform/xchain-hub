@@ -21,6 +21,7 @@
 const { ANCHOR_ROOT_MAX_ROWS } = require('../../constants.js');
 const { SNAPSHOT_BLOCK_TOLERANCE } = require('../../../../cross_chain/bridge/constants.js');
 const { CANONICAL_ANCHOR_ELECTION_TOLERANCE_BLOCKS } = require('../../../checkpoint_cadence.js');
+const { archiveCapabilityWants } = require('../capability_wants.js');
 
 // Row kinds whose verifier reads a capability set at the row's own snapshot_block.
 const HEIGHT_KINDS = Object.freeze([
@@ -29,18 +30,33 @@ const HEIGHT_KINDS = Object.freeze([
     ['state_checkpoints', 'oracle_publish']
 ]);
 
-// Each row names one height and a root body commits at most ANCHOR_ROOT_MAX_ROWS rows.
+// Each row can oblige one capability-height read and a root body commits at most
+// ANCHOR_ROOT_MAX_ROWS rows.
 const ARCHIVE_MAX_CAPABILITY_HEIGHTS = ANCHOR_ROOT_MAX_ROWS;
 
 const tipByArchive = new WeakMap();
 
 // Count distinct (capability, height) reads with the same Number() coercion the read sites use.
-function archiveCapabilityHeightCount(archive){
+function legacyArchiveCapabilityHeightCount(archive){
     const keys = new Set();
     for(const [kind, capability] of HEIGHT_KINDS)
         for(const row of (archive[kind] || []))
             keys.add(capability + '|' + Number(row && row.snapshot_block));
     return keys.size;
+}
+
+// Derive the bound from the same wants list used by the archive builder and verifier.
+// A malformed row or throwing proof predicate is counted in the fail-closed direction.
+function archiveCapabilityHeightCount(archive, isSignatureProofedPrice){
+    const proofed = row => {
+        if(typeof isSignatureProofedPrice !== 'function') return true;
+        try { return isSignatureProofedPrice(row); }
+        catch(_error){ return true; }
+    };
+    let wants;
+    try { wants = archiveCapabilityWants(archive, null, proofed); }
+    catch(_error){ return ARCHIVE_MAX_CAPABILITY_HEIGHTS + 1; }
+    return new Set(wants.map(want => want.capability + '|' + Number(want.block))).size;
 }
 
 async function readOwnBtcTip(publisher){
@@ -83,6 +99,7 @@ async function unheldHeightRefusal(publisher, row, archive){
 module.exports = {
     ARCHIVE_MAX_CAPABILITY_HEIGHTS,
     archiveCapabilityHeightCount,
+    legacyArchiveCapabilityHeightCount,
     unheldHeightCeiling,
     unheldHeightRefusal
 };

@@ -204,7 +204,9 @@ function registerIdentityBindingTests() {
             // A pre-A envelope must yield the IDENTICAL canonical it was signed
             // with, so an A-verifier accepts a pre-A signature unchanged.
             let env = { id: 'x', type: 'T', sender: 's', timestamp: 0, data: { a: 1 } };
-            let parsed = JSON.parse(ValidatorIdentity.getSignablePayload(env));
+            let payload = ValidatorIdentity.getSignablePayload(env);
+            expect(payload).to.equal('{"id":"x","type":"T","sender":"s","timestamp":0,"data":{"a":1}}');
+            let parsed = JSON.parse(payload);
             expect(parsed).to.not.have.property('sig_pubkey');
             expect(Object.keys(parsed)).to.deep.equal(['id', 'type', 'sender', 'timestamp', 'data']);
         });
@@ -215,6 +217,18 @@ function registerIdentityBindingTests() {
             };
             let parsed = JSON.parse(ValidatorIdentity.getSignablePayload(env));
             expect(Object.keys(parsed)).to.deep.equal(['id', 'type', 'sender', 'timestamp', 'data', 'sig_pubkey']);
+        });
+
+        it('appends net after sig_pubkey and binds it into the canonical', function () {
+            let env = {
+                id: 'x', type: 'T', sender: 's', timestamp: 0, data: {},
+                sig_pubkey: keypair.pubkeyHex, net: 'testnet'
+            };
+            let payload = ValidatorIdentity.getSignablePayload(env);
+            expect(Object.keys(JSON.parse(payload))).to.deep.equal([
+                'id', 'type', 'sender', 'timestamp', 'data', 'sig_pubkey', 'net'
+            ]);
+            expect(payload).to.not.equal(ValidatorIdentity.getLegacySignablePayload(env));
         });
 
         it('round-trips an envelope that carries sig_pubkey', function () {

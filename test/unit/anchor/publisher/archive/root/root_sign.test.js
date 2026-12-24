@@ -59,6 +59,17 @@ function request(){
 }
 
 describe('StateAnchorPublisher row-root follower signing', function () {
+    it('rejects a stale sequence before checkpoint reads or reconciliation', async function () {
+        const state = follower({ rowCount: 1, matchCount: 1, rowRoot: ROOT });
+        state.publisher.getNextBatchSeq = async () => 8;
+        let checkpointReads = 0, reconciles = 0;
+        state.publisher.db.getStateCheckpointByChainAndNetwork = async () => { checkpointReads++; return [{}]; };
+        state.publisher.reconcileRootBatchSeq = async () => { reconciles++; return false; };
+        await state.publisher.handleRootSignReq(request());
+        expect(checkpointReads).to.equal(0);
+        expect(reconciles).to.equal(0);
+    });
+
     it('refuses a proposal whose recomputed root differs', async function () {
         const state = follower({ rowCount: 1, matchCount: 1, rowRoot: OTHER_ROOT });
         await state.publisher.handleRootSignReq(request());
@@ -71,6 +82,7 @@ describe('StateAnchorPublisher row-root follower signing', function () {
         const state = follower({ rowCount: 1, matchCount: 1, rowRoot: ROOT });
         await state.publisher.handleRootSignReq(request());
         expect(state.stored).to.have.length(1);
+        expect(state.stored[0].cp).to.deep.equal(request().data.checkpoint);
         expect(state.observed).to.deep.equal(['leader', 'root', 'content']);
         expect(state.sent).to.have.length(1);
         expect(state.sent[0].value).to.include({ batch_seq: 7, row_root: ROOT, sig: 'signed' });

@@ -156,6 +156,7 @@ const METHODS = [
     ['syncvalidators', 'Sync the validator set from a peer.', ['validators'], { auth: true, internal: true }],
     ['getvalidators', 'Known validators and their status.', []],
     ['getvalidatorstatus', 'Status of one validator, by signing key.', ['signing_pubkey']],
+    ['getconfigequivocationevidence', 'Operator export of verified same-signer config-PBFT equivocation pairs retained by this process. Rows are bounded per signer, reset on restart, and are not slash proposals or governance findings.', [], { auth: true }],
     ['getattestationstats', 'Attestation throughput counters per validator.', []],
     ['getcrosschaincallstats', 'Cross-chain call relay backlog depth and lifetime failure counters.', []],
     ['getcrosschaincall', 'One XCALL relay lifecycle by call_id: {call_id, dispatch, result} (both phases from the hub\'s cross_chain_calls table).', ['call_id']],

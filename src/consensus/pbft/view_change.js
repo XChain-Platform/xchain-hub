@@ -26,10 +26,18 @@
 'use strict';
 
 const { PBFT_VIEW_CHANGE, PBFT_NEW_VIEW } = require('./message_types.js');
+const abandonRetry = require('./abandon_retry.js');
 const gateRegistry = require('../gate_registry.js');
 const { noteDrop, dropIfNoPayload } = require('../diagnostics');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+
+function dropRetired(self, envelope, phase) {
+    if (!abandonRetry.active(self.hub && self.hub.network)) return false;
+    noteDrop({ reason: 'view_change_retired', phase, round: envelope && envelope.data && envelope.data.seq,
+        sender: envelope && envelope.sender, envelope });
+    return true;
+}
 const CERTIFIED_VIEW_GATE =
     'consensus/pbft/future_view_activation.PBFT_CERTIFIED_VIEW_ACTIVATION';
 
@@ -103,6 +111,7 @@ const MAX_VIEW_SKEW = 100;
 module.exports = {
 
     handleViewChange(envelope) {
+        if (dropRetired(this, envelope, 'view_change')) return;
         if (dropIfNoPayload(envelope, 'view_change')) return;
         let { view, seq } = envelope.data;
         if (typeof view !== 'number' || typeof seq !== 'number') return;
@@ -172,6 +181,7 @@ module.exports = {
     // the leader's announcement to catch up, so the quorum is not (and, given
     // the wire format, cannot be) re-verified here.
     handleNewView(envelope) {
+        if (dropRetired(this, envelope, 'new_view')) return;
         if (dropIfNoPayload(envelope, 'new_view')) return;
         let { view, seq } = envelope.data;
         if (typeof view !== 'number' || typeof seq !== 'number') return;
@@ -220,6 +230,7 @@ module.exports = {
     // proposal is deleted, so the stake-weighted view-change tally can run even
     // though the proposal is gone.
     initiateViewChange(seq, lockedQuorum, lockedWeighted, lockedValidators, lockedMemberPubkeys) {
+        if (abandonRetry.active(this.hub && this.hub.network)) return;
         this.view++;
         if (isCertifiedViewRatified(this.hub && this.hub.network)) this.pruneFuturePrePrepares();
         logger.info('PBFT: Initiating view change to view ' + this.view + ' (seq ' + seq + ')');

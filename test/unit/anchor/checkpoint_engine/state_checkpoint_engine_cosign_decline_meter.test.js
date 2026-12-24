@@ -295,7 +295,7 @@ describe('StateCheckpointEngine: follower co-sign declines are counted and named
             'indexer_replaying', 'supersede_read_failed', 'supersede_no_replay',
             'supersede_unwitnessed', 'supersede_no_disagreement', 'supersede_target_mismatch',
             'supersede_digest_mismatch', 'checkpoint_disagreement', 'checkpoint_reorged',
-            'indexer_divergence', 'rootless', 'seq_second_payload',
+            'indexer_divergence', 'rootless', 'seq_second_payload', 'seq_claim_unrecorded',
             'supersede_below_gate', 'supersede_malformed');
         expect(fresh.last_cosign_decline_reason).to.equal(null);
         await warnsDuring(() => engine.handleSignReq(signReq()));
