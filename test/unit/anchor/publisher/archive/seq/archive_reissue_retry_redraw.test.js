@@ -105,6 +105,27 @@ describe('StateAnchorPublisher: archive reissue after a refused head', function 
 
 });
 
+describe('StateAnchorPublisher: first archive draw from the durable marker', function () {
+
+    it('leads batch 0 when no archive was ever recorded', async function () {
+        const pub = mkPub(0);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: null }]);
+        wireIndexer(pub, { exists: false });
+        await pub.seedArchiveSeqFloor();
+        expect(pub.ownArchiveSeqFloor()).to.equal(-1);
+        expect(await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq())).to.equal(0);
+    });
+
+    it('keeps batch 0 spent when it is the only archive recorded', async function () {
+        const pub = mkPub(0);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: 0 }]);
+        wireIndexer(pub, { exists: false });
+        await pub.seedArchiveSeqFloor();
+        expect(pub.ownArchiveSeqFloor()).to.equal(0);
+        expect(await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq())).to.equal(1);
+    });
+});
+
 describe('StateAnchorPublisher: archive reissue after a refused head', function () {
     it('MATCH_BATCH_SEQ (retry; floor unknown) skips before archive build or intent', async function () {
         const pub = mkPub(SPENT_SEQ);

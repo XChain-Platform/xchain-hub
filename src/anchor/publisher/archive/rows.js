@@ -261,8 +261,10 @@ module.exports = {
 
     async refreshDurableArchiveSeqFloor(){
         const rows = await this.db.getAnchorPublishedArchiveMaxSeq(String(this.network));
-        const seq = rows && rows.length > 0 ? Number(rows[0].max_seq) : -1;
-        if(Number.isSafeInteger(seq) && seq >= 0) this.noteOwnArchiveSeq(seq);
+        // MAX over an empty table is one row holding NULL, and Number(null) is 0
+        const max = rows && rows.length > 0 ? rows[0].max_seq : null;
+        if(max === null || max === undefined) return;
+        this.noteOwnArchiveSeq(Number(max));
     },
 
     // Require a definitive author-history read after a send may have landed without
