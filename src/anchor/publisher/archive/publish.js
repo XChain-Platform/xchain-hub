@@ -26,9 +26,11 @@ const { XANC_FINALIZED } = require('../constants.js');
 const { anchorSendMayHaveLanded } = require('../send_failure.js');
 const { requireBroadcastTxid } = require('../../../lib/guards/idempotent_broadcast.js');
 const { getLogger } = require('../../../observability');
+const finalizedAnnouncementMethods = require('./finalized/announcement.js');
 const logger = getLogger();
 
 module.exports = {
+    ...finalizedAnnouncementMethods,
 
     async publishArchive(round){
         let sigs = [];
@@ -322,22 +324,32 @@ module.exports = {
 
     // Tell every peer the batch is spent, so a rotated leader does not re-archive it.
     announceArchiveFinalized(round, txid, ids){
-        let matchIds = ids.matchIds, callIds = ids.callIds, rewardIds = ids.rewardIds;
+        const rootForm = Number(round.form) === 2;
+        let matchIds = rootForm ? [] : ids.matchIds;
+        let callIds = rootForm ? [] : ids.callIds;
+        let rewardIds = rootForm ? [] : ids.rewardIds;
         if(this.peerManager){
-            this.peerManager.broadcast(XANC_FINALIZED, {
+            let announced = {
                 batch_seq: round.batchSeq, txid: txid, matches: matchIds,
                 calls: callIds,
                 rewards: rewardIds,
-                bridges: ids.bridgeIds || [],
-                policies: ids.policyIds || [],
-                lists: ids.listIds || [],
-                checkpoints: ids.checkpointIds || [],
-                prices: ids.priceIds || [],
-                tombstones: ids.tombstoneIds || [],
+                bridges: rootForm ? [] : (ids.bridgeIds || []),
+                policies: rootForm ? [] : (ids.policyIds || []),
+                lists: rootForm ? [] : (ids.listIds || []),
+                checkpoints: rootForm ? [] : (ids.checkpointIds || []),
+                prices: rootForm ? [] : (ids.priceIds || []),
+                tombstones: rootForm ? [] : (ids.tombstoneIds || []),
                 snapshot_block: Number(round.cp.snapshot_block),
-                sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
-                sig: this.identity.sign(this.finalizedCanonical(round.batchSeq, txid, matchIds.length))
-            });
+                sig_pubkey: this.identity.getPubkeyHex().toLowerCase()
+            };
+            if(rootForm){
+                announced = this.rootFinalizedAnnouncement(round, txid);
+                this._lastOwnRootFinalized = announced;
+            } else {
+                announced.sig = this.identity.sign(
+                    this.finalizedCanonical(round.batchSeq, txid, matchIds.length));
+            }
+            this.peerManager.broadcast(XANC_FINALIZED, announced);
         }
     },
 

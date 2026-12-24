@@ -100,12 +100,15 @@ async function publishBundle(publisher, signer, network, group, btcBlock, failov
             publisher, archiveSection, result, network);
         if(!archiveSection) archiveSendReturned = false;
         const stampedAllSections = await publisher.stampBundleSections(group, txid, anchored);
-        await publisher.completeFoldArchive(archiveSection, signer, txid);
-        archiveSendReturned = false;
         await recordPublishedBundle(publisher, {
             group, order, result, network, snapshotBlock, chains, txid, me,
             attestation, foldActive, stampedAllSections
         });
+        // BUNDLE_DONE is the checkpoint settlement signal and must leave before any
+        // archive mirror or FINALIZED traffic. Archive delivery is independently
+        // repairable; losing this announcement keeps every peer's ladder live.
+        await publisher.completeFoldArchive(archiveSection, signer, txid);
+        archiveSendReturned = false;
     } catch(e){
         if(archiveSendReturned && sentArchiveSection)
             publisher.markOwnArchiveSeqFloorUnknown(sentArchiveSection.batchSeq, 'post-send folded archive failure');

@@ -53,16 +53,9 @@ module.exports = {
     },
 
     broadcastArchiveRowRefusal(batchSeq, refused){
-        if(!this.peerManager || !this.identity) return;
         const rows = this.normalizedRefusedRows(refused);
         if(rows.length === 0) return;
-        this.peerManager.broadcast(XANC_SIGN, {
-            batch_seq: Number(batchSeq),
-            sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
-            sig: '',
-            refused_rows: rows,
-            refusal_sig: this.identity.sign(this.archiveRowRefusalCanonical(Number(batchSeq), rows))
-        });
+        this.broadcastPagedArchiveRowRefusal(XANC_SIGN, batchSeq, rows);
     },
 
     async recordArchiveRowRefusal(round, pubkey, refused){

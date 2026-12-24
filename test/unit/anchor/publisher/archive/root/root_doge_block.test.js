@@ -17,8 +17,24 @@ const CP = { chain: 'BTC', network: 'regtest', block_index: 100, checkpoint_seq:
 function indexerRow(overrides) {
     return Object.assign({
         exists: true, status: 'valid', txid: TXID, row_root: ROOT, row_count: 3, match_count: 2,
-        confirmations: 3, block_index_doge: 812345
+        match_batch_seq: 7, confirmations: 3, block_index_doge: 812345
     }, overrides);
+}
+
+function confirmationRows(publisher) {
+    return [{
+        action_index: 10, version: 3, status: 'valid', confirmations: 3,
+        checkpoint_chain: CP.chain, checkpoint_network: CP.network,
+        block_index: CP.block_index, checkpoint_seq: CP.checkpoint_seq,
+        snapshot_block: 100, publisher, row_root: ROOT, row_count: 3,
+        match_count: 2, match_batch_seq: null, block_index_doge: 812345
+    }, {
+        action_index: 10, version: 3, status: 'valid', confirmations: 3,
+        checkpoint_chain: null, checkpoint_network: CP.network,
+        block_index: null, checkpoint_seq: null, snapshot_block: 100,
+        publisher, row_root: ROOT, row_count: 3, match_count: 2,
+        match_batch_seq: 7, block_index_doge: 812345
+    }];
 }
 
 function observer(overrides) {
@@ -39,14 +55,15 @@ function observer(overrides) {
 }
 
 function verify(publisher) {
-    return publisher.verifyRootArchiveOnChain({ txid: TXID }, publisher.observedRootArchiveKey(7, LEADER));
+    return publisher.verifyRootArchiveOnChain({ batch_seq: 7, txid: TXID },
+        publisher.observedRootArchiveKey(7, LEADER));
 }
 
 describe('row-root batch DOGE block', function () {
     it('asks the indexer with the full wrapper identity and remembers the anchor block', async function () {
         const publisher = observer();
         const key = publisher.observedRootArchiveKey(7, LEADER);
-        expect(await publisher.verifyRootArchiveOnChain({ txid: TXID }, key)).to.equal('verified');
+        expect(await publisher.verifyRootArchiveOnChain({ batch_seq: 7, txid: TXID }, key)).to.equal('verified');
         expect(publisher.indexerCall.firstCall.args).to.deep.equal(['DOGE', 'getarchiveanchorbyroot', {
             chain: 'BTC', network: 'regtest', block_index: 100, checkpoint_seq: 7,
             row_root: ROOT, row_count: 3, match_count: 2
@@ -111,7 +128,22 @@ describe('row-root batch DOGE block', function () {
         const publisher = observer();
         publisher.indexerCall = sinon.stub().resolves(indexerRow({ confirmations: 1 }));
         const key = publisher.observedRootArchiveKey(7, LEADER);
-        expect(await publisher.verifyRootArchiveOnChain({ txid: TXID }, key)).to.equal('shallow');
+        expect(await publisher.verifyRootArchiveOnChain({ batch_seq: 7, txid: TXID }, key)).to.equal('shallow');
+        expect(key.doge_block).to.equal(undefined);
+    });
+
+    it('requires the FINALIZED sender to be the publisher decoded from the transaction', async function () {
+        const publisher = observer();
+        publisher.indexerCall = sinon.stub().callsFake(async (_coin, method) => {
+            if(method === 'getarchiveanchorbyroot') return indexerRow();
+            if(method === 'getanchorconfirmations') return {
+                exists: true, truncated: false, anchors: confirmationRows('3'.repeat(64))
+            };
+            throw new Error('unexpected method ' + method);
+        });
+        const key = publisher.observedRootArchiveKey(7, LEADER);
+        expect(await publisher.verifyRootArchiveOnChain(
+            { batch_seq: 7, txid: TXID }, key, LEADER)).to.equal('rejected:publisher');
         expect(key.doge_block).to.equal(undefined);
     });
 });

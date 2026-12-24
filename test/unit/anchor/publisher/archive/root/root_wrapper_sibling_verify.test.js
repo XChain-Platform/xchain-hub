@@ -14,11 +14,13 @@ const proxyquire = require('proxyquire').noCallThru();
 const ValidatorIdentity = require('../../../../../../src/validators/identity.js');
 const StateAnchorPublisher = require('../../../../../../src/anchor/publisher.js');
 const rootRound = require('../../../../../../src/anchor/publisher/archive/root/root_round.js');
+const rootStore = require('../../../../../../src/anchor/publisher/archive/root/root_store.js');
 const quarantineMethods = require('../../../../../../src/anchor/publisher/archive/quarantine.js');
 const archiveRowMethods = require('../../../../../../src/anchor/publisher/archive/rows.js');
 const archiveSignMethods = require('../../../../../../src/anchor/publisher/archive/sign.js');
 const { archiveRootCommitment } = require('../../../../../../src/anchor/publisher/archive/root/row_root.js');
-const { XANCROOT_SIGN, XANCROOT_SIGN_REQ } = require('../../../../../../src/anchor/publisher/constants.js');
+const { XANCROOT_SIGN, XANCROOT_SIGN_REQ, XANCROWS_REQ, XANCROWS } =
+    require('../../../../../../src/anchor/publisher/constants.js');
 
 const { siblingCheckout, skipOrFail } = require('../../../../../helpers/sibling_checkout.js');
 
@@ -84,10 +86,20 @@ function leaderPublisher(identity, set){
     const sent = [];
     const stored = [];
     const rows = archiveRows();
-    const publisher = Object.assign({}, rootRound, quarantineMethods, {
+    const publisher = Object.assign({}, rootRound, rootStore, quarantineMethods, {
         network: NETWORK, identity,
-        db: { updateAnchorRootBatchAbandoned: async () => {} },
-        peerManager: { broadcast: (type, value) => sent.push({ type, value }) },
+        db: {
+            updateAnchorRootBatchAbandoned: async () => {},
+            getAnchorRootBatch: async () => stored.length ? [{
+                author: identity.getPubkeyHex(), batch_seq: stored[0].batchSeq,
+                row_count: stored[0].rowCount, match_count: stored[0].matchCount,
+                body_json: stored[0].bodyJson
+            }] : []
+        },
+        peerManager: {
+            broadcast: (type, value) => sent.push({ type, value }),
+            sendToPeer: (_peer, type, value) => { sent.push({ type, value }); return true; }
+        },
         archiveFoldSubdeadlineMs: 60000, roundTimeoutMs: 60000,
         cpFromRow: archiveRowMethods.cpFromRow,
         quorumVerified: archiveRowMethods.quorumVerified,
@@ -108,7 +120,7 @@ function leaderPublisher(identity, set){
         claimArchiveWrapperSlot: async () => true,
         archiveWire: json => ({ b64: require('zlib').gzipSync(json).toString('base64url') }),
         verifyArchiveRows: async () => ({ ok: true, refused: [] }),
-        storeProposedRootArchive: async () => {},
+        storeProposedRootArchive: async value => stored.push(value),
         storeSignedRootArchive: async value => stored.push(value)
     }, rootSignHandlers());
     return { publisher, sent, stored };
@@ -122,7 +134,7 @@ function rootSignHandlers(){
 
 function followerPublisher(identity, set, ownRow){
     const sent = [];
-    const publisher = Object.assign({}, rootSignHandlers(), {
+    const publisher = Object.assign({}, rootStore, rootSignHandlers(), {
         network: NETWORK, identity,
         db: { getStateCheckpointByChainAndNetwork: async () => [ownRow] },
         cpFromRow: archiveRowMethods.cpFromRow,
@@ -135,7 +147,10 @@ function followerPublisher(identity, set, ownRow){
         recordObservedArchiveContent: () => {},
         claimArchiveWrapperSlot: async () => true,
         storeSignedRootArchive: async () => {},
-        peerManager: { broadcast: (type, value) => sent.push({ type, value }) }
+        peerManager: {
+            broadcast: (type, value) => sent.push({ type, value }),
+            sendToPeer: (_peer, type, value) => { sent.push({ type, value }); return true; }
+        }
     });
     return { publisher, sent };
 }
@@ -153,6 +168,15 @@ async function runRound(followerRow){
     const request = leader.sent.find(message => message.type === XANCROOT_SIGN_REQ);
     expect(request, 'leader broadcast a root sign request').to.be.an('object');
     await follower.publisher.handleRootSignReq({ data: request.value });
+    while(true){
+        const bodyRequest = follower.sent.find(message => message.type === XANCROWS_REQ);
+        if(!bodyRequest) break;
+        follower.sent.splice(follower.sent.indexOf(bodyRequest), 1);
+        await leader.publisher.handleRowsReq({ sender: 'follower', data: bodyRequest.value });
+        const page = leader.sent.find(message => message.type === XANCROWS);
+        leader.sent.splice(leader.sent.indexOf(page), 1);
+        await follower.publisher.handleRows({ sender: 'leader', data: page.value });
+    }
     const reply = follower.sent.find(message => message.type === XANCROOT_SIGN);
     if (reply) await leader.publisher.handleRootSign({ data: reply.value });
     const result = section.done ? await section.result : null;

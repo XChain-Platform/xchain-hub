@@ -198,6 +198,15 @@ module.exports = {
         return this.doQuery('SELECT MAX(snapshot_block) AS last_block FROM state_checkpoints WHERE network = ? AND anchor_txid = ?', [network, anchorTxid]);
     },
 
+    // Bundle wrapper identity for a durable row-root reconnect replay. Root form uses BTC
+    // when the bundle carries it, matching collectRootArchive's wrapper selection.
+    async findAnchorWrapperCheckpointByTxid(network, anchorTxid) {
+        return this.doQuery(
+            "SELECT chain, network, block_index, checkpoint_seq, snapshot_block FROM state_checkpoints " +
+            "WHERE network = ? AND anchor_txid = ? ORDER BY CASE WHEN chain = 'BTC' THEN 0 ELSE 1 END, " +
+            'chain ASC LIMIT 1', [network, anchorTxid]);
+    },
+
     // Updates state_checkpoints.
     // Moved here from src/anchor/publisher.js:1329, src/anchor/publisher.js:3240.
     async updateStateCheckpoint(txid, chain, network, block_index, checkpoint_seq) {

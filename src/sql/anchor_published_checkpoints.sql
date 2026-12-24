@@ -8,7 +8,8 @@ CREATE TABLE anchor_published_checkpoints (
     sent_at        DATETIME NULL DEFAULT NULL,          -- when the broadcast returned a txid; NULL = intent only
     settled_at     DATETIME NULL DEFAULT NULL,          -- when a buried txid was confirmed on chain; NULL = still needs a sweep
     PRIMARY KEY (chain, network, checkpoint_seq),
-    KEY idx_intent (intent_at)
+    KEY idx_intent (intent_at),
+    KEY idx_apc_network_sent (network, sent_at, txid)
 );
 
 -- The restart-surviving half of the checkpoint-anchor at-most-once guard,

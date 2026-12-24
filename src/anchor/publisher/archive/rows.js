@@ -32,9 +32,9 @@ const revive = require('../../../consensus/cross_chain/revive_discriminator.js')
 // BTC-anchored snapshot block.
 const gateRegistry = require('../../../consensus/gate_registry');
 const CROSS_CHAIN_ROYALTY_KEY = 'cross_chain_royalty_activation.CROSS_CHAIN_ROYALTY_ACTIVATION';
-const nodeUtil = require('node:util');
 const { readArchiveSeqFloorOutcome } = require('./seq_floor_seed.js');
 const { resolveArchiveNextSeqOverride } = require('./seq_override.js');
+const { backfillSqlBatch, broadcastMatchStamps } = require('./rows/backfill.js');
 const hubConfig = require('../../../config');
 const { getLogger } = require('../../../observability');
 const logger = getLogger();
@@ -149,6 +149,14 @@ module.exports = {
 
     async backfillBatch(batchSeq, matchIds, txid, callIds, rewardIds,
                         bridgeIds, policyIds, checkpointIds, priceIds, tombstoneIds, listIds){
+        // The mesh test database deliberately exposes the production query mixins but
+        // applies row mutations through its in-memory update methods. A real Database
+        // does not expose those fixture arrays, so reserve the fixed-query bulk path
+        // for the SQL-backed implementation.
+        const ids = { calls: callIds || [], rewards: rewardIds || [], bridges: bridgeIds || [],
+            policies: policyIds || [], checkpoints: checkpointIds || [], prices: priceIds || [],
+            tombstones: tombstoneIds || [], lists: listIds || [] };
+        if(await backfillSqlBatch(this, batchSeq, matchIds, txid, ids)) return;
         // Every stamp is guarded by the archive-eligibility predicate the
         // pending selectors use (batch_seq IS NULL OR archived_status <> status):
         // a row that is already fully archived can never be re-stamped onto a
@@ -159,22 +167,7 @@ module.exports = {
         for(let m of matchIds){
             await this.db.updateCrossChainMatchByMatchIdAndBatchSeq(batchSeq, m.status, txid, m.match_id);
         }
-        // Emit a metadata-only anchor stamp on the hub-DB mirror feed. A full-row
-        // re-broadcast can be refused after the admission watermark abandons the
-        // original XDEX round, while bypassing that refusal for a full row could
-        // insert a consensus row below a certified height. The narrow event lets a
-        // mirror update an existing row only. Retracted rows stay out of the feed
-        // because the stream already deleted them on mirrors.
-        if(txid && matchIds.length && this.hub && this.hub.hubDbBroadcaster){
-            try {
-                let ids = matchIds.map(m => m.match_id);
-                let rows = await this.db.findLiveCrossChainMatchesByMatchIds(ids);
-                for(let row of rows)
-                    this.hub.hubDbBroadcaster.broadcastMatchAnchorStamp(row.match_id, row.anchor_txid);
-            } catch(e){
-                logger.warn(nodeUtil.format('StateAnchorPublisher: anchor-stamp re-broadcast failed (mirrors converge on next bootstrap):', e.message));
-            }
-        }
+        await broadcastMatchStamps(this, matchIds, txid);
         for(let c of (callIds || [])){
             await this.db.updateCrossChainCall(batchSeq, c.status, txid, c.call_id, c.phase);
         }

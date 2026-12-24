@@ -32,7 +32,8 @@ function stored(value, charset) {
     return cut === -1 ? value : Array.from(value).slice(0, cut).join('');
 }
 
-const BATCH_FIELDS = ['network', 'row_root', 'author', 'batch_seq', 'row_count', 'match_count',
+const BATCH_FIELDS = ['network', 'chain', 'block_index', 'checkpoint_seq',
+    'row_root', 'author', 'batch_seq', 'row_count', 'match_count',
     'body_json', 'status', 'anchor_txid', 'doge_block'];
 const ROW_FIELDS = ['network', 'row_root', 'leaf_index', 'kind', 'row_key', 'row_json', 'leaf_hash'];
 
@@ -47,6 +48,9 @@ function upsertBatch(state, args) {
         else if (!(was === 'signed' && ['proposed', 'abandoned'].includes(row.status))) held.status = row.status;
     }
     if (row.status === 'anchored') { held.author = row.author; held.batch_seq = row.batch_seq; }
+    if (held.chain == null && row.chain != null) held.chain = row.chain;
+    if (held.block_index == null && row.block_index != null) held.block_index = row.block_index;
+    if (held.checkpoint_seq == null && row.checkpoint_seq != null) held.checkpoint_seq = row.checkpoint_seq;
     if (row.anchor_txid != null) held.anchor_txid = row.anchor_txid;
     if (row.doge_block != null) held.doge_block = row.doge_block;
 }

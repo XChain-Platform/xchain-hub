@@ -5,7 +5,7 @@
 
 // The hub-DB mirror feed of the anchored row store: id-paged snapshot pages that serve
 // only anchored batches and their leaves, ready-frame ceilings that match those pages,
-// and a live stream that sends a batch before its leaves. The id order guarantee is
+// and a live stream that sends the batch body and leaves. The id order guarantee is
 // tested end to end: a batch stored before a later one but anchored after it must still
 // be reached by a mirror whose since_id cursor already passed the later one.
 
@@ -32,6 +32,7 @@ function publisher(db) {
     const pub = Object.assign({ db, hub: { hubDbBroadcaster: {
         subscribers: new Set(['indexer']), broadcastRow: event => events.push(event), dropAllForResync() {}
     } } }, rootStore, rootMirror, rootObserved);
+    pub.verifyRootArchiveOnChain = async () => 'verified';
     pub.events = events;
     pub.anchorOnChain = (details, txid) => {
         pub.observedRootArchiveKey = () => ({ cp: { network: 'regtest' }, row_root: details.rowRoot,
@@ -89,30 +90,84 @@ function registerOrderingCase() {
         expect((await page('anchor_root_batches', 0)).rows).to.deep.equal([]);
         expect((await page('anchor_root_rows', 0)).rows).to.deep.equal([]);
     });
+
+    it('stores the wrapper checkpoint identity with a signed body', async function () {
+        const db = rootStoreDb();
+        const pub = publisher(db);
+        const batch = { ...archive(3, 2), cp: {
+            chain: 'BTC', network: 'regtest', block_index: 981282, checkpoint_seq: 981288
+        } };
+        await pub.storeSignedRootArchive(batch);
+        expect(db.state.batches[0]).to.include({
+            chain: 'BTC', block_index: 981282, checkpoint_seq: 981288, status: 'signed'
+        });
+    });
 }
 
 function registerStreamCases() {
-    it('streams the batch first, then every leaf in leaf order, once per anchoring', async function () {
+    it('streams one complete batch row per anchoring', async function () {
         const db = rootStoreDb();
         const pub = publisher(db);
         const batch = archive(4, 3);
         await pub.storeSignedRootArchive(batch);
         expect(pub.events).to.deep.equal([]);
         await pub.anchorOnChain(batch, 'd'.repeat(64));
-        expect(pub.events.map(e => e.table)).to.deep.equal(
-            ['anchor_root_batches', 'anchor_root_rows', 'anchor_root_rows', 'anchor_root_rows']);
+        expect(pub.events.map(e => e.table)).to.deep.equal(['anchor_root_batches']);
         expect(pub.events[0].row).to.include({ status: 'anchored', anchor_txid: 'd'.repeat(64), doge_block: 500 });
-        expect(pub.events.slice(1).map(e => e.row.leaf_index)).to.deep.equal([0, 1, 2]);
+        expect(pub.events[0].row).to.include({ row_count: 3, match_count: 3,
+            body_json: batch.bodyJson });
+        expect(pub.events[0].row).not.to.have.property('root_only');
         await pub.anchorOnChain(batch, 'd'.repeat(64));
-        expect(pub.events).to.have.lengthOf(4);
+        expect(pub.events).to.have.lengthOf(1);
     });
 
     it('streams a leader-stored anchored batch and a peer-fetched one at store time', async function () {
         const db = rootStoreDb();
         const pub = publisher(db);
         await pub.storeAnchoredRootArchive(archive(5, 2));
-        expect(pub.events.map(e => e.table)).to.deep.equal(
-            ['anchor_root_batches', 'anchor_root_rows', 'anchor_root_rows']);
+        expect(pub.events.map(e => e.table)).to.deep.equal(['anchor_root_batches']);
+        expect(pub.events[0].row).to.include({ row_count: 2, match_count: 2 });
+        expect(pub.events[0].row.body_json).to.equal(archive(5, 2).bodyJson);
+    });
+
+    it('streams every leaf to a live mirror that requested root rows', async function () {
+        const db = rootStoreDb();
+        const pub = publisher(db);
+        pub.hub.hubDbBroadcaster.getSubscriberCountFor = () => 1;
+        const batch = archive(11, 3);
+        await pub.storeAnchoredRootArchive(batch);
+        expect(pub.events.map(event => event.table)).to.deep.equal([
+            'anchor_root_batches', 'anchor_root_rows', 'anchor_root_rows', 'anchor_root_rows'
+        ]);
+        expect(pub.events[0].row.body_json).to.equal(batch.bodyJson);
+        expect(pub.events.slice(1).map(event => event.row.leaf_index)).to.deep.equal([0, 1, 2]);
+    });
+}
+
+function registerStreamBoundaryCases() {
+    it('forces a paged snapshot resync instead of overflowing a live mirror with a large body', async function () {
+        const bodyJson = JSON.stringify({ pad: 'x'.repeat(300000) });
+        const drops = [];
+        const db = {
+            getAnchorRootBatchAnchored: async () => [{ id: 1, network: 'regtest',
+                row_root: 'a'.repeat(64), author: AUTHOR, batch_seq: 12, row_count: 40,
+                match_count: 0, body_json: bodyJson, status: 'anchored' }],
+            findAnchorRootRowsAnchoredByRoot: async () => { throw new Error('live leaves must not be read'); }
+        };
+        const events = [];
+        let rootSubscribers = 1;
+        const pub = Object.assign({ db, hub: { hubDbBroadcaster: {
+            subscribers: new Set(['indexer']),
+            getSubscriberCountFor: table => (table === 'anchor_root_rows' || table === 'anchor_root_batches')
+                ? rootSubscribers : 0,
+            dropAllForResync(reason, table) { drops.push({ reason, table }); rootSubscribers = 0; },
+            broadcastRow: event => events.push(event)
+        } } }, rootMirror);
+        await pub.broadcastAnchoredRootBatch('regtest', 'a'.repeat(64), true);
+        expect(drops).to.deep.equal([{
+            reason: 'large anchor_root batch available', table: 'anchor_root_rows'
+        }]);
+        expect(events).to.deep.equal([]);
     });
 
     it('reads and streams nothing when no subscriber asked for the root tables', async function () {
@@ -172,5 +227,6 @@ function registerPageAndCeilingCases() {
 describe('anchored row store hub-DB mirror feed', function () {
     registerOrderingCase();
     registerStreamCases();
+    registerStreamBoundaryCases();
     registerPageAndCeilingCases();
 });

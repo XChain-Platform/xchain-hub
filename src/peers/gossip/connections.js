@@ -28,12 +28,20 @@ const nodeUtil = require('node:util');
 const hubVersion = require('../../../package.json').version;
 const { getLogger } = require('../../observability');
 const logger = getLogger();
+const PeerMessages = require('./messages.js');
 const OUTBOUND_HANDSHAKE_TIMEOUT_MS = 10000;
 
-// The socket-level send ceiling sits above the per-send close in messages.js,
-// so it only stops a send path that bypasses that check.
+function gossipReceiveMaxPayload(config) {
+    return PeerMessages.P2P_LEGACY_FINALIZED_MAX_BYTES;
+}
+
+// The WebSocket parser needs the legacy FINALIZED allowance during the mixed
+// window. inbound.js keeps unauthenticated connections at 256 KiB and performs
+// the absolute byte check before parsing any larger established-peer frame.
 function createGossipWss(config) {
-    return websocketServerFactories.gossip({ WebSocket, config });
+    return websocketServerFactories.gossip({ WebSocket, config: Object.assign({}, config, {
+        P2P_MAX_PAYLOAD: gossipReceiveMaxPayload(config)
+    }) });
 }
 
 // What the P2P port answers over plain HTTP: the mirror-snapshot reads api.js
@@ -81,6 +89,7 @@ function acceptInboundSocket(pm, ws, req) {
     ws._peerAddr  = null;
     ws._isAlive   = true;
     ws._remoteIp  = remoteIp;
+    ws._p2pAuthenticated = false;
 
     ws.on('message', (raw) => receiveFrame(pm, ws, raw, null));
     ws.on('pong', () => { ws._isAlive = true; });
@@ -103,7 +112,9 @@ function wireOutboundSocket(pm, addr, peer, ws) {
         // ceiling so the next real outage is noticed promptly.
         peer.failures  = 0;
         peer.lastError = null;
+        ws._p2pAuthenticated = false;
         if (reconnecting) pm.sendToPeer(addr, 'HEARTBEAT', pm.heartbeatData(hubVersion));
+        peer._connectEmitted = true;
         pm.emit('peer:connect', addr);
         logger.info('Connected to peer: ' + addr);
     });
@@ -119,6 +130,7 @@ function wireOutboundSocket(pm, addr, peer, ws) {
         }
         peer.state = 'closed';
         peer.ws = null;
+        peer._connectEmitted = false;
         pm.scheduleReconnect(addr);
     });
 
@@ -134,6 +146,10 @@ function wireOutboundSocket(pm, addr, peer, ws) {
 }
 
 class PeerConnections {
+
+    static gossipReceiveMaxPayload(config) {
+        return gossipReceiveMaxPayload(config);
+    }
 
     recordValidatorFeedUrl(validatorAddr, feedUrl) {
         if (!validatorAddr || !feedUrl) return false;
@@ -270,7 +286,7 @@ class PeerConnections {
         let peer = this.peers.get(addr);
         peer.state = 'connecting';
 
-        let maxPayload = this.config.P2P_MAX_PAYLOAD || 1048576;
+        let maxPayload = gossipReceiveMaxPayload(this.config);
         let url = /^wss?:\/\//.test(addr) ? addr : 'ws://' + addr;
         let ws;
         try {

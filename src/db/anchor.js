@@ -105,6 +105,35 @@ module.exports = {
             [maxSentDogeHeight]);
     },
 
+    // Latest bundle this hub sent, reconstructed from its durable publish marker and
+    // every checkpoint section stamped by the same transaction. The scalar marker
+    // lookup uses idx_apc_network_sent; the outer ref lookup uses
+    // idx_sc_network_anchor and cannot multiply sections through a marker join.
+    async findLatestOwnAnchorBundleSections(network) {
+        return this.doQuery(
+            'SELECT sc.chain, sc.network, sc.block_index, sc.checkpoint_seq, sc.snapshot_block, ' +
+            'sc.anchor_txid AS txid FROM state_checkpoints sc FORCE INDEX (idx_sc_network_anchor) ' +
+            'WHERE sc.network = ? AND sc.anchor_txid = (SELECT CONVERT(txid USING utf8) COLLATE utf8_general_ci ' +
+            'FROM anchor_published_checkpoints WHERE network = ? AND txid IS NOT NULL AND sent_at IS NOT NULL ' +
+            'ORDER BY sent_at DESC LIMIT 1) ' +
+            'ORDER BY sc.chain ASC, sc.checkpoint_seq ASC', [network, network]);
+    },
+
+    // One read supplies every wrapper candidate for a bounded reconnect replay. The
+    // idx_sc_network_anchor supplies txid and chain order; the caller applies the same
+    // BTC-first choice as the live root round per transaction without a SQL filesort.
+    async findAnchorWrapperCheckpointsByTxids(network, anchorTxids) {
+        const txids = [...new Set((anchorTxids || []).map(String).filter(Boolean))];
+        if(txids.length === 0) return [];
+        const placeholders = txids.map(() => '?').join(', ');
+        return this.doQuery(
+            'SELECT anchor_txid, chain, network, block_index, checkpoint_seq, snapshot_block ' +
+            'FROM state_checkpoints FORCE INDEX (idx_sc_network_anchor) ' +
+            'WHERE network = ? AND anchor_txid IN (' + placeholders + ') ' +
+            'ORDER BY anchor_txid ASC, chain ASC',
+            [network, ...txids]);
+    },
+
     // Reads rows from anchor_reward_attestations.
     // Moved here from src/api.js:2248.
     async findAnchorRewardAttestations(since, limit) {

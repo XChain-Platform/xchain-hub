@@ -78,6 +78,13 @@ module.exports = {
     // Try the proposer's newest signed wrapper, then its latest-arrived one, then the batch
     // identity, so a retry or failover on another wrapper verifies wherever its txid landed.
     async verifyFinalizedArchiveBackfill(d, sender){
+        // Form 2 may share a wrapper identity with a legacy v1 head. Settlement is
+        // authorized only by the on-chain row root, never by that wrapper alone.
+        if(Number(d && d.form) === 2){
+            const root = this.observedRootArchiveKey &&
+                this.observedRootArchiveKey(Number(d.batch_seq), sender);
+            return root ? this.verifyRootArchiveOnChain(d, root) : 'rejected:unbound-root';
+        }
         const newest = this.observedBackfillArchiveKey(Number(d.batch_seq), sender);
         const latest = this.observedV1ArchiveKey(Number(d.batch_seq), sender);
         const keys = sameKey(newest, latest) ? [newest] : [newest, latest];

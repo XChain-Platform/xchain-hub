@@ -1,6 +1,9 @@
 CREATE TABLE anchor_root_batches (
     id           BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
     network      VARCHAR(20)      NOT NULL,
+    chain        VARCHAR(10)      NULL,
+    block_index  BIGINT UNSIGNED  NULL,
+    checkpoint_seq BIGINT UNSIGNED NULL,
     row_root     CHAR(64)         CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     author       CHAR(64)         CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     batch_seq    BIGINT UNSIGNED  NOT NULL,
@@ -15,5 +18,9 @@ CREATE TABLE anchor_root_batches (
     PRIMARY KEY (network, row_root),
     UNIQUE KEY uq_anchor_root_batch_id (id),
     KEY idx_anchor_root_status (network, status, updated_at),
-    KEY idx_anchor_root_author_batch (network, author, batch_seq)
+    KEY idx_anchor_root_author_batch (network, author, batch_seq),
+    KEY idx_anchor_root_status_id (network, status, id),
+    KEY idx_anchor_root_author_status_seq (network, author, status, batch_seq, id),
+    KEY idx_anchor_root_settled (network, status, author, batch_seq),
+    KEY idx_anchor_root_network_seq (network, batch_seq, status, id)
 ) ENGINE=InnoDB;

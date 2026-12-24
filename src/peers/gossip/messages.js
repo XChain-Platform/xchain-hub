@@ -28,6 +28,33 @@ const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
+// v1.0.10 admitted gossip frames up to the configured 1 MiB transport ceiling.
+// Keep that compatibility limit for every established message type. The new
+// row-root transfer paths deliberately use the smaller page ceiling below.
+const P2P_SEND_MAX_BYTES = 1024 * 1024;
+const P2P_ROOT_SEND_MAX_BYTES = 256 * 1024;
+const P2P_PREAUTH_MAX_BYTES = 256 * 1024;
+const P2P_ROOT_BOUNDED_TYPES = new Set([
+    'XANCROOT_SIGN_REQ', 'XANCROOT_SIGN', 'XANCROWS_REQ', 'XANCROWS'
+]);
+// A v1.0.10 FINALIZED carries identifier projections for an archive body whose
+// protocol cap is 8 MiB. The legacy identifier projection is no larger than the
+// archive JSON it projects, so no extra unauthenticated envelope allowance is
+// needed. inbound.js exposes this ceiling only after a peer authenticates.
+const P2P_LEGACY_FINALIZED_MAX_BYTES = 8 * 1024 * 1024;
+
+function configuredPayloadLimit(config) {
+    const configured = config && parseInt(config.P2P_MAX_PAYLOAD, 10);
+    return Number.isSafeInteger(configured) && configured > 0
+        ? configured : P2P_SEND_MAX_BYTES;
+}
+
+function outboundFrameLimit(type, relayed, config) {
+    const typeLimit = P2P_ROOT_BOUNDED_TYPES.has(type)
+        ? P2P_ROOT_SEND_MAX_BYTES : P2P_SEND_MAX_BYTES;
+    return Math.min(typeLimit, configuredPayloadLimit(config));
+}
+
 // Option A verification: the envelope carries its own signing pubkey, so the
 // key is checked for MEMBERSHIP first and only then for the signature, with the
 // sender<->key binding enforced last.
@@ -74,6 +101,14 @@ function verifyCarriedKey(pm, envelope, outcome, binding) {
 }
 
 class PeerMessages {
+
+    static get P2P_SEND_MAX_BYTES() { return P2P_SEND_MAX_BYTES; }
+    static get P2P_ROOT_SEND_MAX_BYTES() { return P2P_ROOT_SEND_MAX_BYTES; }
+    static get P2P_PREAUTH_MAX_BYTES() { return P2P_PREAUTH_MAX_BYTES; }
+    static get P2P_LEGACY_FINALIZED_MAX_BYTES() { return P2P_LEGACY_FINALIZED_MAX_BYTES; }
+    static outboundFrameLimit(type, relayed, config) {
+        return outboundFrameLimit(type, relayed, config);
+    }
 
     // Should a message this hub AUTHORS be held back?
     //
@@ -144,7 +179,7 @@ class PeerMessages {
 
         for (let [addr, peer] of this.peers) {
             if (peer.ws && peer.ws.readyState === WebSocket.OPEN) {
-                this.send(peer.ws, serialized);
+                this.send(peer.ws, serialized, envelope.type);
             }
         }
 
@@ -161,8 +196,7 @@ class PeerMessages {
         let envelope = this.buildEnvelope(type, data);
 
         this.addToDedup(envelope.id);
-        this.send(peer.ws, JSON.stringify(envelope));
-        return true;
+        return this.send(peer.ws, JSON.stringify(envelope), envelope.type);
     }
 
     getPeerStatus() {
@@ -286,17 +320,25 @@ class PeerMessages {
         return false;
     }
 
-    send(ws, serialized) {
-        if (ws.readyState === WebSocket.OPEN) {
-            const maxBufferedBytes = parseInt(this.config.P2P_MAX_PAYLOAD, 10) || 1048576;
-            if (ws.bufferedAmount > maxBufferedBytes) {
-                ws.close(1008, 'Backpressure');
-                return;
-            }
-            ws.send(serialized, (err) => {
-                if (err) logger.error(nodeUtil.format('WS send error:', err.message));
-            });
+    send(ws, serialized, type, relayed) {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        const frameBytes = Buffer.isBuffer(serialized)
+            ? serialized.length : Buffer.byteLength(String(serialized), 'utf8');
+        const frameLimit = outboundFrameLimit(type, relayed === true, this.config);
+        if (frameBytes > frameLimit) {
+            logger.error('P2P: refusing oversized outbound frame (' + frameBytes +
+                ' bytes, limit ' + frameLimit + ')');
+            return false;
         }
+        const maxBufferedBytes = parseInt(this.config.P2P_MAX_PAYLOAD, 10) || 1048576;
+        if (ws.bufferedAmount > maxBufferedBytes) {
+            ws.close(1008, 'Backpressure');
+            return false;
+        }
+        ws.send(serialized, (err) => {
+            if (err) logger.error(nodeUtil.format('WS send error:', err.message));
+        });
+        return true;
     }
 }
 

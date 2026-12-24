@@ -50,7 +50,7 @@
 const hubConfig = require('../config');   // the environment's one home: lazy getters, nothing evaluated at load
 const core = require('./gate_registry/core.js');
 const { registerRows } = require('./gate_registry/shared_rows.js');
-const { regtestHeight } = require('./gate_registry/regtest_env.js');
+const { regtestHeight, regtestTimeOverride } = require('./gate_registry/regtest_env.js');
 
 // The SHARED block, loaded for effect: each part queues its rows into
 // shared_rows.js as it loads; registerRows() below replays them, in part
@@ -74,24 +74,53 @@ require('./gate_registry/hub_rows.js');
 const { registry } = core;
 registerRows(registry, hubConfig.env());
 
-// HUB-ONLY REGTEST ARMING: the offer-list enforcement row is not in the block,
-// so REGTEST_ARMING (a byte twin) cannot name it. The entry composes a second
-// step over the block's overlay instead: a regtest venue arms the row from
-// XC_OFFER_LIST_REGTEST_ACTIVATION at each read, by the same grammar, cached
-// per raw value. Unset or refused leaves the committed (UNARMED) entry.
+// HUB-ONLY REGTEST OVERRIDES: these rows are not in the shared block, so the
+// byte-twin REGTEST_ARMING cannot name them. Compose their live environment
+// values over the shared overlay while leaving public-network entries intact.
 const OFFER_LIST_KEY = 'cross_chain/dex/offer_lists.CROSS_CHAIN_OFFER_LIST_ENFORCEMENT';
+const NETWORK_BINDING_KEY = 'peers/gossip/network_binding.ENVELOPE_NETWORK_BINDING_ACTIVATION';
+const NETWORK_BINDING_ENV = 'REGTEST_ENVELOPE_NETWORK_BINDING_AT';
 const blockOverlay = registry.overlay;
 const env = hubConfig.env();
 let offerListHit = null;
+let networkBindingHit = null;
+const readNetworkBindingTime = regtestTimeOverride(NETWORK_BINDING_ENV);
+
+function networkBindingTime(raw) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return 0;
+    const value = String(raw).trim().toLowerCase();
+    if (value === 'off' || value === 'inert' || value === 'unarmed') return core.UNARMED;
+    if (/^\d+$/.test(value)) {
+        const time = readNetworkBindingTime();
+        if (Number.isSafeInteger(time) && time >= 0) return time;
+    }
+    process.emitWarning('ENVELOPE NETWORK BINDING: ignoring ' + NETWORK_BINDING_ENV + '=' +
+                        JSON.stringify(String(raw)) +
+                        '; regtest stays armed at genesis. Expected a non-negative Unix time or "off".',
+                        'RegtestArmingWarning');
+    return 0;
+}
+
 registry.setReadOverlay((key, table) => {
     const base = blockOverlay(key, table);
-    if (key !== OFFER_LIST_KEY) return base;
-    const raw = env.XC_OFFER_LIST_REGTEST_ACTIVATION;
-    if (offerListHit && offerListHit.raw === raw && offerListHit.base === base) return offerListHit.value;
-    const height = regtestHeight(raw, 0, 'OFFER LIST', 'XC_OFFER_LIST_REGTEST_ACTIVATION');
-    const value = height === null ? base : Object.freeze(Object.assign({}, base, { regtest: height }));
-    offerListHit = { raw, base, value };
-    return value;
+    if (key === OFFER_LIST_KEY) {
+        const raw = env.XC_OFFER_LIST_REGTEST_ACTIVATION;
+        if (offerListHit && offerListHit.raw === raw && offerListHit.base === base) return offerListHit.value;
+        const height = regtestHeight(raw, 0, 'OFFER LIST', 'XC_OFFER_LIST_REGTEST_ACTIVATION');
+        const value = height === null ? base : Object.freeze(Object.assign({}, base, { regtest: height }));
+        offerListHit = { raw, base, value };
+        return value;
+    }
+    if (key === NETWORK_BINDING_KEY) {
+        const raw = env.REGTEST_ENVELOPE_NETWORK_BINDING_AT;
+        if (networkBindingHit && networkBindingHit.raw === raw && networkBindingHit.base === base) {
+            return networkBindingHit.value;
+        }
+        const value = Object.freeze(Object.assign({}, base, { regtest: networkBindingTime(raw) }));
+        networkBindingHit = { raw, base, value };
+        return value;
+    }
+    return base;
 });
 
 module.exports = {

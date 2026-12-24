@@ -92,7 +92,7 @@ describe('ANCHOR row root peer fetch', function () {
         };
         expect(pub.requestRootArchiveRows(action)).to.equal(true);
         expect(pub.peerManager.broadcast.calledOnceWithExactly('XANCROWS_REQ', {
-            network: 'regtest', row_root: details.rowRoot
+            network: 'regtest', row_root: details.rowRoot, cursor: 0
         })).to.equal(true);
         const accepted = await pub.handleRows({ data: {
             network: 'regtest', row_root: details.rowRoot, author: 'c'.repeat(64),
@@ -122,7 +122,7 @@ describe('ANCHOR row root peer fetch', function () {
         expect(pub.anchorRootRowRequests.size).to.equal(1);
     });
 
-    it('answers a peer request with the exact stored body', async function () {
+    it('answers a peer request with a bounded page of the exact stored body', async function () {
         const pub = publisher();
         const { details } = fixture();
         pub.db.getAnchorRootBatch.resolves([{
@@ -130,10 +130,91 @@ describe('ANCHOR row root peer fetch', function () {
             body_json: details.bodyJson
         }]);
         const sent = await pub.handleRowsReq({ sender: 'peer-1', data: {
-            network: 'regtest', row_root: details.rowRoot
+            network: 'regtest', row_root: details.rowRoot, cursor: 0
         }});
         expect(sent).to.equal(true);
         expect(pub.peerManager.sendToPeer.calledOnce).to.equal(true);
-        expect(pub.peerManager.sendToPeer.firstCall.args[2].body_json).to.equal(details.bodyJson);
+        const page = pub.peerManager.sendToPeer.firstCall.args[2];
+        expect(Buffer.from(page.body_b64, 'base64url').toString('utf8')).to.equal(details.bodyJson);
+        expect(page).to.include({ cursor: 0, next_cursor: Buffer.byteLength(details.bodyJson), done: true });
+        expect(page).not.to.have.property('body_json');
+    });
+});
+
+describe('ANCHOR row root peer fetch', function () {
+    it('answers a legacy cursorless request only when the old reply is bounded', async function () {
+        const pub = publisher();
+        pub.peerManager.config = { P2P_MAX_PAYLOAD: 2048 };
+        const { details } = fixture();
+        pub.db.getAnchorRootBatch.resolves([{
+            author: AUTHOR, batch_seq: 7, row_count: 1, match_count: 1,
+            body_json: details.bodyJson
+        }]);
+        expect(await pub.handleRowsReq({ sender: 'old-peer', data: {
+            network: 'regtest', row_root: details.rowRoot
+        }})).to.equal(true);
+        expect(pub.peerManager.sendToPeer.firstCall.args[2]).to.include({ body_json: details.bodyJson });
+
+        pub.peerManager.sendToPeer.resetHistory();
+        pub.db.getAnchorRootBatch.resolves([{
+            author: AUTHOR, batch_seq: 7, row_count: 1, match_count: 1,
+            body_json: 'x'.repeat(2048)
+        }]);
+        expect(await pub.handleRowsReq({ sender: 'old-peer', data: {
+            network: 'regtest', row_root: details.rowRoot
+        }})).to.equal(false);
+        expect(pub.peerManager.sendToPeer.called).to.equal(false);
+    });
+});
+
+describe('ANCHOR row root peer fetch', function () {
+    it('pages a large body, backfills its rows before storing, and stays idempotent', async function () {
+        const { details, body } = fixture();
+        details.bodyJson = JSON.stringify({ ...body, pad: 'x'.repeat(12000) });
+        const requests = [];
+        const pages = [];
+        const events = [];
+        const pendingMatches = new Set(['match-1']);
+        const follower = Object.assign({
+            db: { createAnchorRootBatch: async () => { events.push('store'); return { anchored: true }; } },
+            backfillBatch: async (_seq, matches) => {
+                events.push('backfill');
+                for(const match of matches) pendingMatches.delete(match.match_id);
+            },
+            peerManager: {
+                config: { P2P_MAX_PAYLOAD: 2048 },
+                broadcast: (_type, data) => requests.push(data),
+                sendToPeer: (_peer, _type, data) => { requests.push(data); return true; }
+            }
+        }, methods);
+        const leader = Object.assign({
+            db: { getAnchorRootBatch: async () => [{
+                author: AUTHOR, batch_seq: 7, row_count: 1, match_count: 1,
+                body_json: details.bodyJson
+            }] },
+            peerManager: {
+                config: { P2P_MAX_PAYLOAD: 2048 },
+                sendToPeer: (_peer, _type, data) => { pages.push(data); return true; }
+            }
+        }, methods);
+        const action = { network: 'regtest', row_root: details.rowRoot, author: AUTHOR,
+            batch_seq: 7, row_count: 1, match_count: 1, anchor_txid: 'b'.repeat(64) };
+
+        follower.requestRootArchiveRows(action);
+        while(requests.length){
+            const request = requests.shift();
+            await leader.handleRowsReq({ sender: 'follower', data: request });
+            const page = pages.shift();
+            expect(await follower.handleRows({ sender: 'leader', data: page })).to.equal(true);
+        }
+
+        expect(events.slice(0, 2)).to.deep.equal(['backfill', 'store']);
+        expect(pendingMatches.size).to.equal(0);
+        expect(follower.anchorRootRowRequests.size).to.equal(0);
+        await follower.settleRootArchiveBody({
+            network: 'regtest', rowRoot: details.rowRoot, author: AUTHOR,
+            batchSeq: 7, rowCount: 1, matchCount: 1, anchorTxid: 'b'.repeat(64)
+        }, details.bodyJson);
+        expect(pendingMatches.size).to.equal(0);
     });
 });

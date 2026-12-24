@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const canonicalForms = require('../../canonical_forms.js');
 const { archiveRootCommitment, archiveRowTotal } = require('./row_root.js');
+const { rootBackfillIds } = require('./root_backfill.js');
 const { selfVerifiedArchive } = require('../quarantine.js');
 const { bftQuorumOrSingle } = require('../../../../lib/bft_quorum.js');
 const { listIdsOf } = require('../list/list_rows_select.js');
@@ -74,6 +75,30 @@ function rootWrapperCanonical(wrapper, batchSeq, commitment){
         commitment.rowCount, commitment.matchCount, commitment.rowRoot);
 }
 
+function rootProtocolSigners(ctx, signingSet){
+    const pm = ctx.peerManager;
+    const supported = new Set();
+    if(ctx.identity) supported.add(String(ctx.identity.getPubkeyHex()).toLowerCase());
+    // Lightweight unit fixtures predate the real PeerManager maps. A running hub always
+    // has both; only that real transport participates in rollout negotiation.
+    if(!pm || !(pm.peerRules instanceof Map) ||
+       typeof pm.peerSupportsAnchorRootProtocol !== 'function') return null;
+    for(const [sender] of (pm.peerRules instanceof Map ? pm.peerRules : [])){
+        if(!pm.peerSupportsAnchorRootProtocol(sender)) continue;
+        let pubkey = pm.validatorPubkeys instanceof Map ? pm.validatorPubkeys.get(sender) : null;
+        if(!pubkey && pm.peers instanceof Map){
+            for(const peer of pm.peers.values())
+                if(peer && String(peer.validatorAddr || '') === String(sender) && peer.signing_pubkey){
+                    pubkey = peer.signing_pubkey;
+                    break;
+                }
+        }
+        if(pubkey) supported.add(String(pubkey).toLowerCase());
+    }
+    return new Set((signingSet || []).map(member => String(member.pubkey).toLowerCase())
+        .filter(pubkey => supported.has(pubkey)));
+}
+
 async function storeRootBody(ctx, section, status){
     const method = status === 'proposed' ? 'storeProposedRootArchive' : 'storeSignedRootArchive';
     if(typeof ctx[method] !== 'function') return;
@@ -82,34 +107,130 @@ async function storeRootBody(ctx, section, status){
         network: String(section.cp.network), rowRoot: section.rowRoot,
         author, batchSeq: section.batchSeq,
         rowCount: section.rowCount, matchCount: section.matchCount,
-        bodyJson: section.bodyJson, status
+        bodyJson: section.bodyJson, status, cp: section.cp
     });
 }
 
-// A round that reached quorum keeps its body as signed. One that did not drops an
-// unsigned proposal so it can never be mistaken for a batch that may still anchor.
+// A timed-out proposal remains the durable owner of its sequence. A later round must
+// replay this exact body, because some followers may already have signed it.
 async function settleRootBody(ctx, round, done){
     if(done) return storeRootBody(ctx, round, 'signed');
-    if(ctx.db && typeof ctx.db.updateAnchorRootBatchAbandoned === 'function')
-        await ctx.db.updateAnchorRootBatchAbandoned(String(round.cp.network), round.rowRoot);
+}
+
+async function reusableRootBatch(ctx, network, batchSeq, author){
+    if(!ctx.db || typeof ctx.db.findReusableAnchorRootBatchBySeq !== 'function') return null;
+    const rows = await ctx.db.findReusableAnchorRootBatchBySeq(
+        String(network), Number(batchSeq), String(author || '').toLowerCase());
+    return rows && rows[0] || null;
+}
+
+async function reusableRootSection(ctx, stored, wrapper, wrapperSectionIndex, cp, signingSet, control){
+    let body;
+    try { body = JSON.parse(String(stored.body_json)); }
+    catch(_error){ return null; }
+    let commitment;
+    try { commitment = archiveRootCommitment(body); }
+    catch(_error){ return null; }
+    if(String(commitment.rowRoot) !== String(stored.row_root).toLowerCase() ||
+       Number(commitment.rowCount) !== Number(stored.row_count) ||
+       Number(commitment.matchCount) !== Number(stored.match_count) ||
+       Number(stored.batch_seq) !== Number(body.batch_seq) ||
+       String(body.network) !== String(cp.network)) return null;
+    const canonical = rootWrapperCanonical(wrapper, Number(stored.batch_seq), commitment);
+    if(control.expired || !(await ctx.claimArchiveWrapperSlot(canonical)) || control.expired) return null;
+    const validators = signingSet.map(member => ({
+        pubkey: String(member.pubkey).toLowerCase(),
+        source: String(member.source != null ? member.source : ''),
+        weight: String(member.amount != null ? member.amount : '0')
+    }));
+    if(signingSet.truncated === true) validators.truncated = true;
+    const me = ctx.identity ? ctx.identity.getPubkeyHex().toLowerCase() : null;
+    const signatures = [];
+    if(me && validators.some(member => member.pubkey === me))
+        signatures.push({ pubkey: me, sig: ctx.identity.sign(canonical) });
+    const bodyJson = String(stored.body_json);
+    const section = Object.assign({
+        form: 2, cp, batchSeq: Number(stored.batch_seq), wrapperSectionIndex, canonical,
+        rowRoot: commitment.rowRoot, rowCount: commitment.rowCount,
+        matchCount: commitment.matchCount, count: commitment.matchCount,
+        archiveBody: body, quorum: bftQuorumOrSingle(validators.length, 1),
+        bodyJson, archive_b64: ctx.archiveWire(bodyJson).b64,
+        chunks: [], signatures, validators,
+        weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
+            resolveQuorumNetwork(cp, ctx.network)),
+        headChars: 90
+    }, rootBackfillIds(body));
+    await storeRootBody(ctx, section, 'proposed');
+    return section;
+}
+
+function proposedRootSection(ctx, details){
+    const { cp, batchSeq, wrapperSectionIndex, canonical, commitment, body,
+        archive, signingSet, me, rows, rewardRows } = details;
+    const validators = signingSet.map(member => ({
+        pubkey: String(member.pubkey).toLowerCase(),
+        source: String(member.source != null ? member.source : ''),
+        weight: String(member.amount != null ? member.amount : '0')
+    }));
+    if(signingSet.truncated === true) validators.truncated = true;
+    const signatures = [];
+    if(me && validators.some(member => member.pubkey === me))
+        signatures.push({ pubkey: me, sig: ctx.identity.sign(canonical) });
+    return Object.assign({
+        form: 2, cp, batchSeq, wrapperSectionIndex, canonical,
+        rowRoot: commitment.rowRoot, rowCount: commitment.rowCount,
+        matchCount: commitment.matchCount, count: commitment.matchCount,
+        archiveBody: body, quorum: bftQuorumOrSingle(validators.length, 1),
+        bodyJson: archive.json, archive_b64: ctx.archiveWire(archive.json).b64,
+        chunks: [], signatures, validators,
+        weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
+            resolveQuorumNetwork(cp, ctx.network)),
+        headChars: 90
+    }, rootIds(rows, rewardRows));
 }
 
 module.exports = {
+    rootProtocolQuorumReady(signingSet, cp){
+        const protocolSigners = rootProtocolSigners(this, signingSet);
+        if(protocolSigners === null) return true;
+        if(swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
+            resolveQuorumNetwork(cp, this.network))){
+            return swq.meetsStakeThreshold(signingSet.map(member => ({
+                pubkey: String(member.pubkey).toLowerCase(),
+                source: String(member.source != null ? member.source : ''),
+                weight: String(member.amount != null ? member.amount : '0')
+            })), [...protocolSigners]);
+        }
+        return protocolSigners.size >= bftQuorumOrSingle(signingSet.length, 1);
+    },
+
     // The caller refreshes the own seq floor and races this against the fold sub-deadline;
     // `control.expired` turns true when the deadline wins, and a late finish then stops
     // before it claims the wrapper slot or stores a body.
     async collectRootArchive(group, network, control = {}){
-        let rows = await this.gatherArchiveRows(network);
-        if(!rows) return null;
         const ordered = this.orderedBundleSections(group);
         let wrapperSectionIndex = ordered.findIndex(section => String(section.chain) === 'BTC');
         if(wrapperSectionIndex < 0) wrapperSectionIndex = 0;
         const wrapper = ordered[wrapperSectionIndex];
         if(!wrapper) return null;
         const cp = this.cpFromRow(wrapper);
+        const signingSet = await this.archiveSigningSet(cp);
+        if(!signingSet || this.archiveSigningSetUnresolved(signingSet, cp, 0)) return null;
+        if(!this.rootProtocolQuorumReady(signingSet, cp)) return null;
         if(this.archiveRoundIntentHeld(await this.getLiveArchiveIntent(network), network)) return null;
         const batchSeq = await this.getNextBatchSeq();
+        if(typeof this.reconcileRootBatchSeq === 'function' &&
+           await this.reconcileRootBatchSeq(network, batchSeq)) return null;
         if(this.ownArchiveSeqFloorUnknown() || this.foldSeqSpentByOwnAddress(batchSeq)) return null;
+        const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
+        const reusable = await reusableRootBatch(this, network, batchSeq, me);
+        if(reusable){
+            if(this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
+            return reusableRootSection(this, reusable, wrapper, wrapperSectionIndex,
+                cp, signingSet, control);
+        }
+        const rows = await this.gatherArchiveRows(network);
+        if(!rows) return null;
         let rewardRows = await this.resolveArchiveRewardSources(rows.rewards);
         if(this.archiveEmptyAfterResolution(rows, rewardRows)) return null;
         let archive = await sizedRootArchive(this, network, batchSeq, rows,
@@ -127,32 +248,12 @@ module.exports = {
         rewardRows = verified.rewardRows;
         const body = JSON.parse(archive.json);
         const commitment = archiveRootCommitment(body);
-        const signingSet = await this.archiveSigningSet(cp);
-        if(!signingSet || this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
+        if(this.archiveSigningSetUnresolved(signingSet, cp, batchSeq)) return null;
         const canonical = rootWrapperCanonical(wrapper, batchSeq, commitment);
         if(control.expired) return null;
         if(!(await this.claimArchiveWrapperSlot(canonical)) || control.expired) return null;
-        const me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
-        const validators = signingSet.map(member => ({
-            pubkey: String(member.pubkey).toLowerCase(),
-            source: String(member.source != null ? member.source : ''),
-            weight: String(member.amount != null ? member.amount : '0')
-        }));
-        if(signingSet.truncated === true) validators.truncated = true;
-        const signatures = [];
-        if(me && validators.some(member => member.pubkey === me))
-            signatures.push({ pubkey: me, sig: this.identity.sign(canonical) });
-        const section = Object.assign({
-            form: 2, cp, batchSeq, wrapperSectionIndex, canonical,
-            rowRoot: commitment.rowRoot, rowCount: commitment.rowCount,
-            matchCount: commitment.matchCount, count: commitment.matchCount,
-            archiveBody: body, quorum: bftQuorumOrSingle(validators.length, 1),
-            bodyJson: archive.json, archive_b64: this.archiveWire(archive.json).b64,
-            chunks: [], signatures, validators,
-            weighted: swq.isStakeWeightedQuorumActive(Number(cp.snapshot_block),
-                resolveQuorumNetwork(cp, this.network)),
-            headChars: 90
-        }, rootIds(rows, rewardRows));
+        const section = proposedRootSection(this, { cp, batchSeq, wrapperSectionIndex,
+            canonical, commitment, body, archive, signingSet, me, rows, rewardRows });
         if(rows.cappedOrTrimmed) this._leaderRetryDue = true;
         await storeRootBody(this, section, 'proposed');
         return section;
@@ -172,7 +273,6 @@ module.exports = {
             checkpoint: round.cp, wrapper_section_index: round.wrapperSectionIndex,
             batch_seq: round.batchSeq, row_count: round.rowCount,
             match_count: round.matchCount, row_root: round.rowRoot,
-            archive_b64: round.archive_b64,
             sig_pubkey: this.identity.getPubkeyHex().toLowerCase(),
             sig: this.identity.sign(round.canonical)
         };

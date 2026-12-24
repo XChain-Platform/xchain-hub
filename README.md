@@ -115,6 +115,7 @@ Consumers try each endpoint in order and fall back to the next if one is unreach
 | `SIGNING_PRIVKEY_HEX` | (none) | 64-hex-char Ed25519 private key seed |
 | `ORACLE_EPOCH_START` | (none) | Oracle round-numbering anchor (Unix ms). Required in validator mode and must be identical across the federation. |
 | `HUB_NETWORK` | (none) | Deployment network: `mainnet`, `testnet`, or `regtest`. Required when `P2P_VALIDATOR_ADDR` is set (hub exits with an error if missing or invalid). Must match the network the federated indexers are on. |
+| `REGTEST_ENVELOPE_NETWORK_BINDING_AT` | `0` | Regtest-only Unix-time activation for network-bound gossip envelopes. Use `off`, `inert`, or `unarmed` during a rolling upgrade; public networks ignore this variable. |
 | `HUB_CAPABILITY_CONFIG` | (none) | Path to the capability config JSON (see below). Required for `price`/`cross_chain`/`oracle_publish` to pass their self-tests and for `MIN_STAKE` qualification thresholds. |
 | `COINGECKO_API_KEY` | (none) | CoinGecko API key |
 | `COINMARKETCAP_API_KEY` | (none) | CoinMarketCap API key (enables second price source) |
