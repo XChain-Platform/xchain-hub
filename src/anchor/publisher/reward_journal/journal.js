@@ -36,10 +36,10 @@ const REWARD_JOURNAL_DIGEST_CHARS = 44;
 // Persisted, not rebuilt from chain: the XANCPUB quorum the row carries is held only
 // in the attestation round's memory, and no DOGE indexer RPC serves the v0/v1 tail.
 // These are the fields the drain needs after a restart; `at` keeps the TTL counting
-// from the first queueing.
+// from the first queueing. Rows an older version wrote carry no `relayers`.
 const JOURNAL_FIELDS = ['chain', 'network', 'blockIndex', 'checkpointSeq', 'txid', 'anchorVersion',
                         'rewardType', 'roundReference', 'snapshotBlock', 'publisher', 'attestSigs',
-                        'federate', 'relayer', 'at'];
+                        'federate', 'relayers', 'at'];
 
 function journalKey(key){
     let digest = crypto.createHash('sha256').update(String(key)).digest('hex');
@@ -62,7 +62,8 @@ function parseJournalRow(row){
     if(!e || typeof saved.key !== 'string' || journalKey(saved.key) !== String(row.key_name)) return null;
     if(!e.txid || !e.publisher || !Array.isArray(e.attestSigs) || e.attestSigs.length === 0) return null;
     if(!Number.isFinite(Number(e.at))) return null;
-    return { key: saved.key, entry: Object.assign({}, e, { at: Number(e.at) }) };
+    // A time ahead of this clock would outlive the TTL, so it counts from now.
+    return { key: saved.key, entry: Object.assign({}, e, { at: Math.min(Number(e.at), Date.now()) }) };
 }
 
 module.exports = {
@@ -73,11 +74,12 @@ module.exports = {
         return this._rewardJournalWrites;
     },
 
-    // Store one queued entry. Never throws: a failed write leaves the entry in memory,
-    // where the drain still proves and writes it unless the process restarts first.
+    // Store one queued entry, after any earlier write or delete of the same row, so the
+    // row always ends as the queue does. Never throws: a failed write leaves the entry in
+    // memory, where the drain still proves and writes it unless the process restarts first.
     persistDeferredRewardAttest(key, e){
         let value = journalValue(key, e);
-        let write = Promise.resolve()
+        let write = Promise.resolve(this.rewardJournalWrites().get(key))
             .then(() => this.db.setConsensusState(journalKey(key), value, value))
             .then(() => true, (err) => {
                 logger.warn('StateAnchorPublisher: could not journal reward attestation ' + key + ' (' +
@@ -95,23 +97,31 @@ module.exports = {
     async dropDeferredRewardAttest(key){
         this._deferredRewardAttest.delete(key);
         let writes = this.rewardJournalWrites();
-        let pending = writes.get(key);
-        writes.delete(key);
-        if(pending) await pending;
-        try {
-            await this.db.deleteConsensusState(journalKey(key));
-        } catch(err){
-            logger.warn('StateAnchorPublisher: could not delete the journal row of reward attestation ' + key +
-                        ' (' + (err && err.message) + '); the next boot restores and re-proves it');
-        }
+        let removal = Promise.resolve(writes.get(key))
+            .then(() => this.db.deleteConsensusState(journalKey(key)))
+            .catch((err) => {
+                logger.warn('StateAnchorPublisher: could not delete the journal row of reward attestation ' + key +
+                            ' (' + (err && err.message) + '); the next boot restores and re-proves it');
+            });
+        writes.set(key, removal);
+        await removal;
+        if(writes.get(key) === removal) writes.delete(key);
     },
 
     // Rebuild the queue from the journal once per process (start(), or the next drain if
     // that read failed). Entries keep their original `at`, so the TTL and the watermark
     // hold in deferredRewardAttestFloor count from the first queueing, and the queue is
-    // re-ordered oldest first for the queue-full drop.
-    async restoreDeferredRewardAttest(){
-        if(this._rewardJournalRestored) return true;
+    // re-ordered oldest first for the queue-full drop. Callers that overlap share one read,
+    // so a second read cannot bring back an entry dropped since the first.
+    restoreDeferredRewardAttest(){
+        if(this._rewardJournalRestored) return Promise.resolve(true);
+        if(!this._rewardJournalRestore)
+            this._rewardJournalRestore = this.readRewardJournal()
+                .finally(() => { this._rewardJournalRestore = null; });
+        return this._rewardJournalRestore;
+    },
+
+    async readRewardJournal(){
         let rows;
         try {
             rows = await this.db.findConsensusStateByPrefix(REWARD_JOURNAL_PREFIX);

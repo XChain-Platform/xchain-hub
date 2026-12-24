@@ -27,7 +27,8 @@ const { archiveTermActive, judgeDrainAnchors } = require('./deferred_drain/archi
 const { isPinnedEntry, legacyPinGateState, judgeWithLegacyPin } = require('./legacy_reward_pin.js');
 const { markerWireActive } = require('./bundle/marker_wire.js');
 const { judgeWithReplayNodeClass } = require('./deferred_drain/replay_node_class.js');
-const { relayedKeyToDrop, publisherTakesOver, relayHoldLapsed } = require('./reward/relay_share.js');
+const { newQueueEntry, relayHoldLapsed } = require('./reward/relay_share.js');
+const queueAdmissionMethods = require('./reward/queue_admission.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -42,6 +43,8 @@ function parseAnchorCursor(raw){
 }
 
 module.exports = {
+
+    ...queueAdmissionMethods,
 
     // Hold a reward attestation until its anchor is actually MINED.
     // _broadcastWithRetry returns when DOGE ACCEPTS the transaction, not when it is
@@ -67,31 +70,9 @@ module.exports = {
             return Promise.resolve(true);
         let key = [e.rewardType, String(e.roundReference), String(e.snapshotBlock),
                    String(e.publisher), String(e.txid)].join('|');
-        if(this._deferredRewardAttest.has(key)){
-            const entry = this._deferredRewardAttest.get(key);
-            if(publisherTakesOver(entry, e)){
-                entry.relayer = e.relayer;
-                return this.persistDeferredRewardAttest(key, entry);
-            }
-            const pending = this.rewardJournalWrites().get(key);
-            if(!pending) return this.persistDeferredRewardAttest(key, entry);
-            return pending.then(ok => ok || this.persistDeferredRewardAttest(key, entry));
-        }
-        // A peer relay can never evict a local publish reward. Room comes from the peer
-        // holding the most relays, then for a local entry from the oldest local one.
-        if(this._deferredRewardAttest.size >= this.announceQueueMax){
-            let oldest = relayedKeyToDrop(this._deferredRewardAttest, e);
-            if(!oldest && !e.federate){
-                logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' +
-                            this.announceQueueMax + '); refused relayed entry ' + key);
-                return Promise.resolve(true);
-            }
-            oldest = oldest || this._deferredRewardAttest.keys().next().value;
-            this.dropDeferredRewardAttest(oldest);
-            logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' + this.announceQueueMax +
-                         '); dropped entry ' + oldest);
-        }
-        let entry = Object.assign({}, e, { at: Date.now() });
+        if(this._deferredRewardAttest.has(key)) return this.requeueRewardAttest(key, e);
+        if(!this.makeRewardQueueRoom(key, e)) return Promise.resolve(true);
+        const entry = newQueueEntry(e, Date.now());
         this._deferredRewardAttest.set(key, entry);
         const persisted = this.persistDeferredRewardAttest(key, entry);
         logger.info('StateAnchorPublisher: reward attestation ' + e.rewardType + '/' + e.roundReference +
@@ -248,6 +229,7 @@ module.exports = {
         await this.restoreDeferredRewardAttest();
         if(this._deferredRewardAttest.size === 0) return;
         for(let [key, e] of [...this._deferredRewardAttest]){
+            if(this.rewardEntryReplaced(key, e)) continue;
             if(Date.now() - e.at > this.announceRetryTtlMs){
                 await this.dropDeferredRewardAttest(key);
                 logger.warn('StateAnchorPublisher: deferred reward attestation ' + key + ' expired after ' +
@@ -262,6 +244,7 @@ module.exports = {
                 if(!rows || rows.length === 0) continue;              // checkpoint gone (reorg): let the TTL clear it
                 let v = await this.verifyAnchorOnChain(rows[0], { txid: String(e.txid), version: Number(e.anchorVersion),
                                                                   allowNodeClassStatus: true });
+                if(this.rewardEntryReplaced(key, e)) continue;
                 if(v === 'verified') await this.drainVerifiedRewardAttest(key, e);
                 else if(v === 'rejected:mismatch' || v === 'rejected:version'){
                     await this.dropDeferredRewardAttest(key);
@@ -279,6 +262,7 @@ module.exports = {
     // then write its row. Throws reach the drain's re-verification catch.
     async drainVerifiedRewardAttest(key, e){
         let bound = await this.drainBindingVerdict(e, undefined, true);
+        if(this.rewardEntryReplaced(key, e)) return;
         if(bound === 'rejected'){
             await this.dropDeferredRewardAttest(key);
             logger.warn('StateAnchorPublisher: reward attestation ' + key + ' txid does not bind to ' +
@@ -323,7 +307,7 @@ module.exports = {
                          'for a later drain (no reward is lost to a transient write error)');
             return;
         }
-        await this.dropDeferredRewardAttest(key);
+        if(!this.rewardEntryReplaced(key, e)) await this.dropDeferredRewardAttest(key);
         logger.info('StateAnchorPublisher: reward attestation ' + key + ' anchor confirmed on DOGE; row written');
     },
 
