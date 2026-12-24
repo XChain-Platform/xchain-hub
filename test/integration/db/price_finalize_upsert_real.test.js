@@ -35,19 +35,20 @@ async function finalizeOther(round) {
 }
 
 function registerPushedRowTests() {
-    it('leaves a finalized pushed row whole instead of mixing in the producer payload', async function () {
+    it('atomically adopts a producer payload over a finalized pushed row', async function () {
         await holdPushed(9);
         await finalizeOther(9);
         const r = await row(9);
         expect(r.status).to.equal('finalized');
-        expect(r.price).to.equal('50000');
-        expect(Number(r.reference_block)).to.equal(900);
-        expect(r.reference_chain).to.equal('DOGE');
+        expect(r.price).to.equal('99999');
+        expect(Number(r.reference_block)).to.equal(101);
+        expect(r.reference_chain).to.equal('BTC');
         expect(r.source_chain).to.equal('DOGE');
-        expect(Number(r.source_action_index)).to.equal(42);
-        expect(Number(r.validator_count)).to.equal(5);
-        expect(r.consensus_proof).to.equal('[{"landed":1}]');
-        expect([r.admit_block_btc, r.admit_block_ltc, r.admit_block_doge].map(Number)).to.deep.equal([11, 12, 13]);
+        expect(r.source_action_index).to.equal(null);
+        expect(Number(r.push_generation)).to.equal(0);
+        expect(Number(r.validator_count)).to.equal(9);
+        expect(r.consensus_proof).to.equal('[{"own":1}]');
+        expect([r.admit_block_btc, r.admit_block_ltc, r.admit_block_doge].map(Number)).to.deep.equal([21, 22, 23]);
     });
 
     it('keeps a disputed row disputed with its payload untouched', async function () {

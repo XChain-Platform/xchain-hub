@@ -63,19 +63,6 @@ describe('finalized price snapshot upserts', () => {
         }
     });
 
-    it('only upgrades skipped rows when finalizing a round', async () => {
-        const { update } = parts(await capture('setFinalizedPriceSnapshotRound'));
-        const guarded = ['price', 'reference_block', 'block_timestamp', 'validator_count',
-            'consensus_proof', 'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'];
-        for (const column of guarded) {
-            const pattern = new RegExp(column + "\\s*=\\s*IF\\(status\\s*=\\s*'skipped',\\s*VALUES\\(" +
-                column + '\\),\\s*' + column + '\\)');
-            assert.match(update, pattern, column);
-        }
-        assert.doesNotMatch(update, /\b(reference_chain|source_chain|source_action_index|push_generation|batch_block_time)\s*=/);
-        assert.match(update, /status\s*=\s*IF\(status\s*=\s*'disputed',\s*status,\s*'finalized'\)\s*$/);
-    });
-
     it('makes a partial-round repair conditional on the row still being skipped', async () => {
         const { update } = parts(await capture('setPushedPriceSnapshotRound', true));
         const guarded = ['price', 'reference_block', 'reference_chain', 'block_timestamp',
@@ -87,5 +74,27 @@ describe('finalized price snapshot upserts', () => {
             assert.match(update, pattern, column);
         }
         assert.match(update, /status\s*=\s*IF\(status\s*=\s*'skipped',\s*'finalized',\s*status\)\s*$/);
+    });
+});
+
+describe('signed price snapshot adoption guard', () => {
+    it('upgrades only skipped and finalized pushed rows when finalizing a round', async () => {
+        const { update } = parts(await capture('setFinalizedPriceSnapshotRound'));
+        const guarded = ['price', 'reference_block', 'block_timestamp', 'validator_count',
+            'consensus_proof', 'admit_block_btc', 'admit_block_ltc', 'admit_block_doge'];
+        assert.match(update, /status\s*=\s*'skipped'\s+OR\s+\(status\s*=\s*'finalized'/);
+        assert.match(update, /reference_chain\s*=\s*source_chain/);
+        assert.match(update, /consensus_proof\s+LIKE\s+'\[%'/);
+        for (const column of guarded) {
+            const pattern = new RegExp(column + '\\s*=\\s*IF\\(consensus_round\\s*=\\s*2,\\s*VALUES\\(' +
+                column + '\\),\\s*' + column + '\\)');
+            assert.match(update, pattern, column);
+        }
+        assert.match(update, /reference_chain\s*=\s*IF\(consensus_round\s*=\s*2,\s*'BTC'/);
+        assert.match(update, /source_chain\s*=\s*IF\(consensus_round\s*=\s*2,\s*'DOGE'/);
+        assert.match(update, /source_action_index\s*=\s*IF\(consensus_round\s*=\s*2,\s*NULL/);
+        assert.match(update, /push_generation\s*=\s*IF\(consensus_round\s*=\s*2,\s*0/);
+        assert.doesNotMatch(update, /\bbatch_block_time\s*=/);
+        assert.match(update, /status\s*=\s*IF\(status\s*=\s*'disputed',\s*status,\s*'finalized'\)\s*$/);
     });
 });

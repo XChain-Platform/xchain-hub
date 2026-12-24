@@ -150,6 +150,25 @@ describe('price catch-up of producer round groups', function () {
     });
 });
 
+describe('price catch-up adoption over pushed rows', function () {
+    afterEach(function () { sinon.restore(); });
+
+    it('adopts a verified producer round over the matching pushed rows', async function () {
+        const env = setup();
+        const rows = producerRows(env, 28215, 1);
+        env.db.findPriceSnapshotsForRound.resolves(rows.map(row => Object.assign({}, row, {
+            reference_block: 6508375, reference_chain: 'DOGE', source_chain: 'DOGE',
+            source_action_index: 53327, push_generation: 4, consensus_proof: '[]'
+        })));
+
+        const { catchup } = walkOf(env, rows, 2);
+        await catchup.run();
+
+        expect(env.db.setFinalizedPriceSnapshotRound.calledOnce).to.equal(true);
+        expect(env.db.setFinalizedPriceSnapshotRound.firstCall.args[2]).to.equal(REFERENCE_BLOCK);
+    });
+});
+
 function localRecordRow(id, round, status) {
     return Object.assign(producerRows({ aggregator: { buildPriceV0Payload: () => '' }, validators: [] }, round, id)[0], {
         id, coin_pair: 'DOGE/USD', price: null, validator_count: 0, consensus_proof: '[]', status

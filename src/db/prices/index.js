@@ -30,7 +30,9 @@ const batchLandingReset     = require('./batch_landing_reset.js');
 const zeroStampRounds       = require('./zero_stamp_rounds.js');
 const chainRestore          = require('./chain_restore.js');
 const newestPage            = require('./newest_page.js');
-const { upsertAssignments, skippedOnlyUpsertAssignments } = require('./producer_guard.js');
+const {
+    upsertAssignments, skippedOnlyUpsertAssignments, finalizedUpsertAssignments
+} = require('./producer_guard.js');
 
 // batch_block_time only moves earlier (or fills a 0), for producer rows as well.
 const BATCH_LANDING_CLOCK = `batch_block_time = IF(batch_block_time = 0 OR VALUES(batch_block_time) < batch_block_time,
@@ -249,7 +251,8 @@ module.exports = Object.assign({}, priceIngestWatermarks, batchLandingReset, zer
     // A single statement is the atomicity primitive here, needing no withTransaction.
     // `prices` is [{ coinPair, price }]; `admitCols` is the round's admission map
     // already resolved to its per-chain columns. A new key inserts, a 'skipped'
-    // placeholder upgrades, and an existing finalized or disputed row stays unchanged.
+    // placeholder upgrades, and a verified producer round replaces an externally pushed
+    // array-proof row. An existing producer, batch or disputed row stays unchanged.
     // Status is assigned last because the preceding guards must read the held status.
     async setFinalizedPriceSnapshotRound(round, prices, referenceBlock, blockTimestamp, validatorCount, proof, admitCols) {
         let placeholders = prices.map(() => "(?, ?, ?, ?, 'BTC', ?, ?, 1, ?, 'finalized', ?, ?, ?)").join(', ');
@@ -262,15 +265,7 @@ module.exports = Object.assign({}, priceIngestWatermarks, batchLandingReset, zer
                  admit_block_btc, admit_block_ltc, admit_block_doge)
                 VALUES ${placeholders}
                 ON DUPLICATE KEY UPDATE
-                 price = IF(status = 'skipped', VALUES(price), price),
-                 reference_block = IF(status = 'skipped', VALUES(reference_block), reference_block),
-                 block_timestamp = IF(status = 'skipped', VALUES(block_timestamp), block_timestamp),
-                 validator_count = IF(status = 'skipped', VALUES(validator_count), validator_count),
-                 consensus_proof = IF(status = 'skipped', VALUES(consensus_proof), consensus_proof),
-                 admit_block_btc = IF(status = 'skipped', VALUES(admit_block_btc), admit_block_btc),
-                 admit_block_ltc = IF(status = 'skipped', VALUES(admit_block_ltc), admit_block_ltc),
-                 admit_block_doge = IF(status = 'skipped', VALUES(admit_block_doge), admit_block_doge),
-                 status = IF(status = 'disputed', status, 'finalized')`;
+                 ${finalizedUpsertAssignments()}`;
         return this.doQuery(query, params);
     },
 

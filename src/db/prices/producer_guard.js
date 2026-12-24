@@ -39,6 +39,28 @@ const PRODUCER_TEST = `consensus_round = IF(status IN ('finalized', 'disputed') 
 const keepProducer = column => `${column} = IF(consensus_round = 2, ${column}, VALUES(${column}))`;
 const fillSkipped = column => `${column} = IF(status = 'skipped', VALUES(${column}), ${column})`;
 
+// The consensus writer normally upgrades only a skipped placeholder. It may also replace
+// an externally pushed PRICE v0 row after the caller has verified the producer signature
+// quorum. Both forms have an array proof, but only a pushed row has matching reference and
+// source chains. A producer row therefore never enters this replacement branch.
+const SIGNED_ADOPTION_TEST = `consensus_round = IF(status = 'skipped' OR
+                        (status = 'finalized' AND reference_chain = source_chain AND
+                         consensus_proof LIKE '[%'), 2, 1)`;
+const adoptSigned = column => `${column} = IF(consensus_round = 2, VALUES(${column}), ${column})`;
+
+function finalizedUpsertAssignments() {
+    const columns = ['price', 'reference_block', 'block_timestamp', 'validator_count',
+        'consensus_proof'];
+    const admits = ['admit_block_btc', 'admit_block_ltc', 'admit_block_doge'];
+    return [SIGNED_ADOPTION_TEST, ...columns.map(adoptSigned),
+        "reference_chain = IF(consensus_round = 2, 'BTC', reference_chain)",
+        "source_chain = IF(consensus_round = 2, 'DOGE', source_chain)",
+        'source_action_index = IF(consensus_round = 2, NULL, source_action_index)',
+        'push_generation = IF(consensus_round = 2, 0, push_generation)',
+        ...admits.map(adoptSigned), 'consensus_round = 1',
+        "status = IF(status = 'disputed', status, 'finalized')"].join(',\n                 ');
+}
+
 // The ON DUPLICATE KEY UPDATE body. `landingClock` is the optional batch_block_time
 // assignment, which keeps its own earliest-wins rule for producer rows too.
 function upsertAssignments(landingClock) {
@@ -62,4 +84,7 @@ function skippedOnlyUpsertAssignments() {
         "status = IF(status = 'skipped', 'finalized', status)"].join(',\n                    ');
 }
 
-module.exports = { upsertAssignments, skippedOnlyUpsertAssignments, PRODUCER_TEST };
+module.exports = {
+    upsertAssignments, skippedOnlyUpsertAssignments, finalizedUpsertAssignments,
+    PRODUCER_TEST, SIGNED_ADOPTION_TEST
+};

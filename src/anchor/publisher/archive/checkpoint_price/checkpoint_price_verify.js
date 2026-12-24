@@ -75,6 +75,33 @@ function samePriceRow(local, archived, signatureProofed){
     return sameRowExcept(local, archived, keys);
 }
 
+// A PRICE v0 pushed from a landing chain retains that chain on both provenance
+// columns. A producer row instead carries the signed BTC reference and no source
+// action. The archive may replace the former only after its producer proof verifies.
+function isPushedPriceRow(row){
+    return Boolean(row) && String(row.status) === 'finalized' &&
+        row.reference_chain === row.source_chain && row.source_action_index != null &&
+        Number(row.push_generation) > 0 &&
+        typeof row.consensus_proof === 'string' && row.consensus_proof.startsWith('[');
+}
+
+function isProducerArchiveRow(row){
+    return Boolean(row) && String(row.status) === 'finalized' && row.reference_chain === 'BTC' &&
+        row.source_chain !== row.reference_chain && row.source_action_index == null &&
+        typeof row.consensus_proof === 'string' && row.consensus_proof.startsWith('[');
+}
+
+// Keep every ordinary signed-row comparison strict, including reference_block. The
+// sole adoption exception is a pushed row whose other signed and unsigned archive
+// fields agree; its landing-chain reference_block is precisely the stale shape being
+// replaced by the quorum-proved producer row.
+function pushedAdoptionCandidate(pub, local, archived){
+    if(!isPushedPriceRow(local) || !isProducerArchiveRow(archived)) return false;
+    return sameRowExcept(pub.serializePriceSnapshot(local), archived,
+        ['id', 'consensus_proof', 'validator_count',
+        'reference_block', 'reference_chain', 'source_chain', 'source_action_index']);
+}
+
 function findHeldPriceRow(held, archived, signatureProofed){
     const local = (held || []).find(candidate => samePriceKey(candidate, archived));
     if(signatureProofed && local && String(local.status) === 'skipped') return null;
@@ -126,6 +153,7 @@ function unheldProofedPriceRefusal(row, serialized){
 
 function archivedPriceRowsAgree(pub, group, held, signatureProofed){
     let unheld = 0;
+    let adopt = false;
     for(const row of group){
         if(signatureProofed && !SOURCE_CHAINS.has(row.reference_chain)){
             logger.warn('StateAnchorPublisher: archive price ' + row.round_number + '/' +
@@ -134,11 +162,14 @@ function archivedPriceRowsAgree(pub, group, held, signatureProofed){
             return null;
         }
         const local = findHeldPriceRow(held, row, signatureProofed);
-        if(local && !samePriceRow(pub.serializePriceSnapshot(local), row, signatureProofed)){
+        const serialized = local && pub.serializePriceSnapshot(local);
+        const adoption = signatureProofed && local && pushedAdoptionCandidate(pub, local, row);
+        if(local && !adoption && !samePriceRow(serialized, row, signatureProofed)){
             logger.warn('StateAnchorPublisher: archive price ' + row.round_number + '/' +
                         row.coin_pair + ' differs from our row; NOT signing');
             return null;
         }
+        if(adoption) adopt = true;
         if(!local && !pub.isSignatureProofedPrice(row)){
             logger.warn('StateAnchorPublisher: archive price ' + row.round_number + '/' +
                         row.coin_pair + ' has no verifiable proof or held row; NOT signing');
@@ -153,7 +184,23 @@ function archivedPriceRowsAgree(pub, group, held, signatureProofed){
         }
         if(!local) unheld++;
     }
-    return unheld;
+    return { unheld, adopt };
+}
+
+async function adoptSignedPriceGroup(pub, group){
+    const first = group[0];
+    const admit = {
+        admit_block_btc: first.admit_block_btc,
+        admit_block_ltc: first.admit_block_ltc,
+        admit_block_doge: first.admit_block_doge
+    };
+    await pub.db.setFinalizedPriceSnapshotRound(
+        Number(first.round_number),
+        group.map(row => ({ coinPair: row.coin_pair, price: row.price })),
+        Number(first.reference_block), Number(first.block_timestamp),
+        Number(first.validator_count), first.consensus_proof, admit);
+    logger.info('StateAnchorPublisher: adopted quorum-signed price round ' +
+                first.round_number + ' in place of pushed rows');
 }
 
 function checkpointInteger(value){
@@ -298,9 +345,10 @@ module.exports = {
         }
         const held = await this.db.findPriceSnapshotsForRound(Number(first.round_number));
         const signatureProofed = this.isSignatureProofedPrice(first);
-        const unheld = archivedPriceRowsAgree(this, group, held, signatureProofed);
-        if(unheld === null) return false;
-        if(unheld) logUnheld('price round ' + first.round_number + ' (' + unheld + ' pairs)',
+        const agreement = archivedPriceRowsAgree(this, group, held, signatureProofed);
+        if(agreement === null) return false;
+        if(agreement.unheld) logUnheld('price round ' + first.round_number + ' (' +
+                             agreement.unheld + ' pairs)',
                              'signature quorum');
         if(!signatureProofed) return true;
         const block = Number(first.reference_block);
@@ -313,6 +361,7 @@ module.exports = {
                         ' fails signature quorum at block ' + first.reference_block);
             return false;
         }
+        if(agreement.adopt) await adoptSignedPriceGroup(this, group);
         return true;
     },
 
