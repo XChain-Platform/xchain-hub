@@ -118,6 +118,7 @@
   "hub_schema_version": 11,
   "carrier_logic_digest": "ae22d320482844cf704954c27ecef73367b9b19fa92716897a1a0e7c75adfb0e",
   "env": {
+    "REGTEST_ENVELOPE_NETWORK_BINDING_AT": null,
     "XC_AIRDROP_ZERO_LEGS_OMITTED_REGTEST_ACTIVATION": null,
     "XC_AMOUNTS_PRICE_REGTEST_ACTIVATION": null,
     "XC_AMOUNTS_PRICE_REGTEST_TIME": null,
