@@ -149,7 +149,7 @@ describe('startAttestation(): a chain-era ATTEST v7 never goes to DOGE', functio
         const { hub } = await bootAndSend('testnet');
         logError.resetHistory();
 
-        await hub.attestationPublisher.broadcastFinalized({ request: { block_index: 981500 } }, 'ab'.repeat(32), V7, 'ok');
+        await hub.attestationPublisher.broadcastFinalized({ request: { block_index: 169120 } }, 'ab'.repeat(32), V7, 'ok');
 
         expect(gapErrors()).to.have.length(1);
         expect(gapErrors()[0]).to.match(/HUB_BTC_SIGNER_MODULE/).and.include('abababababababab');

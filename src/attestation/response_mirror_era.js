@@ -27,11 +27,14 @@
 const gateRegistry = require('../consensus/gate_registry');
 const ATTEST_RESPONSE_MIRROR_KEY = 'attest_response_mirror_activation.ATTEST_RESPONSE_MIRROR_ACTIVATION';
 const ATTEST_CHAIN_RESPONSE_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_ACTIVATION';
+const ATTEST_CHAIN_RESPONSE_END_KEY = 'attest_chain_response_activation.ATTEST_CHAIN_RESPONSE_END';
 
 // Chain-era selection is always keyed on the request's own BTC block. Naming BTC
 // is mandatory because the bare mainnet and testnet entries are deliberately dark.
+// The era is start <= request block < end.
 function isChainEraRequest(network, requestBlock){
-    return gateRegistry.activeAt(ATTEST_CHAIN_RESPONSE_KEY, network, 'BTC', requestBlock, null);
+    return gateRegistry.activeAt(ATTEST_CHAIN_RESPONSE_KEY, network, 'BTC', requestBlock, null)
+        && !gateRegistry.activeAt(ATTEST_CHAIN_RESPONSE_END_KEY, network, 'BTC', requestBlock, null);
 }
 
 // Answer whether a request admitted at `requestBlock` rides the mirror, keyed on the REQUEST's
@@ -45,6 +48,7 @@ function isMirrorEraRequest(network, requestBlock){
 module.exports = {
     ATTEST_RESPONSE_MIRROR_KEY,
     ATTEST_CHAIN_RESPONSE_KEY,
+    ATTEST_CHAIN_RESPONSE_END_KEY,
     isChainEraRequest,
     isMirrorEraRequest
 };

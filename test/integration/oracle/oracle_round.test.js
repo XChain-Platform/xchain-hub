@@ -15,14 +15,14 @@ const { expect }     = require('chai');
 const crypto         = require('crypto');
 const testDb         = require('../../helpers/testDb');
 const mockApi        = require('../../helpers/mockExternalApi');
-const { buildEnvelope } = require('../../helpers/testPeerNetwork');
+const { signedEnvelope } = require('../../helpers/testPeerNetwork');
 const { waitUntil }     = require('../../helpers/waitUntil');
 const { VALIDATORS_1, VALIDATORS_4, SAMPLE_PRICES } = require('../../helpers/fixtures');
 const OracleRound    = require('../../../src/oracle/round');
 const OracleConsensus = require('../../../src/oracle/consensus');
 const RewardTracker  = require('../../../src/anchor/reward_tracker');
 const SlashDetector  = require('../../../src/validators/slash_detector');
-const { createIntegrationHub: createTestHub, useSingleValidatorOracleEnv } = require('../../helpers/integrationHub');
+const { createIntegrationHub: createTestHub, federationOf, useSingleValidatorOracleEnv } = require('../../helpers/integrationHub');
 
 describe('Integration: Oracle Round Lifecycle (SC-2.x)', function () {
 
@@ -114,7 +114,6 @@ function registerMultiValidatorRoundTests() {
             await executeRoundAndWait(db, oracleRound);
 
             let round = oracleRound.getCurrentRound();
-            rotateValidatorSet(oracleConsensus, round);
             submitValidatorPrices(hub, round);
 
             // Finalize the round
@@ -130,7 +129,14 @@ function registerMultiValidatorRoundTests() {
 }
 
 function createMultiValidatorRound(db) {
-    let hub = createTestHub(db, VALIDATORS_4[0].addr);
+    // The oracle leader is the snapshot's sorted keys at [round % N], and the round comes
+    // from the wall clock, so which validator leads would be effectively random per run.
+    // An epoch exactly eight long rounds back makes it round 8, which index 0 (THIS node) leads.
+    const interval = 600000;
+    let hub = createTestHub(db, VALIDATORS_4[0].addr, {
+        ...federationOf(VALIDATORS_4, 0),
+        p2pConfig: { ORACLE_ROUND_INTERVAL: interval, ORACLE_EPOCH_START: Date.now() - 8 * interval }
+    });
     // Register validator pubkeys
     for (let v of VALIDATORS_4) hub._peerManager.validatorPubkeys.set(v.addr, v.pubkey);
     mockApi.mockCoinGeckoSuccess();
@@ -150,26 +156,14 @@ async function executeRoundAndWait(db, oracleRound) {
     }, { timeoutMs: 5000, label: 'the round submission row to land' });
 }
 
-function rotateValidatorSet(oracleConsensus, round) {
-    // The oracle leader is set[round % N] and `round` is derived from the wall
-    // clock, so which validator leads is effectively random per run: this test
-    // only ever proposed (and only ever finalized) when the dice landed on
-    // index 0. Rotate the set so THIS node occupies the elected slot for the
-    // round we actually got. Membership is unchanged, only the ordering.
-    let leaderIdx = round % VALIDATORS_4.length;
-    let rotated   = VALIDATORS_4.slice();
-    [rotated[0], rotated[leaderIdx]] = [rotated[leaderIdx], rotated[0]];
-    oracleConsensus.setValidatorSet(rotated);
-}
-
 function submitValidatorPrices(hub, round) {
     // Simulate submissions from other validators
     for (let i = 1; i < VALIDATORS_4.length; i++) {
-        hub._peerManager.emit('message', buildEnvelope('ORACLE_PRICE_SUBMIT', {
+        hub._peerManager.emit('message', signedEnvelope('ORACLE_PRICE_SUBMIT', {
             round: round,
             prices: SAMPLE_PRICES,
             sources: 2
-        }, VALIDATORS_4[i].addr));
+        }, VALIDATORS_4[i]));
     }
 }
 
@@ -179,16 +173,16 @@ async function completePendingRound(db, hub, oracleConsensus, round) {
     if (!pending) return;
     // Inject PREPARE from other validators
     for (let i = 1; i < 3; i++) {
-        hub._peerManager.emit('message', buildEnvelope('ORACLE_PREPARE', {
+        hub._peerManager.emit('message', signedEnvelope('ORACLE_PREPARE', {
             round: round, digest: pending.digest
-        }, VALIDATORS_4[i].addr));
+        }, VALIDATORS_4[i]));
     }
     await waitUntil(() => pending.prepares.size >= 3, { label: 'the PREPARE quorum to be tallied' });
     // Inject COMMIT from other validators
     for (let i = 1; i < 3; i++) {
-        hub._peerManager.emit('message', buildEnvelope('ORACLE_COMMIT', {
+        hub._peerManager.emit('message', signedEnvelope('ORACLE_COMMIT', {
             round: round, digest: pending.digest
-        }, VALIDATORS_4[i].addr));
+        }, VALIDATORS_4[i]));
     }
     await waitUntil(async () => {
         let rows = await db.doQuery(

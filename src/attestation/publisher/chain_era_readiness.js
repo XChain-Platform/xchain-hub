@@ -26,17 +26,18 @@
 
 'use strict';
 
-const { isChainEraRequest } = require('../response_mirror_era.js');
+const { isChainEraRequest, ATTEST_CHAIN_RESPONSE_KEY } = require('../response_mirror_era.js');
 const gateRegistry = require('../../consensus/gate_registry');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
 module.exports = {
 
-    // True once some request block on this network is chain era, read through the
-    // same predicate every publish decision uses.
+    // True when some request block on this network is chain era. Reads the start row alone: the era
+    // is bounded, and its queued entries still need the BTC route after the end height.
     chainEraArmed(){
-        return isChainEraRequest(this.hub && this.hub.network, gateRegistry.UNARMED - 1);
+        return gateRegistry.activeAt(ATTEST_CHAIN_RESPONSE_KEY, this.hub && this.hub.network, 'BTC',
+            gateRegistry.UNARMED - 1, null);
     },
 
     // The settings this publisher lacks for the armed chain era, or null when it is

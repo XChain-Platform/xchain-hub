@@ -13,11 +13,11 @@
 const sinon          = require('sinon');
 const { expect }     = require('chai');
 const testDb         = require('../../helpers/testDb');
-const { buildEnvelope } = require('../../helpers/testPeerNetwork');
+const { signedEnvelope } = require('../../helpers/testPeerNetwork');
 const { waitUntil }  = require('../../helpers/waitUntil');
 const { VALIDATORS_1, VALIDATORS_4 } = require('../../helpers/fixtures');
 const Consensus      = require('../../../src/consensus/pbft');
-const { createIntegrationHub } = require('../../helpers/integrationHub');
+const { createIntegrationHub, federationOf } = require('../../helpers/integrationHub');
 
 // applyConfig must write through to the real DB (the assertions read the rows
 // back), so the shared integration hub is handed a live implementation for it.
@@ -77,7 +77,8 @@ function registerPbftConfigTests() {
     describe('SC-6.1: PBFT config consensus', function () {
         it('applies config after PREPARE and COMMIT quorum', async function () {
             let db = testDb.getDb();
-            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr);
+            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr,
+                federationOf(VALIDATORS_4, FIRST_SEQ_LEADER));
 
             let consensus = new Consensus(hub);
             consensus.setValidatorSet(VALIDATORS_4);
@@ -97,20 +98,20 @@ function registerPbftConfigTests() {
 
             // Inject PREPARE from 2 other validators (quorum = 3 for N=4)
             for (let i of PEER_IDXS) {
-                hub._peerManager.emit('message', buildEnvelope('PBFT_PREPARE', {
+                hub._peerManager.emit('message', signedEnvelope('PBFT_PREPARE', {
                     seq: seq,
                     configDigest: pending.digest
-                }, VALIDATORS_4[i].addr));
+                }, VALIDATORS_4[i]));
             }
 
             await waitUntil(() => pending.prepares.size >= 3, { label: 'the PREPARE quorum to be tallied' });
 
             // Inject COMMIT from 2 other validators
             for (let i of PEER_IDXS) {
-                hub._peerManager.emit('message', buildEnvelope('PBFT_COMMIT', {
+                hub._peerManager.emit('message', signedEnvelope('PBFT_COMMIT', {
                     seq: seq,
                     configDigest: pending.digest
-                }, VALIDATORS_4[i].addr));
+                }, VALIDATORS_4[i]));
             }
 
             let result = await proposePromise;
@@ -161,7 +162,8 @@ function registerConsensusTimeoutTests() {
     describe('SC-6.3: Consensus timeout', function () {
         it('rejects proposal after PBFT timeout and initiates view change', async function () {
             let db = testDb.getDb();
-            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr);
+            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr,
+                federationOf(VALIDATORS_4, FIRST_SEQ_LEADER));
 
             let consensus = new Consensus(hub);
             consensus.setValidatorSet(VALIDATORS_4);

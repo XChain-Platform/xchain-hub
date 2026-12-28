@@ -94,13 +94,14 @@ function registerMovableRowCases() {
         it(method + ' keeps a disputed row disputed while landing metadata moves', async function () {
             await incoming('setBatchPriceSnapshotRound', 33,
                 [{ pair: 'BTC/USD', price: '50000' }], 'LTC', 40, 3);
-            await db.doQuery("UPDATE price_snapshots SET status = 'disputed' WHERE round_number = 33");
+            await db.doQuery("UPDATE price_snapshots SET status = 'disputed', " +
+                `consensus_proof = '{"batch":{"first":1}}' WHERE round_number = 33`);
             await incoming(method, 33, [{ pair: 'BTC/USD', price: '99999' }], 'DOGE', 42, 4);
             const row = (await rows(33))[0];
             expect(row.status).to.equal('disputed');
             expect(row.price).to.equal('99999');
             expect(Number(row.reference_block)).to.equal(900);
-            expect(row.consensus_proof).to.not.equal('{"batch":{}}');
+            expect(row.consensus_proof).to.equal(method === 'setBatchPriceSnapshotRound' ? '{"batch":{}}' : '[{"pushed":1}]');
         });
 
         it(method + ' preserves disputed producer provenance', async function () {

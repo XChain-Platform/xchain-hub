@@ -20,7 +20,8 @@ const Database       = require('../../../src/db');
 const Consensus      = require('../../../src/consensus/pbft');
 const OracleConsensus = require('../../../src/oracle/consensus');
 const OracleRound    = require('../../../src/oracle/round');
-const { createIntegrationHub: createTestHub, useSingleValidatorOracleEnv } = require('../../helpers/integrationHub');
+const { createIntegrationHub: createTestHub, createCapabilitySnapshotStub, federationOf,
+    useSingleValidatorOracleEnv } = require('../../helpers/integrationHub');
 
 // PBFT leader for the first proposal is set[(1 + view) % N], not index 0.
 const FIRST_SEQ_LEADER = 1 % VALIDATORS_4.length;
@@ -161,7 +162,8 @@ function registerFinalizationFailureTests() {
 function registerTimeoutCleanupTests() {
         it('cleans up pending proposals after timeout', async function () {
             let db = testDb.getDb();
-            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr);
+            let hub = createTestHub(db, VALIDATORS_4[FIRST_SEQ_LEADER].addr,
+                federationOf(VALIDATORS_4, FIRST_SEQ_LEADER));
 
             let consensus = new Consensus(hub);
             consensus.setValidatorSet(VALIDATORS_4);
@@ -191,7 +193,10 @@ function registerTimeoutCleanupTests() {
             expect(consensus.pendingProposals.size).to.equal(0);
 
             // Verify next proposal can be made (no deadlock)
-            consensus.setValidatorSet(VALIDATORS_1); // Switch to single-node
+            // Switch to single-node: this hub is the only member left, in its set and in the snapshot.
+            let alone = [VALIDATORS_4[FIRST_SEQ_LEADER]];
+            consensus.setValidatorSet(alone);
+            hub.capabilitySnapshot = createCapabilitySnapshotStub(alone);
             let result = await consensus.propose({ LTC: { mainnet: { fees: { GAS_PRICE: '1234' } } } });
             expect(result).to.be.true;
 

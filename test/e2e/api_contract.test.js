@@ -154,7 +154,7 @@ function invalidInputSuite() {
 function validResponsesSuiteTests1() {
 it('ping', async function () {
             let res = await callRpc(cluster.getPort(0), 'ping');
-            expect(res.result).to.deep.equal({ status: 'success' });
+            expect(res.result).to.deep.equal({ status: 'success', db: true });
         });
 
         it('getallconfigs (empty)', async function () {

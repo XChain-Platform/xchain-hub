@@ -85,7 +85,7 @@ function registerProposalPassageTests() {
 
             let gov = new Governance(hub0);
             gov.setValidatorSet(hub0._validatorSet);
-            gov.votingPeriod = 1000; // 1 second for testing
+            gov.votingPeriod = 60000; // the test ends the window itself, below
 
             // Create proposal
             let proposal = await gov.propose('ORACLE_ROUND_INTERVAL', '600000', '900000', 'Increase round interval');
@@ -141,7 +141,9 @@ function registerProposalRejectionTests() {
 
             let gov = new Governance(hub0);
             gov.setValidatorSet(hub0._validatorSet);
-            gov.votingPeriod = 500;
+            // Long enough for the four votes: voting_end is stored in whole seconds, so a
+            // shorter window can be over before the first of them.
+            gov.votingPeriod = 60000;
 
             let proposal = await gov.propose('ORACLE_ROUND_INTERVAL', '600000', '700000', 'Small increase');
 
