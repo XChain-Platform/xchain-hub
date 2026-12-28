@@ -231,6 +231,7 @@ describe('archive quorum-table round', function () {
         pub.latestArchiveWrapperRows = async () => [CP_ROW];
         pub.getLiveArchiveIntent = async () => null;
         pub.getNextBatchSeq = async () => 7;
+        pub.leaderBatchSeqAboveOwn = async seq => seq;
         pub.archiveRankLocked = () => false;
         pub.buildSizedArchive = async () => ({ json: '{}', count: 0 });
         pub.archiveSigningSet = async () => [{ pubkey: me, amount: '1', source: '' }];

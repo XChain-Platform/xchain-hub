@@ -143,6 +143,13 @@ function lastPoolErrorClause(error){
     return 'last error: ' + redactPoolErrorText(code) + (message ? ' ' + message : '');
 }
 
+function circuitOpenError(message, retryAt){
+    const error = new Error(message);
+    error.code = 'DB_CIRCUIT_OPEN';
+    error.retryAt = retryAt;
+    return error;
+}
+
 // Render a Date as the UTC datetime literal MariaDB should store.
 //
 // Two separate defects meet on this line. First, the safety net above must
@@ -212,7 +219,9 @@ class Database {
 
         if(this.circuitState === 'open'){
             if(Date.now() < this.circuitOpenUntil)
-                throw new Error('Circuit breaker open: database connections rejected until cooldown expires');
+                throw circuitOpenError(
+                    'Circuit breaker open: database connections rejected until cooldown expires',
+                    this.circuitOpenUntil);
             this.circuitState = 'half-open';
             logger.info('Circuit breaker half-open: attempting reconnection');
         }
@@ -243,7 +252,9 @@ class Database {
                 if(!saturated && this.circuitFailures >= this.circuitThreshold){
                     if(this.circuitState !== 'open') this.circuitOpenUntil = Date.now() + this.circuitCooldown; // stragglers must not re-arm
                     this.circuitState = 'open';
-                    throw new Error('Circuit breaker opened after ' + this.circuitFailures + ' consecutive failures; ' + lastPoolErrorClause(e));
+                    throw circuitOpenError(
+                        'Circuit breaker opened after ' + this.circuitFailures + ' consecutive failures; ' +
+                        lastPoolErrorClause(e), this.circuitOpenUntil);
                 }
                 if(attempts >= maxAttempts)
                     throw new Error('Could not connect to MariaDB after ' + maxAttempts + ' attempts; ' + lastPoolErrorClause(e));

@@ -32,7 +32,7 @@ const revive = require('../../../consensus/cross_chain/revive_discriminator.js')
 // BTC-anchored snapshot block.
 const gateRegistry = require('../../../consensus/gate_registry');
 const CROSS_CHAIN_ROYALTY_KEY = 'cross_chain_royalty_activation.CROSS_CHAIN_ROYALTY_ACTIVATION';
-const { readArchiveSeqFloorOutcome } = require('./seq_floor_seed.js');
+const { readArchiveSeqFloorOutcome } = require('./seq/seq_floor_seed.js');
 const { resolveArchiveNextSeqOverride } = require('./seq_override.js');
 const { backfillSqlBatch, broadcastMatchStamps } = require('./rows/backfill.js');
 const hubConfig = require('../../../config');
@@ -259,6 +259,14 @@ module.exports = {
         if(s > this.ownArchiveSeqFloor()) this._ownArchiveBatchSeq = s;
     },
 
+    async refreshDurableArchiveSeqFloor(){
+        const rows = await this.db.getAnchorPublishedArchiveMaxSeq(String(this.network));
+        // MAX over an empty table is one row holding NULL, and Number(null) is 0
+        const max = rows && rows.length > 0 ? rows[0].max_seq : null;
+        if(max === null || max === undefined) return;
+        this.noteOwnArchiveSeq(Number(max));
+    },
+
     // Require a definitive author-history read after a send may have landed without
     // recording its seq. The refresh cannot detect a head that remains unmined.
     markOwnArchiveSeqFloorUnknown(seq, reason){
@@ -271,6 +279,7 @@ module.exports = {
     // A failed read keeps a known floor, but leaves a fresh process unknown and unable to draw.
     // True when the floor rose.
     async refreshOwnArchiveSeqFloor(){
+        await this.refreshDurableArchiveSeqFloor();
         let ix = this.indexers && this.indexers.DOGE;
         let outcome = await readArchiveSeqFloorOutcome({
             indexerCall: (coin, method, params) => this.indexerCall(coin, method, params),

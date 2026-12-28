@@ -19,8 +19,8 @@
  * place per repo and a moved carrier can no longer read as "not yet active".
  *
  * This file is the ENTRY. The rows live in the part files under
- * gate_registry/: shared_rows_1.js to shared_rows_5.js are BYTE TWINS of
- * xchain-indexer/src/protocol_changes/shared_rows_1.js to _5.js (the SHARED
+ * gate_registry/: shared_rows_1.js to shared_rows_6.js are BYTE TWINS of
+ * xchain-indexer/src/protocol_changes/shared_rows_1.js to _6.js (the SHARED
  * block every consumer of this platform judges), shared_rows.js is the twin
  * of the queue they write into and regtest_env.js the twin of the arming
  * grammar it reads, and core.js is the consumer core the other consumers copy
@@ -61,6 +61,7 @@ require('./gate_registry/shared_rows_2.js');
 require('./gate_registry/shared_rows_3.js');
 require('./gate_registry/shared_rows_4.js');
 require('./gate_registry/shared_rows_5.js');
+require('./gate_registry/shared_rows_6.js');
 
 // HUB-ONLY GATES: the rows no other repo twins, queued after the block so the
 // block's order is untouched. Every module SHARED_GATES names is an indexer

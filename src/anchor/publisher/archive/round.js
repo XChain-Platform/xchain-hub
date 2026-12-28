@@ -30,8 +30,8 @@ const { rootBackfillIds } = require('./root/root_backfill.js');
 const { dataFits, legacyFinalizedFits } = require('./root/frame_budget.js');
 const { bftQuorumOrSingle } = require('../../../lib/bft_quorum.js');
 const { resolveQuorumNetwork } = require('../../quorum_network.js');
-const { selectArchiveRoundInput } = require('./round_selection.js');
 const rowsPart = require('./round/rows.js');
+const prepareArchiveStart = require('./round/start.js');
 const swq = require('../../../consensus/stake_weighted_quorum.js');
 const { XANC_SIGN_REQ } = require('../constants.js');
 const { getLogger } = require('../../../observability');
@@ -61,22 +61,9 @@ module.exports = {
     // Each further rank unlocks after another ANCHOR_ELECTION_TOLERANCE_BLOCKS.
     // Returns the flush summary's archive status.
     async startArchiveRound(signer, electionBlock, failoverOnly){
-        // One at a time across signature collection and an in-flight publish.
-        if(this._archiveRound || this._archivePublishing) return this.archiveFlushStatus('round_pending', 'round_or_publish_pending');
-        if(this.archiveTipUnresolved(electionBlock)) return this.archiveFlushStatus('none', 'tip_unresolved');
-        // Election uses the current BTC block so a new validator can take over a
-        // stalled publish. This set chooses the driver; the snapshot-block set below
-        // still decides which signatures count on-chain.
-        let electionPubkeys = await this.archiveElectionPubkeys(electionBlock, this.network);
-        let me = this.identity ? String(this.identity.getPubkeyHex()).toLowerCase() : null;
-        if(!this.archiveElectionAdmits(electionPubkeys, me, electionBlock)) return this.archiveFlushStatus('none', 'election_not_admitted');
-        const selected = await selectArchiveRoundInput(this);
-        if(selected.status) return selected.status;
-        let { cps, network, rows } = selected;
-        let cp = this.cpFromRow(cps[0]);
-
-        let liveIntent = await this.getLiveArchiveIntent(network);
-        if(this.archiveRoundIntentHeld(liveIntent, network)) return this.archiveFlushStatus('intent_held', 'live_intent_held');
+        const prepared = await prepareArchiveStart(this, signer, electionBlock);
+        if(prepared.status) return prepared.status;
+        const { electionPubkeys, me, network, rows, cp } = prepared;
 
         let batchSeq = await this.getNextBatchSeq();
         // Lead only above the seqs our own DOGE address already spent

@@ -97,6 +97,24 @@ function createCapabilitySnapshotStub(validators) {
 }
 
 /**
+ * createIntegrationHub overrides that make the node validators[selfIdx] of a federation.
+ *
+ * The config and oracle rounds fail CLOSED without a chain-derived validator snapshot
+ * (consensus/pbft/propose.js, oracle/consensus/finalize_round.js), so a validator set
+ * alone no longer opens a round.
+ *
+ * @param {Array}  validators - fixture validators ({ addr, pubkey })
+ * @param {number} selfIdx    - which of them this node is
+ */
+function federationOf(validators, selfIdx) {
+    return {
+        btcLatestBlock:     800000,
+        capabilitySnapshot: createCapabilitySnapshotStub(validators),
+        identity:           { getPubkeyHex: () => validators[selfIdx].pubkey, sign: () => 'aa'.repeat(64) }
+    };
+}
+
+/**
  * Build a hub stand-in wired to a real Database instance.
  *
  * @param {Object} db            - a live src/db.js instance (testDb.getDb())
@@ -169,5 +187,5 @@ function useSingleValidatorOracleEnv() {
 }
 
 module.exports = {
-    createIntegrationHub, createCapabilitySnapshotStub, useSingleValidatorOracleEnv, HUB_SURFACE
+    createIntegrationHub, createCapabilitySnapshotStub, federationOf, useSingleValidatorOracleEnv, HUB_SURFACE
 };

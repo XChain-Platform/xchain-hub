@@ -15,9 +15,9 @@
 
 const { expect }           = require('chai');
 const sinon                = require('sinon');
-const StateAnchorPublisher = require('../../../../../src/anchor/publisher');
-const ValidatorIdentity    = require('../../../../../src/validators/identity');
-const { DB_METHODS } = require('../../../../helpers/mockHub.js');
+const StateAnchorPublisher = require('../../../../../../src/anchor/publisher');
+const ValidatorIdentity    = require('../../../../../../src/validators/identity');
+const { DB_METHODS } = require('../../../../../helpers/mockHub.js');
 
 const SPENT_SEQ = 12;
 
@@ -84,6 +84,46 @@ describe('StateAnchorPublisher: archive reissue after a refused head', function 
         expect(pub.ownArchiveSeqFloorUnknown()).to.equal(false);
     });
 
+    it('draws above a durable sent marker when the indexer has not seen the head', async function () {
+        const pub = mkPub(SPENT_SEQ);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: SPENT_SEQ }]);
+        wireIndexer(pub, { exists: false });
+        await pub.seedArchiveSeqFloor();
+        expect(pub.ownArchiveSeqFloor()).to.equal(SPENT_SEQ);
+        expect(await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq())).to.equal(SPENT_SEQ + 1);
+    });
+
+    it('fails closed when the durable marker floor cannot be read', async function () {
+        const pub = mkPub(SPENT_SEQ);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().rejects(new Error('marker db down'));
+        wireIndexer(pub, { exists: false });
+        let err;
+        try { await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq()); }
+        catch (cause) { err = cause; }
+        expect(err && err.message).to.equal('marker db down');
+    });
+
+});
+
+describe('StateAnchorPublisher: first archive draw from the durable marker', function () {
+
+    it('leads batch 0 when no archive was ever recorded', async function () {
+        const pub = mkPub(0);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: null }]);
+        wireIndexer(pub, { exists: false });
+        await pub.seedArchiveSeqFloor();
+        expect(pub.ownArchiveSeqFloor()).to.equal(-1);
+        expect(await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq())).to.equal(0);
+    });
+
+    it('keeps batch 0 spent when it is the only archive recorded', async function () {
+        const pub = mkPub(0);
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: 0 }]);
+        wireIndexer(pub, { exists: false });
+        await pub.seedArchiveSeqFloor();
+        expect(pub.ownArchiveSeqFloor()).to.equal(0);
+        expect(await pub.leaderBatchSeqAboveOwn(await pub.getNextBatchSeq())).to.equal(1);
+    });
 });
 
 describe('StateAnchorPublisher: archive reissue after a refused head', function () {

@@ -139,16 +139,22 @@ module.exports = {
     // uses for an in-place price_snapshots change. Hub start-up wires the event to
     // HubDbBroadcaster.broadcastRow, so every subscribed indexer mirror upserts the
     // disputed row and stops reading the round, landing on the row a fresh drain of this
-    // table inserts. Never fatal: the hub's own table is already correct, and a mirror
-    // that misses the event drops the round from its finalized set at its next full
-    // re-page, which serves the row disputed. Returns the number of rows emitted.
+    // table inserts. Never fatal: the hub's own table is already correct, while a failed
+    // re-read forces price_snapshots subscribers to reconnect and re-page the table.
+    // Returns the number of rows emitted.
     async emitDisputedPriceRows(bound) {
         let rows;
         try {
             rows = await this.db.findDisputedPriceSnapshotsAfterBlockTimestamp(bound);
         } catch (e) {
+            this._disputedRereadGaps++;
             logger.error('Reorg: could not re-read disputed price_snapshots rows after ' + bound +
                 ' for the mirror broadcast: ' + (e && e.message ? e.message : e));
+            let broadcaster = this.hub && this.hub.hubDbBroadcaster;
+            try {
+                if (broadcaster && typeof broadcaster.dropAllForResync === 'function')
+                    broadcaster.dropAllForResync('disputed price snapshot re-read gap', 'price_snapshots');
+            } catch (repairError) { /* the committed rollback remains authoritative */ }
             return 0;
         }
         for (let row of (rows || [])) this.emit('row:inserted', { table: 'price_snapshots', row: row });

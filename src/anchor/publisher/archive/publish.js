@@ -40,11 +40,18 @@ module.exports = {
         let network = String(cp.network);
         let liveIntent = await this.getLiveArchiveIntent(network);
         if(this.archiveIntentHeld(liveIntent, round)) return 'intent_held';
+        if(liveIntent){
+            const resumed = await this.resolveExpiredArchiveIntent(liveIntent, round.signer);
+            if(resumed === 'held') return 'intent_held';
+            if(resumed === 'resumed') return;
+        }
 
         let me = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
         let attest = await this.collectArchiveAttestation(cp, round, me);
+        const onChainValid = this.archiveOnChainValid(round, sigs);
+        const resumeRecord = this.archiveResumeRecord(round, onChainValid, attest);
         let v1Payload = this.archiveHeadPayload(cp, round, sigs, me, attest.sigs);
-        let broadcaster = round.signer.broadcastFn || ((p) => this.defaultBroadcast(p, round.signer));
+        let broadcaster = this.archiveHeadBroadcaster(round.signer, network, round.batchSeq);
         // Chunks descend from the head by design: they go out back-to-back from the
         // same wallet and there is no confirmed output between them, so they are the
         // one broadcast that may spend unconfirmed change. A chunk paying the target
@@ -52,32 +59,27 @@ module.exports = {
         // caught by the confirmation watchdog, not by starving its chunks.
         let chunkBroadcaster = round.signer.broadcastFn ||
             ((p) => this.defaultBroadcast(p, round.signer, { allowUnconfirmed: true }));
-        const result = await this.sendArchiveHead(network, round, broadcaster, v1Payload, cp);
+        const result = await this.sendArchiveHead(network, round, broadcaster, v1Payload, cp, resumeRecord);
         const txid = result && result.txid ? result.txid : null;
-        const chunkSeq = this.adoptedChunkSeq(result, round, txid);
         // Record the possibly spent seq before any database bookkeeping can fail.
-        this.noteOwnArchiveSeq(chunkSeq);
+        this.noteOwnArchiveSeq(round.batchSeq);
         if(txid) await this.markArchiveSent(network, round.batchSeq, txid);
         if(txid && !(result && result.exists)) this.notePendingConfirmation('archive_head', txid, String(round.batchSeq));
-        let lostChunks = await this.broadcastArchiveChunks(round, chunkSeq, chunkBroadcaster, cp);
-        let onChainValid = this.archiveOnChainValid(round, sigs);
+        let lostChunks = await this.broadcastArchiveChunks(round, round.batchSeq, chunkBroadcaster, cp);
         let noTxid = !txid;
         let ids = this.archiveBackfillIds(round, lostChunks, onChainValid, noTxid);
-        await this.backfillBatch(round.batchSeq, ids.matchIds, txid, ids.callIds, ids.rewardIds,
-                                 ids.bridgeIds, ids.policyIds, ids.checkpointIds,
-                                 ids.priceIds, ids.tombstoneIds, ids.listIds);
-        // Bookkeeping is done, so the crash window this marker covers is closed: settle it
-        // and let the next round start immediately. Settling is gated on a real txid
-        // because a null one is a false/incomplete broadcast success, NOT proof that
-        // nothing was sent (the same reasoning that leaves the checkpoint marker armed on
-        // a null txid); leaving it unsettled makes the TTL, rather than this flush, decide
-        // when a possibly-paid batch may be rebuilt. A partial archive (lost chunks /
-        // invalid on-chain quorum) DOES settle: its rows re-archive under a fresh seq by
-        // design, and the head we paid for is accounted for.
-        if(txid) await this.settleArchiveIntent(network, round.batchSeq);
-        this.announceArchiveFinalized(round, txid, ids);
-        if(lostChunks === 0 && onChainValid && !noTxid){
-            this.recordArchivePublish(round, txid, attest.attested, attest.sigs);
+        const complete = lostChunks === 0 && onChainValid && !noTxid;
+        if(txid){
+            await this.finishArchiveIntent(null, round, txid, ids, {
+                complete, attested: attest.attested, attestSigs: attest.sigs
+            });
+        } else {
+            await this.backfillBatch(round.batchSeq, ids.matchIds, txid, ids.callIds, ids.rewardIds,
+                                     ids.bridgeIds, ids.policyIds, ids.checkpointIds,
+                                     ids.priceIds, ids.tombstoneIds, ids.listIds);
+            this.announceArchiveFinalized(round, txid, ids);
+        }
+        if(complete){
             // Only a complete publish counts: a partial one leaves its rows pending on purpose
             if(round.rowsFingerprint){
                 this._lastPublishedArchiveFingerprint = round.rowsFingerprint;
@@ -100,8 +102,8 @@ module.exports = {
         if(this.anchorIntentHolds(liveIntent)){
             logger.warn('StateAnchorPublisher: archive batch ' + round.batchSeq + ' NOT published: batch ' +
                          liveIntent.batch_seq + ' recorded a broadcast intent at ' + String(liveIntent.intent_at) +
-                         ' that never finished; rows stay pending and re-archive under a fresh seq once it ' +
-                         'settles or ages past ' + this.anchorIntentTtlMs + 'ms');
+                         ' that never finished; rows stay pending until it settles or its saved round is ' +
+                         'resolved after ' + this.anchorIntentTtlMs + 'ms');
             return true;
         }
         return false;
@@ -161,16 +163,13 @@ module.exports = {
     // a crash anywhere in the round is one unfinished archive, not one per chunk.
     // Arm the intent and send the v1 head; the broadcast result comes back for the
     // caller to record, and the intent stays armed across the chunk loop that follows.
-    async sendArchiveHead(network, round, broadcaster, v1Payload, cp){
-        await this.recordArchiveIntent(network, round.batchSeq);
+    async sendArchiveHead(network, round, broadcaster, v1Payload, cp, resumeRecord){
+        await this.recordArchiveIntent(network, round.batchSeq, resumeRecord, round.signer);
         let result;
         try {
-            // The durable intent above holds a crashed round for anchorIntentTtlMs; this
-            // is the part that settles it, and the part that covers the window AFTER the
-            // TTL expires. getarchiveanchor answers "did we already publish THIS batch"
-            // from the batch's content (checkpoint identity + crc + count) rather than
-            // from the match_batch_seq the restart no longer preserves, so an archive
-            // that already reached DOGE is ADOPTED here instead of paid for twice.
+            // The content check adopts a same-round head after a lost acknowledgement.
+            // Cross-restart recovery uses the durable original CRC and chunks above,
+            // because batch_seq is inside the CRC-bearing archive body.
             result = await this.broadcastWithRetry(broadcaster, v1Payload, undefined,
                 () => this.findExistingArchiveAnchor(cp, round));
         } catch(e){
@@ -180,47 +179,26 @@ module.exports = {
             // happened. An AMBIGUOUS or funds-committed send KEEPS its intent: that case
             // is exactly what the marker exists for.
             if(!anchorSendMayHaveLanded(e)) await this.withdrawArchiveIntent(network, round.batchSeq);
-            else this.markOwnArchiveSeqFloorUnknown(round.batchSeq, 'ambiguous head send');
+            else {
+                await this.keepArchiveSendEvidence(network, round.batchSeq, e);
+                this.markOwnArchiveSeqFloorUnknown(round.batchSeq, 'ambiguous head send');
+            }
             throw e;
         }
         return result;
-    },
-
-    // The seq the chunks must be addressed to. Normally this round's own, but when
-    // the head above was ADOPTED it is the seq that head actually landed under,
-    // which this process could not know (the re-election allocated a different one).
-    // Chunks broadcast under any other number are orphans: they would carry the
-    // archive bytes but attach to no head, and the batch would never reassemble.
-    // Only the CHUNK addressing moves. Local bookkeeping (backfillBatch, the
-    // FINALIZED announcement, the reward's round reference) stays on round.batchSeq,
-    // because peers observed this round's SIGN_REQ under that seq and authenticate
-    // the FINALIZED against it; nothing binds the local seq to match_batch_seq.
-    adoptedChunkSeq(result, round, txid){
-        let chunkSeq = (result && result.archiveAnchor && result.archiveAnchor.match_batch_seq != null)
-            ? Number(result.archiveAnchor.match_batch_seq) : round.batchSeq;
-        if(chunkSeq !== round.batchSeq){
-            logger.info('StateAnchorPublisher: adopted an already-published archive head (txid ' + txid +
-                        ', batch ' + chunkSeq + ') for round ' + round.batchSeq +
-                        '; remaining chunks go out under the adopted seq');
-            // Stale-seq convergence: the chain itself says this batch landed under a HIGHER seq than the
-            // one our rows produced, which is the on-chain form of "we are behind on the
-            // back-fill". Strongest evidence available (no peer asserted it), so feed the
-            // floor and stop the next round from re-drawing a seq DOGE already carries.
-            this.noteConsumedBatchSeq(chunkSeq, 'archive head found on DOGE under batch ' + chunkSeq,
-                                      'doge-adopted-head');
-        }
-        return chunkSeq;
     },
 
     // Broadcast every v2 continuation chunk under `chunkSeq`; the number lost after retries.
     // A send without a txid is incomplete unless the existence check proves the
     // slot already landed. Treat that unknown outcome as ambiguous so it is never
     // re-sent, then count it as lost when the slot remains absent.
-    async broadcastArchiveChunks(round, chunkSeq, chunkBroadcaster, cp){
+    async broadcastArchiveChunks(round, chunkSeq, chunkBroadcaster, cp, knownPresent){
         let lostChunks = 0;
+        const present = new Set((Array.isArray(knownPresent) ? knownPresent : []).map(Number));
         const guardedChunkBroadcaster = async (payload) =>
             requireBroadcastTxid(await chunkBroadcaster(payload), 'StateAnchorPublisher archive chunk');
         for(let i = 1; i < round.chunks.length; i++){
+            if(present.has(i)) continue;
             let v2Payload = ['ANCHOR', '2', String(chunkSeq), String(i), String(round.chunks.length), round.chunks[i]].join('|');
             // A lost chunk is a durability failure (recovery needs every chunk),
             // so the shared anchor-broadcast retry matters most here.
@@ -354,7 +332,7 @@ module.exports = {
     },
 
     // Log the whole archive and record the reward a complete, valid, mined publish earns.
-    recordArchivePublish(round, txid, attested, attestSigs){
+    async recordArchivePublish(round, txid, attested, attestSigs){
         logger.info('StateAnchorPublisher: archived ' + round.count + ' matches + ' +
                     ((round.callIds && round.callIds.length) || 0) + ' calls + ' +
                     ((round.rewardIds && round.rewardIds.length) || 0) + ' rewards (batch ' + round.batchSeq +
@@ -365,9 +343,10 @@ module.exports = {
         // hub-local + archive bookkeeping only, forking the COLLECT rail
         // live-vs-recovered (same reasoning as the v0 degraded-fallback withhold).
         if(attested || !ar.isArchiveRewardActive(Number(round.cp.snapshot_block), round.cp.network)){
-            this.recordReward('anchor_archive', round.batchSeq,
-                               this.identity ? this.identity.getPubkeyHex() : null,
-                               Number(round.cp.snapshot_block), round.cp.network);
+            const publisher = round.archivePublisher ||
+                (this.identity ? this.identity.getPubkeyHex() : null);
+            await this.recordRewardDurably('anchor_archive', round.batchSeq, publisher,
+                                           Number(round.cp.snapshot_block), round.cp.network);
             // Option C: mirror the archive XANCPUB quorum so the BTC indexer derives
             // the anchor_archive reward (only when the attestation tail actually landed).
             // Same confirm-then-write rule as the v0 bundle site. onChainValid above
@@ -375,9 +354,9 @@ module.exports = {
             // the mempool txid broadcastWithRetry returned, so the row is queued until the
             // head is buried at version 1.
             if(attested){
-                let mePk = this.identity ? this.identity.getPubkeyHex().toLowerCase() : null;
+                let mePk = publisher ? String(publisher).toLowerCase() : null;
                 if(mePk)
-                    this.deferRewardAttestation({
+                    if(await this.deferRewardAttestation({
                         chain: round.cp.chain, network: round.cp.network,
                         blockIndex: Number(round.cp.block_index), checkpointSeq: Number(round.cp.checkpoint_seq),
                         txid: txid, anchorVersion: 1,
@@ -385,7 +364,7 @@ module.exports = {
                         snapshotBlock: Number(round.cp.snapshot_block),
                         publisher: mePk, attestSigs: attestSigs,
                         federate: true      // archive leader owns the fan-out, same as the v0 bundle site
-                    });
+                    }) === false) throw new Error('archive reward attestation journal write failed');
             }
         } else {
             logger.info('StateAnchorPublisher: degraded v1 archive (ATTEST_SIG_COUNT 0) at/above the ' +

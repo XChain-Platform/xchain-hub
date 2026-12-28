@@ -277,8 +277,8 @@ module.exports = {
             logger.warn('StateAnchorPublisher: archive round for ' + network + ' held: batch ' +
                          liveIntent.batch_seq + ' recorded a broadcast intent at ' + String(liveIntent.intent_at) +
                          (liveIntent.txid ? ' (v1 txid ' + liveIntent.txid + ')' : '') +
-                         ' and never finished its bookkeeping; not rebuilding a second archive until that ' +
-                         'intent ages past ' + this.anchorIntentTtlMs + 'ms (rows stay pending)');
+                         ' and never finished its bookkeeping; not rebuilding while that intent holds ' +
+                         '(saved rounds resolve after ' + this.anchorIntentTtlMs + 'ms, rows stay pending)');
             return true;
         }
         return false;

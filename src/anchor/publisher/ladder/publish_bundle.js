@@ -48,7 +48,7 @@ async function recordPublishedBundle(publisher, context){
     } = context;
     publisher.noteBundlePublished(group, order, result, network, snapshotBlock, chains, txid);
     const anchorVersion = result && result.exists && Number.isFinite(result.version)
-        ? result.version : (foldActive ? 3 : 0);
+        ? result.version : (publisher.hasSupersessionMarker(group) ? 4 : (foldActive ? 3 : 0));
     const adoptedOwner = await publisher.recordBundleReward(group, me, attestation.attested,
         attestation.attestSigs, result, network, snapshotBlock, txid, anchorVersion,
         stampedAllSections);
@@ -63,7 +63,8 @@ async function publishBundle(publisher, signer, network, group, btcBlock, failov
     let archiveSendReturned = false;
     try {
         const snapshotBlock = group.reduce((m, s) => Math.max(m, Number(s.snapshot_block)), 0);
-        const foldActive = !!(fold && fold.active);
+        const markerWire = publisher.hasSupersessionMarker(group);
+        const foldActive = !!(fold && fold.active) && !markerWire;
         const order = await publisher.bundlePublisherOrder(network, snapshotBlock, chains);
         if(!order) return;
         const since = Number.isFinite(btcBlock) ? btcBlock - snapshotBlock : null;
@@ -72,7 +73,7 @@ async function publishBundle(publisher, signer, network, group, btcBlock, failov
 
         const me = publisher.identity ? publisher.identity.getPubkeyHex().toLowerCase() : null;
         let archiveSection = await prepareBundleFoldArchive(
-            publisher, group, network, snapshotBlock, foldActive);
+            publisher, group, network, snapshotBlock, foldActive, signer);
         const attestation = await publisher.collectBundleAttestation(group, me, chains, network, snapshotBlock);
         if(!attestation){
             if(archiveSection) publisher.finishFoldArchiveRound(archiveSection, null);

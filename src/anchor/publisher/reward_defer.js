@@ -25,7 +25,10 @@ const ar = require('../../consensus/gates/anchor_reward_gate.js');
 const { serialPass } = require('./drain_serial.js');
 const { archiveTermActive, judgeDrainAnchors } = require('./deferred_drain/archive_fold_term.js');
 const { isPinnedEntry, legacyPinGateState, judgeWithLegacyPin } = require('./legacy_reward_pin.js');
+const { markerWireActive } = require('./bundle/marker_wire.js');
 const { judgeWithReplayNodeClass } = require('./deferred_drain/replay_node_class.js');
+const { newQueueEntry, relayHoldLapsed } = require('./reward/relay_share.js');
+const queueAdmissionMethods = require('./reward/queue_admission.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -40,6 +43,8 @@ function parseAnchorCursor(raw){
 }
 
 module.exports = {
+
+    ...queueAdmissionMethods,
 
     // Hold a reward attestation until its anchor is actually MINED.
     // _broadcastWithRetry returns when DOGE ACCEPTS the transaction, not when it is
@@ -59,31 +64,27 @@ module.exports = {
     // consensus_state until the drain settles it, and start() restores the queue from
     // there (reward_journal/journal.js), so a restart inside the window forfeits nothing.
     deferRewardAttestation(e){
-        if(!e || !ar.isAnchorRewardDeriveActive(Number(e.snapshotBlock), e.network)) return;   // gate INERT: no rows exist at all
-        if(!e.txid || !e.publisher || !Array.isArray(e.attestSigs) || e.attestSigs.length === 0) return;
+        if(!e || !ar.isAnchorRewardDeriveActive(Number(e.snapshotBlock), e.network))
+            return Promise.resolve(true);   // gate INERT: no rows exist at all
+        if(!e.txid || !e.publisher || !Array.isArray(e.attestSigs) || e.attestSigs.length === 0)
+            return Promise.resolve(true);
         let key = [e.rewardType, String(e.roundReference), String(e.snapshotBlock),
                    String(e.publisher), String(e.txid)].join('|');
-        if(this._deferredRewardAttest.has(key)) return;
-        // A peer relay can never evict a local publish reward. When a local entry needs
-        // room, prefer the oldest relay and retain the prior local-only fallback.
-        if(this._deferredRewardAttest.size >= this.announceQueueMax){
-            if(!e.federate){
-                logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' +
-                            this.announceQueueMax + '); refused relayed entry ' + key);
-                return;
-            }
-            let oldest = [...this._deferredRewardAttest].find(([, entry]) => !entry.federate);
-            oldest = oldest ? oldest[0] : this._deferredRewardAttest.keys().next().value;
-            this.dropDeferredRewardAttest(oldest);
-            logger.warn('StateAnchorPublisher: deferred reward-attestation queue full (' + this.announceQueueMax +
-                         '); dropped the oldest entry ' + oldest);
-        }
-        let entry = Object.assign({}, e, { at: Date.now() });
+        if(!this._deferredRewardAttest.has(key) && this.rewardJournalWrites().has(key))
+            return this.storeThenQueueRewardAttest(key, e);
+        return this.queueRewardAttest(key, e);
+    },
+
+    queueRewardAttest(key, e){
+        if(this._deferredRewardAttest.has(key)) return this.requeueRewardAttest(key, e);
+        if(!this.makeRewardQueueRoom(key, e)) return Promise.resolve(true);
+        const entry = newQueueEntry(e, Date.now());
         this._deferredRewardAttest.set(key, entry);
-        this.persistDeferredRewardAttest(key, entry);
+        const persisted = this.persistDeferredRewardAttest(key, entry);
         logger.info('StateAnchorPublisher: reward attestation ' + e.rewardType + '/' + e.roundReference +
                     ' held until anchor ' + e.txid + ' is ' + this.dogeConfirmations + ' deep on DOGE (' +
                     this._deferredRewardAttest.size + ' pending)');
+        return persisted;
     },
 
     // The anchor-attest rail's QUEUE-DRAIN RULE for the height watermark.
@@ -105,7 +106,14 @@ module.exports = {
     // attestation is handed to this same queue rather than to one of its own
     // (handleRewardAttestation step 4), so the two 36-block terms of the budget are the
     // same constant seen twice and this one read counts both.
-    deferredRewardAttestFloor(nowMs){
+    //
+    // A RELAYED entry also stops counting once `btcTip` reaches its derive height, since a
+    // peer can queue the same reward again under a new txid after each TTL. The entry stays
+    // queued and is still written when its anchor proves.
+    //
+    // Entries saved by an earlier process count only once the journal is read; until then the
+    // sampler holds the entry itself (peers/hub_db/admission_sampling/reward_journal_hold.js).
+    deferredRewardAttestFloor(nowMs, btcTip){
         let now   = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : Date.now();
         let floor = null;
         for(let e of this._deferredRewardAttest.values()){
@@ -119,6 +127,7 @@ module.exports = {
             if(raw === null || raw === undefined || raw === '') continue;
             let s = Number(raw);
             if(!Number.isSafeInteger(s) || s < 0) continue;
+            if(!e.federate && relayHoldLapsed(s, btcTip)) continue;
             if(floor === null || s < floor) floor = s;
         }
         return floor;
@@ -181,7 +190,8 @@ module.exports = {
         let expect = {
             rewardType: e.rewardType, network: e.network, publisher: e.publisher,
             roundReference: Number(e.roundReference), snapshotBlock: Number(e.snapshotBlock),
-            minConfirmations: (minConfirmations != null) ? Number(minConfirmations) : this.dogeConfirmations
+            minConfirmations: (minConfirmations != null) ? Number(minConfirmations) : this.dogeConfirmations,
+            markerSections: markerWireActive(e.network, e.snapshotBlock)
         };
         if(String(expect.rewardType) === 'anchor_archive' && archiveTermActive(String(expect.network || ''), 'BTC', expect.snapshotBlock)) return 'rejected';
         const judge = (rows, wanted) => judgeWithLegacyPin(this, rows, wanted, screenLegacy, judgeDrainAnchors, logger);
@@ -228,6 +238,7 @@ module.exports = {
         await this.restoreDeferredRewardAttest();
         if(this._deferredRewardAttest.size === 0) return;
         for(let [key, e] of [...this._deferredRewardAttest]){
+            if(this.rewardEntryReplaced(key, e)) continue;
             if(Date.now() - e.at > this.announceRetryTtlMs){
                 await this.dropDeferredRewardAttest(key);
                 logger.warn('StateAnchorPublisher: deferred reward attestation ' + key + ' expired after ' +
@@ -242,6 +253,7 @@ module.exports = {
                 if(!rows || rows.length === 0) continue;              // checkpoint gone (reorg): let the TTL clear it
                 let v = await this.verifyAnchorOnChain(rows[0], { txid: String(e.txid), version: Number(e.anchorVersion),
                                                                   allowNodeClassStatus: true });
+                if(this.rewardEntryReplaced(key, e)) continue;
                 if(v === 'verified') await this.drainVerifiedRewardAttest(key, e);
                 else if(v === 'rejected:mismatch' || v === 'rejected:version'){
                     await this.dropDeferredRewardAttest(key);
@@ -259,6 +271,7 @@ module.exports = {
     // then write its row. Throws reach the drain's re-verification catch.
     async drainVerifiedRewardAttest(key, e){
         let bound = await this.drainBindingVerdict(e, undefined, true);
+        if(this.rewardEntryReplaced(key, e)) return;
         if(bound === 'rejected'){
             await this.dropDeferredRewardAttest(key);
             logger.warn('StateAnchorPublisher: reward attestation ' + key + ' txid does not bind to ' +
@@ -303,7 +316,7 @@ module.exports = {
                          'for a later drain (no reward is lost to a transient write error)');
             return;
         }
-        await this.dropDeferredRewardAttest(key);
+        if(!this.rewardEntryReplaced(key, e)) await this.dropDeferredRewardAttest(key);
         logger.info('StateAnchorPublisher: reward attestation ' + key + ' anchor confirmed on DOGE; row written');
     },
 

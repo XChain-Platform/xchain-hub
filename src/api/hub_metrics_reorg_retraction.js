@@ -45,6 +45,9 @@ const REORG_SERIES = {
             'Reorg rollbacks this hub completed', '_rollbacksExecuted'),
         countSpec('xchain_reorg_rollback_failures_total',
             'Reorg rollbacks that reached quorum but threw while executing', '_rollbackFailures'),
+        countSpec('xchain_reorg_disputed_reread_gaps_total',
+            'Committed reorg rollbacks whose disputed price rows could not be re-read for mirror delivery',
+            '_disputedRereadGaps'),
         countSpec('xchain_reorg_self_verify_abstains_total',
             'Reorg claims this hub declined to co-sign because its own node did not confirm them',
             '_selfVerifyAbstains')

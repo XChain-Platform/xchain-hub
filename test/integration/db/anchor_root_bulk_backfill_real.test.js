@@ -9,6 +9,7 @@ const { expect } = require('chai');
 const Database = require('../../../src/db');
 const rowsMethods = require('../../../src/anchor/publisher/archive/rows.js');
 const publishMethods = require('../../../src/anchor/publisher/archive/publish.js');
+const resumeMethods = require('../../../src/anchor/publisher/archive/resume.js');
 const finalizedMethods = require('../../../src/anchor/publisher/archive/finalized.js');
 const finalizedApplyMethods = require('../../../src/anchor/publisher/archive/finalized_apply.js');
 
@@ -122,25 +123,29 @@ function ids(f) {
 
 function leaderPublisher(f) {
     const selected = ids(f);
-    return Object.assign({}, publishMethods, rowsMethods, {
+    return Object.assign({}, publishMethods, resumeMethods, rowsMethods, {
         db,
         identity: { getPubkeyHex: () => PUBKEY },
         getLiveArchiveIntent: async () => null,
         anchorIntentHolds: () => false,
         collectArchiveAttestation: async () => ({ attested: false, sigs: [] }),
         archiveHeadPayload: () => ({}),
+        archiveHeadBroadcaster: () => null,
         sendArchiveHead: async () => ({ txid: LEADER_TXID }),
-        adoptedChunkSeq: () => 18,
         noteOwnArchiveSeq: () => {},
         markArchiveSent: async () => {},
         notePendingConfirmation: () => {},
         broadcastArchiveChunks: async () => 0,
         archiveOnChainValid: () => true,
-        settleArchiveIntent: async () => {},
+        markArchiveBackfilled: async () => {},
+        markArchiveFinalized: async () => {},
+        markArchiveRewarded: async () => {},
+        settleResumedArchiveIntent: async () => {},
         announceArchiveFinalized: () => {},
         recordArchivePublish: () => {},
         round: {
-            batchSeq: 18, count: 1, cp: { network: 'regtest', snapshot_block: f.number },
+            batchSeq: 18, count: 1, crc: '00000000', chunks: [],
+            cp: { chain: 'BTC', network: 'regtest', block_index: f.number, checkpoint_seq: f.number, snapshot_block: f.number },
             signer: {}, signatures: new Map(), rowsFingerprint: 'leader-fixture',
             ...selected
         }

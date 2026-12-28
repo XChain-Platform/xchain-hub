@@ -76,6 +76,7 @@ function publisher(maxPayload) {
         standsDownFromBundle: () => false,
         bundleHeldByIntent: async () => false,
         findExistingBundle: async () => null,
+        getLiveArchiveIntent: async () => null,
         collectFoldArchive: async () => section,
         armRootArchiveRound: () => {},
         collectBundleAttestation: async () => ({ attested: false, attestSigs: [] }),

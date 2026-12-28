@@ -25,6 +25,7 @@ const nodeUtil = require('node:util');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 const { ANCHOR_MARKER_RETENTION_TTL_SAFETY } = require('./constants.js');
+const { unsentIdentityJson } = require('./archive/send/signed_identity.js');
 
 module.exports = {
 
@@ -133,17 +134,14 @@ module.exports = {
     // stop. The hold is therefore per-NETWORK over any UNSETTLED intent, and settled_at
     // is what keeps a finished round from blocking the next one.
     //
-    // The archive path DOES have a mined-state fallback, just not through
-    // getanchoraction, which serves CHECKPOINT_VERSIONS only. getarchiveanchor answers
-    // "did we already publish THIS batch" from the batch's own content (checkpoint
-    // identity + crc + count + author), and publishArchive passes it to
-    // broadcastWithRetry as the head's existsCheck via findExistingArchiveAnchor, plus
-    // findExistingArchiveChunk per continuation chunk. What that lookup cannot see is a
-    // send that has not mined yet: it answers from parsed on-chain actions, so an archive
-    // still in the DOGE mempool reads as definitively absent. This marker covers exactly
-    // that window, together with the ambiguous-send defer, and it is read before the
-    // batch seq is even drawn, which is why the hold is unconditional within the TTL
-    // rather than conditional on a mined lookup.
+    // The archive path has a mined-state fallback through getarchiveanchor. The CRC
+    // commits to batch_seq, so an ordinary redraw cannot reproduce the old lookup key.
+    // New intents therefore save that key, the continuation bytes and the local row ids
+    // before sending. Once the bounded hold expires, a restart finishes the original seq
+    // when its head is mined. A head that is not mined may still wait in the mempool, so
+    // unlike the checkpoint marker an expired archive marker never lapses by age alone:
+    // archive/send/resolve.js releases it on proof or, where no signed transaction was saved,
+    // after a full day of finding that head neither on chain nor in the mempool.
 
     // Read the newest unsettled marker for a network, or null when none exists. Throws on
     // a DB error so the caller FAILS CLOSED (rows stay pending) rather than spending on a
@@ -157,8 +155,22 @@ module.exports = {
     // checkpoint twin: the caller reaches this only when no unexpired intent holds the
     // network, so an existing row for this seq is a stale one and the write is this round
     // opening its own window. Throws on a DB error so the caller fails closed.
-    async recordArchiveIntent(network, batchSeq){
-        await this.db.setAnchorPublishedArchive(String(network), Number(batchSeq));
+    async recordArchiveIntent(network, batchSeq, resumeRecord, signer){
+        const resumeJson = resumeRecord ? JSON.stringify(resumeRecord) : null;
+        const sendJson = unsentIdentityJson(signer);
+        const override = this.archiveNextSeqOverride();
+        if(override === Number(batchSeq)) {
+            await this.db.setAnchorPublishedArchiveForRegtestOverride(
+                String(network), Number(batchSeq), resumeJson, sendJson);
+            return;
+        }
+        const rows = await this.db.findAnchorPublishedArchiveBySeq(String(network), Number(batchSeq));
+        if(rows && rows.some(row => row.sent_at != null || row.txid != null)) {
+            const error = new Error('archive batch sequence ' + batchSeq + ' already has a sent marker');
+            error.code = 'ARCHIVE_SEQ_ALREADY_SENT';
+            throw error;
+        }
+        await this.db.setAnchorPublishedArchive(String(network), Number(batchSeq), resumeJson, sendJson);
     },
 
     // Record that the v1 broadcast returned a txid. Logged, never thrown: the DOGE fee is
@@ -174,17 +186,59 @@ module.exports = {
         }
     },
 
-    // Close the window once the round's bookkeeping has landed, so the next round is not
-    // blocked for the full TTL by a batch that completed normally. Scoped `AND sent_at IS
-    // NOT NULL` so it can only ever close a marker whose broadcast actually returned.
-    // Logged, never thrown: an unsettled marker costs latency (the TTL), never money.
+    // Resume already has mined-state proof. Keep its marker writes strict so a transient
+    // database failure cannot advance local rows past the durable recovery checkpoint.
+    async markResumedArchiveSent(network, batchSeq, txid){
+        await this.db.updateAnchorPublishedArchiveByNetwork(
+            txid || null, String(network), Number(batchSeq));
+    },
+
+    // Close a folded archive's window once its rows are stamped. A fold keeps no resume
+    // record and no completion stages, so only the sent stamp is required; the staged form
+    // below would leave every clean fold open. Logged, never thrown: an unsettled marker
+    // costs latency, never money.
     async settleArchiveIntent(network, batchSeq){
         try {
-            await this.db.updateAnchorPublishedArchiveByNetworkAndBatchSeq(String(network), Number(batchSeq));
+            await this.db.settleSentAnchorPublishedArchive(String(network), Number(batchSeq));
         } catch(e){
             logger.warn('StateAnchorPublisher: could not settle the archive intent for batch ' + batchSeq +
                          '; it will hold ' + network + ' archiving until the TTL expires: ' + (e && e.message));
         }
+    },
+
+    // Was this marker armed again after its saved record was written? A hub version that does
+    // not know the record columns reuses the row for its own head and leaves them behind, so
+    // they describe another archive. Both stamps come from one statement when this hub arms.
+    archiveRecordOutlived(marker){
+        if(!marker || !marker.record_at) return false;
+        return new Date(marker.intent_at).getTime() > new Date(marker.record_at).getTime();
+    },
+
+    // Drop a record that describes another archive. The row stays: its batch number may be
+    // spent, and the durable seq floor is read from these rows.
+    async forgetArchiveRecord(marker){
+        await this.db.clearAnchorPublishedArchiveRecord(String(marker.network), Number(marker.batch_seq));
+        for(const column of ['resume_json', 'send_json', 'search_json', 'record_at',
+                             'backfilled_at', 'finalized_at', 'rewarded_at']) marker[column] = null;
+        logger.warn('StateAnchorPublisher: archive batch ' + marker.batch_seq + ' was armed again by a hub version ' +
+                    'that keeps no record of its head; the record left on it is dropped and its batch number kept');
+    },
+
+    async settleResumedArchiveIntent(network, batchSeq){
+        await this.db.updateAnchorPublishedArchiveByNetworkAndBatchSeq(
+            String(network), Number(batchSeq));
+    },
+
+    async markArchiveBackfilled(network, batchSeq){
+        await this.db.updateAnchorPublishedArchiveBackfilled(String(network), Number(batchSeq));
+    },
+
+    async markArchiveFinalized(network, batchSeq){
+        await this.db.updateAnchorPublishedArchiveFinalized(String(network), Number(batchSeq));
+    },
+
+    async markArchiveRewarded(network, batchSeq){
+        await this.db.updateAnchorPublishedArchiveRewarded(String(network), Number(batchSeq));
     },
 
     // Withdraw an intent for a v1 send that DEFINITIVELY never went out (a pre-send build,
@@ -213,7 +267,7 @@ module.exports = {
     //
     //   1. Checkpoint markers require `settled_at IS NOT NULL`; sent but unresolved
     //      transactions stay available to the finality sweep. Archive markers require
-    //      `sent_at IS NOT NULL`. A sent_at NULL row that survived is the AMBIGUOUS-send
+    //      `settled_at IS NOT NULL`. A sent_at NULL row that survived is the AMBIGUOUS-send
     //      record: publishPendingCheckpoints deliberately keeps the intent when the
     //      failure could have reached the DOGE node (the `if(!(e &&
     //      e.anchorAmbiguousSend))` guard), and the empty-txid path keeps it too. That

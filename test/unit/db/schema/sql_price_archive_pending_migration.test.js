@@ -24,9 +24,11 @@ const { planEndState, schemaModel, unmetEndState } = require('../../../../src/db
 
 const SRC = path.resolve(__dirname, '../../../../src');
 const FILE = '2026-11-27-price-snapshots-archive-anchor-stamp.sql';
+const REPAIR_FILE = '2026-12-23-price-snapshots-archive-pending-expression.sql';
 const RUNBOOK = '2026-10-24-z-price-snapshots-archive-pending-index.sql';
 const raw = fs.readFileSync(path.join(SRC, 'sql', 'migrations', FILE), 'utf8');
 const statements = splitMigrationStatements(raw);
+const repairRaw = fs.readFileSync(path.join(SRC, 'sql', 'migrations', REPAIR_FILE), 'utf8');
 
 const squash = (text) => text.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')').trim();
 
@@ -42,6 +44,27 @@ function generatedExpression(text) {
     return squash(m[1]);
 }
 
+function registerExpressionDriftCase() {
+    it('stays pending when an aged hub has the old generated expression', function () {
+        const plan = planEndState(statements);
+        const fresh = freshSchemaRows();
+        const aged = fresh.columns.map(row => row.t === 'price_snapshots' && row.c === 'archive_pending'
+            ? Object.assign({}, row, { ge: 'batch_seq IS NULL OR archived_status <> status OR ' +
+                'archived_batch_block_time <> batch_block_time OR archived_proof_sha <> SHA2(consensus_proof, 256)' })
+            : row);
+        expect(unmetEndState(plan, schemaModel(aged, fresh.indexes)))
+            .to.deep.equal(['price_snapshots.archive_pending has a different generated expression']);
+    });
+}
+
+function registerRetiredRepairCase() {
+    it('retires the unprovable repair as a fail-closed runbook', function () {
+        expect(isRunbook(repairRaw)).to.equal(true);
+        expect(repairRaw).to.not.match(/\b(?:ALTER|UPDATE)\s+TABLE\b/i);
+        expect(repairRaw).to.include("SIGNAL SQLSTATE '45000'");
+    });
+}
+
 describe('price_snapshots archive_pending column SQL migration', function () {
     it('is a manual migration with no runbook tag, so a boot reports it', function () {
         expect(raw).to.include('-- xchain:migration mode=manual');
@@ -49,6 +72,7 @@ describe('price_snapshots archive_pending column SQL migration', function () {
         expect(isRunbook(fs.readFileSync(path.join(SRC, 'sql', 'migrations', RUNBOOK), 'utf8'))).to.equal(true);
     });
 
+    registerRetiredRepairCase();
     it('declares the key as src/sql does', function () {
         expect(declaredIndex('price_snapshots', 'idx_archive_pending_round'))
             .to.deep.equal({ columns: ['archive_pending', 'round_number'], unique: false });
@@ -56,7 +80,7 @@ describe('price_snapshots archive_pending column SQL migration', function () {
         expect(statements[2]).to.include('`idx_archive_pending_round` (`archive_pending`, `round_number`)');
     });
 
-    it('keeps the base schema, the migration and the stamp predicate on one expression', function () {
+    it('keeps the base schema, the original migration and the stamp predicate on one expression', function () {
         const declared = declaredColumnDefinition('price_snapshots', 'archive_pending');
         expect(declared).to.match(/^TINYINT\(1\) GENERATED ALWAYS AS /);
         const fromSchema = generatedExpression(declared);
@@ -88,6 +112,8 @@ describe('price_snapshots archive_pending column SQL migration', function () {
         expect(unmetEndState(plan, schemaModel(fresh.columns, noKey)))
             .to.deep.equal(['price_snapshots index idx_archive_pending_round is absent']);
     });
+
+    registerExpressionDriftCase();
 
     it('lists the column once in the fresh schema model, ahead of the key that reads it', function () {
         const cols = freshSchemaRows().columns.filter(r => r.t === 'price_snapshots').map(r => r.c);

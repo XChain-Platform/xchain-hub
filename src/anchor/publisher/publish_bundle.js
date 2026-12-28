@@ -76,7 +76,8 @@ module.exports = {
         // without this the 15-minute wake would replace the leader's
         // ANCHOR_INTERVAL_MS cadence and it would anchor a fresh bundle every wake
         // instead of one per cycle (each superseding the last, all real DOGE).
-        if(failoverOnly && this.isRankZero(order)){
+        if(failoverOnly && this.isRankZero(order) &&
+           (!this.stableBundleDueActive(group) || !Number.isFinite(since) || since < 0)){
             this._skippedLeaderOnWake += group.length;
             skipped.rows += group.length;
             return true;
@@ -163,7 +164,10 @@ module.exports = {
     // The bundle payload this publisher will sign and send, or null when it does not fit.
     buildBundleWire(group, me, attestSigs, chains, network, snapshotBlock, foldActive,
                     archiveSection, reportOversize = true){
-        let payload = foldActive
+        const markerWire = this.hasSupersessionMarker(group);
+        let payload = markerWire
+            ? this.buildV4Payload(group, me, attestSigs)
+            : foldActive
             ? this.buildV3Payload({ network: network, snapshot_block: snapshotBlock }, group,
                                   archiveSection, me, attestSigs)
             : this.buildV7Payload(group, me, attestSigs);
@@ -179,7 +183,7 @@ module.exports = {
         if(payloadBytes > ANCHOR_BUNDLE_MAX_BYTES){
             if(reportOversize){
                 this._bundlesOversize++;
-                logger.error('StateAnchorPublisher: v' + (foldActive ? '3' : '0') + ' bundle ' + chains + '/' + network + ' @ ' + snapshotBlock +
+                logger.error('StateAnchorPublisher: v' + (markerWire ? '4' : (foldActive ? '3' : '0')) + ' bundle ' + chains + '/' + network + ' @ ' + snapshotBlock +
                               ' builds to ' + payloadBytes + ' bytes with ' + attestSigs.length +
                               ' attesting signer(s), past the ' + ANCHOR_BUNDLE_MAX_BYTES + '-byte budget; ' +
                               'NOT broadcasting (nothing recorded, the rows stay pending for the next cycle)');
@@ -194,7 +198,10 @@ module.exports = {
         let broadcaster = signer && signer.broadcastFn
             ? signer.broadcastFn : ((p) => this.defaultBroadcast(p, signer));
         for(let s of group) await this.recordAnchorIntent(s);
-        if(archiveSection) await this.recordArchiveIntent(String(group[0].network), archiveSection.batchSeq);
+        if(archiveSection){
+            await this.recordArchiveIntent(String(group[0].network), archiveSection.batchSeq, null, signer);
+            broadcaster = this.archiveHeadBroadcaster(signer, String(group[0].network), archiveSection.batchSeq);
+        }
         // The existence check makes a lost ACK (this flush OR a previous one) adopt
         // the already-mined bundle instead of paying for a second one.
         let result;
@@ -213,8 +220,10 @@ module.exports = {
             const keep = anchorSendMayHaveLanded(e);
             if(!keep) for(let s of group) await this.withdrawAnchorIntent(s);
             if(archiveSection && !keep) await this.withdrawArchiveIntent(String(group[0].network), archiveSection.batchSeq);
-            if(archiveSection && keep)
+            if(archiveSection && keep){
+                await this.keepArchiveSendEvidence(String(group[0].network), archiveSection.batchSeq, e);
                 this.markOwnArchiveSeqFloorUnknown(archiveSection.batchSeq, 'ambiguous folded archive send');
+            }
             throw e;
         }
         return result;

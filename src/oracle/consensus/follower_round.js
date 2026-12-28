@@ -58,7 +58,8 @@ function admissionEraOf(round, envelope, blockHeight, admitBlocks) {
 // by the has() re-check here.
 function openFollowerRound(proposal, locked, proposedAdmit) {
     let { round, prices, digest, btcBlockTime } = proposal;
-    let { blockHeight, wt, snap, quorumForRound, memberPubkeys, roundTimeActive } = locked;
+    let { blockHeight, wt, snap, quorumForRound, memberPubkeys, roundTimeActive,
+        fallback, fallbackLeader } = locked;
     if (!this.pendingRounds.has(round) && quorumForRound !== null) {
         let quorum = quorumForRound;
         let pending = {
@@ -80,6 +81,8 @@ function openFollowerRound(proposal, locked, proposedAdmit) {
             validators:     this.normalizeValidators(snap, wt),
             // Snapshot member pubkeys for the count-mode vote tally (Oracle M1).
             memberPubkeys:  memberPubkeys || null,
+            fallback:       !!fallback,
+            fallbackLeader: fallbackLeader || null,
             timer:          setTimeout(() => {
                 // Surface the follower-side PROPOSE-round timeout (item 4268e0fb).
                 // The leader path logs its finalization timeout, but this eviction

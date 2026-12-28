@@ -234,6 +234,26 @@ function registerBroadcastOrderTests(PHASE1, encoderStub, wallet) {
     });
 }
 
+function registerBeforeBroadcastTests(PHASE1, encoderStub, wallet) {
+    it('hands over both signed transactions before the first broadcast', async function () {
+        const steps = [];
+        const signer = loadSigner(encoderStub({
+            broadcastTx: async (hex) => { steps.push('broadcast:' + hex); return { txid: PHASE1 }; }
+        }), wallet);
+        await signer.broadcast('wire', { beforeBroadcast: async (txs) => { steps.push('saved:' + Array.from(txs).join()); } });
+        assert.deepStrictEqual(steps, ['saved:hex-1,hex-2', 'broadcast:hex-1', 'broadcast:hex-2']);
+    });
+
+    it('sends nothing when the signed transactions could not be saved', async function () {
+        const steps = [];
+        const signer = loadSigner(encoderStub({
+            broadcastTx: async (hex) => { steps.push(hex); return { txid: PHASE1 }; }
+        }), wallet);
+        await assert.rejects(signer.broadcast('wire', { beforeBroadcast: async () => { throw new Error('db down'); } }));
+        assert.deepStrictEqual(steps, []);
+    });
+}
+
 function registerFundingOutcomeTests(PHASE1, encoderStub, wallet) {
     it('tags a PRE-funding failure neverSent, so it stays cleanly retryable', async function () {
         const signer = loadSigner(encoderStub({
@@ -279,5 +299,6 @@ describe('docs/examples/doge-signer (post-funding failures)', function () {
 
     registerPostFundingFailureTests(PHASE1, encoderStub, wallet);
     registerBroadcastOrderTests(PHASE1, encoderStub, wallet);
+    registerBeforeBroadcastTests(PHASE1, encoderStub, wallet);
     registerFundingOutcomeTests(PHASE1, encoderStub, wallet);
 });

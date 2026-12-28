@@ -166,6 +166,14 @@ describe('StateAnchorPublisher: fold archive own seq floor refresh', function ()
         expect(pub.ownArchiveSeqFloor()).to.equal(SEQ);
     });
 
+    it('folds batch 0 when no archive was ever recorded', async function () {
+        const { pub, drawn } = mkFoldLeader({ nextSeq: 0 });
+        pub.db.getAnchorPublishedArchiveMaxSeq = sinon.stub().resolves([{ max_seq: null }]);
+        await pub.refreshOwnArchiveSeqFloor();
+        expect(await buildOutcome(pub)).to.equal('built');
+        expect(drawn).to.deep.equal(['built']);
+    });
+
     it('keeps the cached floor and still drops the spent seq when the indexer is down', async function () {
         const { pub } = mkFoldLeader({ indexerReply: new Error('down') });
         pub.noteOwnArchiveSeq(SEQ);

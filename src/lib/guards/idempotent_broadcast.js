@@ -328,5 +328,5 @@ function revealFields(e){
     return out;
 }
 
-module.exports = { isAmbiguousSendError, isNeverSentError, isAlreadyKnownTx, markNeverSent, AtMostOnce, broadcastOnce,
+module.exports = { isAmbiguousSendError, isNeverSentError, isAlreadyKnownTx, isNodeRejectedTx, markNeverSent, AtMostOnce, broadcastOnce,
                    requireBroadcastTxid, revealFields, REVEAL_FIELDS };

@@ -28,6 +28,14 @@ function buildEnvelope(type, data, senderAddr) {
 }
 
 /**
+ * Build an envelope as PeerManager hands it on after its signature check: with the
+ * proven signing key, the only thing a vote or a submission is counted by.
+ */
+function signedEnvelope(type, data, validator) {
+    return { ...buildEnvelope(type, data, validator.addr), sig_pubkey: validator.pubkey };
+}
+
+/**
  * Create a PeerManager server on a random port and a raw WS client connected to it.
  * Used only by P2P routing tests (SC-9.x) that need real WebSocket transport.
  */
@@ -75,4 +83,4 @@ function waitForEvent(emitter, eventName, timeoutMs) {
     });
 }
 
-module.exports = { buildEnvelope, createPeerPair, sendEnvelope, waitForEvent };
+module.exports = { buildEnvelope, signedEnvelope, createPeerPair, sendEnvelope, waitForEvent };

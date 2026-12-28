@@ -128,7 +128,7 @@ describe('ReorgHandler round counters', function () {
 
     it('starts every count at zero', function () {
         for (let field of ['_roundTimeouts', '_followerRoundTimeouts', '_rollbacksExecuted',
-            '_rollbackFailures', '_selfVerifyAbstains']) {
+            '_rollbackFailures', '_disputedRereadGaps', '_selfVerifyAbstains']) {
             expect(rh[field], field).to.equal(0);
         }
     });

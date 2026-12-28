@@ -25,7 +25,7 @@
 const coins = require('../../coins');
 const hubConfig = require('../../config');
 const { DEFAULT_ANCHOR_MARKER_RETENTION_MS } = require('./constants.js');
-const { readArchiveSeqFloorOutcome } = require('./archive/seq_floor_seed.js');
+const { readArchiveSeqFloorOutcome } = require('./archive/seq/seq_floor_seed.js');
 const { getLogger } = require('../../observability');
 const logger = getLogger();
 
@@ -84,6 +84,12 @@ module.exports = {
         // a pattern of losses is surfaced here for operator visibility rather
         // than requiring a log-grep.
         this._archiveChunkLosses = 0;
+        // Passes on which an unresolved archive head stopped a new one, the hold in force
+        // now, and how often its same signed bytes were sent again.
+        this.archiveRoundsHeld = 0;
+        this.archiveHold = null;   // { network, batchSeq, reason, txid, needsOperator, since, passes }
+        this.archiveHeadRebroadcasts = 0;
+        this.archiveSpentInputSeen = null;   // { key, txid, tip } of the first proof of a spent input
         this._archiveQuarantineCount = 0;
         this._archiveQuarantineCheckedAt = 0;
     },
@@ -235,6 +241,7 @@ module.exports = {
     async seedArchiveSeqFloor(){
         const ix = this.indexers && this.indexers.DOGE;
         try {
+            await this.refreshDurableArchiveSeqFloor();
             const outcome = await readArchiveSeqFloorOutcome({
                 indexerCall: (coin, method, params) => this.indexerCall(coin, method, params),
                 dogeAddress: this.dogeAddress,

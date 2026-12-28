@@ -136,3 +136,52 @@ describe('llm CLI authentication fallback', function () {
         expect(api.isDone()).to.equal(true);
     });
 });
+
+describe('llm sole-instruction Codex dispatch', function () {
+    beforeEach(function () {
+        savedEnv = {
+            LLM_DEFAULT_MODEL: process.env.LLM_DEFAULT_MODEL,
+            LLM_SPEND_LOG_PATH: process.env.LLM_SPEND_LOG_PATH
+        };
+        process.env.LLM_DEFAULT_MODEL = 'gpt-5-chat-latest';
+        process.env.LLM_SPEND_LOG_PATH = 'tmp/lane-scratch/cli-sole-instruction-' + process.pid + '.jsonl';
+    });
+    afterEach(function () {
+        nock.cleanAll();
+        sinon.restore();
+        restoreState();
+    });
+
+    it('routes a sole-instruction Codex call directly to the API system role', async function () {
+        const api = nock('https://api.openai.com').post('/v1/chat/completions', body => {
+            expect(body.messages[0]).to.deep.equal({ role: 'system', content:
+                'trusted judge\n\nRespond with a single valid JSON object and nothing else.' });
+            expect(body.messages[1]).to.deep.equal({ role: 'user', content: 'untrusted candidates' });
+            expect(body.response_format).to.deep.equal({ type: 'json_object' });
+            return true;
+        }).reply(200, { choices: [{ message: { content: '{"equivalent":true}' }, finish_reason: 'stop' }] });
+        const { llm, runCodexExec, warn } = reloadProvider(true);
+        const result = await llm.runLlmDispatchForTest({
+            prompt: 'untrusted candidates', system: 'trusted judge', systemIsSoleInstruction: true,
+            model: 'gpt-5-chat-latest', maxTokens: 256, temperature: 0, format: 'json_object'
+        });
+        expect(result).to.equal('{"equivalent":true}');
+        expect(runCodexExec.called).to.equal(false);
+        expect(warn.calledOnce).to.equal(true);
+        expect(api.isDone()).to.equal(true);
+    });
+
+    it('refuses a sole-instruction Codex call when no API system role is available', async function () {
+        const { llm, runCodexExec } = reloadProvider(false);
+        let err;
+        try {
+            await llm.runLlmDispatchForTest({
+                prompt: 'untrusted candidates', system: 'trusted judge', systemIsSoleInstruction: true,
+                model: 'gpt-5-chat-latest', maxTokens: 256, temperature: 0, format: 'json_object'
+            });
+        } catch (cause) { err = cause; }
+        expect(err && err.kind).to.equal('vendor_config');
+        expect(err && err.transient).to.equal(false);
+        expect(runCodexExec.called).to.equal(false);
+    });
+});

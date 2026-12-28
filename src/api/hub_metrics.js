@@ -64,20 +64,7 @@ function installHubOracleMetrics(observability, hub){
     return true;
 }
 
-// The oracle-round series, registered once per install.
-function registerOracleSeries(registry){
-    const lastFinalizedTs = registry.gauge({
-        name: 'xchain_oracle_last_finalized_round_timestamp_seconds',
-        help: 'Unix time of the last oracle round this hub saw finalized; stops advancing when rounds stop reaching quorum'
-    });
-    const currentRound = registry.gauge({
-        name: 'xchain_oracle_current_round',
-        help: 'Oracle round number the round timer last opened; flat means the round loop itself is wedged'
-    });
-    const skippedStreak = registry.gauge({
-        name: 'xchain_oracle_consecutive_skipped_rounds',
-        help: 'Trailing streak of oracle rounds that did not finalize'
-    });
+function registerOracleFailureCounters(registry){
     // Quorum loss is its own signal, distinct from the skip streak: a round evicted
     // at the finalization timeout never reached commit quorum, whereas a skipped
     // round may simply have had no submissions. OracleConsensus counts both seats
@@ -98,6 +85,28 @@ function registerOracleSeries(registry){
         name: 'xchain_oracle_single_source_rounds_total',
         help: 'Oracle rounds finalized with one uncorrelated price source on a normally-multi-source pair'
     });
+    const fallbackRounds = registry.counter({
+        name: 'xchain_oracle_fallback_rounds_total',
+        help: 'Oracle rounds this hub saw finalize via the fallback proposer because the deterministic leader did not propose'
+    });
+    return { roundTimeouts, abandonedRounds, singleSourceRounds, fallbackRounds };
+}
+
+// The oracle-round series, registered once per install.
+function registerOracleSeries(registry){
+    const lastFinalizedTs = registry.gauge({
+        name: 'xchain_oracle_last_finalized_round_timestamp_seconds',
+        help: 'Unix time of the last oracle round this hub saw finalized; stops advancing when rounds stop reaching quorum'
+    });
+    const currentRound = registry.gauge({
+        name: 'xchain_oracle_current_round',
+        help: 'Oracle round number the round timer last opened; flat means the round loop itself is wedged'
+    });
+    const skippedStreak = registry.gauge({
+        name: 'xchain_oracle_consecutive_skipped_rounds',
+        help: 'Trailing streak of oracle rounds that did not finalize'
+    });
+    const failures = registerOracleFailureCounters(registry);
     const priceSourceBoundRejects = registry.counter({
         name: 'xchain_oracle_price_source_bound_rejects_total',
         help: 'Count of upstream values dropped on the ingest bound per source',
@@ -117,9 +126,7 @@ function registerOracleSeries(registry){
         lastFinalizedTs,
         currentRound,
         skippedStreak,
-        roundTimeouts,
-        abandonedRounds,
-        singleSourceRounds,
+        ...failures,
         priceSourceBoundRejects,
         priceSourceLive,
         priceSourceFetchAttempts
@@ -134,6 +141,7 @@ function collectOracleSeries(hub, {
     roundTimeouts,
     abandonedRounds,
     singleSourceRounds,
+    fallbackRounds,
     priceSourceBoundRejects,
     priceSourceLive,
     priceSourceFetchAttempts
@@ -165,6 +173,9 @@ function collectOracleSeries(hub, {
     }
     if(consensus && Number.isFinite(Number(consensus._singleSourceRounds))) {
         singleSourceRounds.setMonotonic({}, Number(consensus._singleSourceRounds));
+    }
+    if(consensus && Number.isFinite(Number(consensus._fallbackRounds))) {
+        fallbackRounds.setMonotonic({}, Number(consensus._fallbackRounds));
     }
     const boundRejects = oracle.priceFetcher && oracle.priceFetcher['_boundRejects'];
     if(boundRejects) {

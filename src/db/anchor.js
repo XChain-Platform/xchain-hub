@@ -36,6 +36,13 @@ const ANCHOR_REWARD_MIRROR_COLUMNS = [
     'reward_amount', 'publisher_attestations', 'doge_anchor_txid', 'created_at'
 ];
 
+// Every table whose rows the archive back-fill stamps with a batch number.
+const ARCHIVED_ROW_TABLES = ['cross_chain_matches', 'cross_chain_calls', 'validator_rewards',
+    'bridge_transfers', 'policy_snapshots', 'list_snapshots', 'state_checkpoints',
+    'price_snapshots', 'archive_price_tombstones'];
+const ARCHIVED_IN_BATCH_SQL = 'SELECT 1 AS archived_in_batch FROM DUAL WHERE ' + ARCHIVED_ROW_TABLES
+    .map(table => 'EXISTS (SELECT 1 FROM ' + table + ' WHERE batch_seq = ?)').join(' OR ');
+
 module.exports = {
     async setAnchorRowQuarantine(network, kind, rowKey, rowHash, reason) {
         return this.doQuery(
@@ -143,7 +150,28 @@ module.exports = {
     // Reads one row from anchor_published_archives.
     // Moved here from src/anchor/publisher.js:5634.
     async getAnchorPublishedArchive(network) {
-        return this.doQuery('SELECT network, batch_seq, txid, intent_at, sent_at FROM anchor_published_archives WHERE network = ? AND settled_at IS NULL ORDER BY intent_at DESC LIMIT 1', [network]);
+        return this.doQuery(
+            'SELECT network, batch_seq, txid, intent_at, sent_at, resume_json, send_json, search_json, record_at, ' +
+            'backfilled_at, finalized_at, rewarded_at FROM anchor_published_archives ' +
+            'WHERE network = ? AND settled_at IS NULL ORDER BY intent_at DESC LIMIT 1', [network]);
+    },
+
+    async findAnchorPublishedArchiveBySeq(network, batchSeq) {
+        return this.doQuery(
+            'SELECT batch_seq, txid, sent_at, settled_at FROM anchor_published_archives ' +
+            'WHERE network = ? AND batch_seq = ? LIMIT 1', [network, batchSeq]);
+    },
+
+    async getAnchorPublishedArchiveMaxSeq(network) {
+        return this.doQuery(
+            'SELECT MAX(batch_seq) AS max_seq FROM anchor_published_archives WHERE network = ?',
+            [network]);
+    },
+
+    // One row while any archived row still carries this batch number, else none.
+    async hasRowsArchivedInBatch(batchSeq) {
+        const rows = await this.doQuery(ARCHIVED_IN_BATCH_SQL, ARCHIVED_ROW_TABLES.map(() => batchSeq));
+        return !!(rows && rows.length > 0);
     },
 
     // Reads one row from anchor_reward_attestations.
@@ -160,8 +188,74 @@ module.exports = {
 
     // Inserts or updates a row in anchor_published_archives.
     // Moved here from src/anchor/publisher.js:5646.
-    async setAnchorPublishedArchive(network, batch_seq) {
-        return this.doQuery('INSERT INTO anchor_published_archives (network, batch_seq) VALUES (?, ?) ON DUPLICATE KEY UPDATE intent_at = CURRENT_TIMESTAMP, sent_at = NULL, txid = NULL, settled_at = NULL', [network, batch_seq]);
+    async setAnchorPublishedArchive(network, batch_seq, resumeJson, sendJson = null) {
+        return this.doQuery(
+            'INSERT INTO anchor_published_archives (network, batch_seq, resume_json, send_json, record_at) ' +
+            'VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) ' +
+            'ON DUPLICATE KEY UPDATE intent_at = IF(sent_at IS NULL, CURRENT_TIMESTAMP, intent_at), ' +
+            'txid = IF(sent_at IS NULL, NULL, txid), settled_at = IF(sent_at IS NULL, NULL, settled_at), ' +
+            'backfilled_at = IF(sent_at IS NULL, NULL, backfilled_at), ' +
+            'finalized_at = IF(sent_at IS NULL, NULL, finalized_at), ' +
+            'rewarded_at = IF(sent_at IS NULL, NULL, rewarded_at), ' +
+            'send_json = IF(sent_at IS NULL, VALUES(send_json), send_json), ' +
+            'search_json = IF(sent_at IS NULL, NULL, search_json), ' +
+            'record_at = IF(sent_at IS NULL, CURRENT_TIMESTAMP, record_at), ' +
+            'resume_json = IF(sent_at IS NULL, VALUES(resume_json), resume_json)',
+            [network, batch_seq, resumeJson, sendJson]);
+    },
+
+    async setAnchorPublishedArchiveForRegtestOverride(network, batchSeq, resumeJson, sendJson = null) {
+        return this.doQuery(
+            'INSERT INTO anchor_published_archives (network, batch_seq, resume_json, send_json, record_at) ' +
+            'VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) ' +
+            'ON DUPLICATE KEY UPDATE intent_at = CURRENT_TIMESTAMP, record_at = CURRENT_TIMESTAMP, search_json = NULL, sent_at = NULL, txid = NULL, ' +
+            'settled_at = NULL, backfilled_at = NULL, finalized_at = NULL, rewarded_at = NULL, ' +
+            'send_json = VALUES(send_json), resume_json = VALUES(resume_json)',
+            [network, batchSeq, resumeJson, sendJson]);
+    },
+
+    // Saves the signed transactions of an open archive intent, before they are sent.
+    async updateAnchorPublishedArchiveSend(sendJson, network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET send_json = ? ' +
+            'WHERE network = ? AND batch_seq = ? AND settled_at IS NULL', [sendJson, network, batchSeq]);
+    },
+
+    // Saves how the search for an open archive intent's head stands.
+    async updateAnchorPublishedArchiveSearch(searchJson, network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET search_json = ? ' +
+            'WHERE network = ? AND batch_seq = ? AND settled_at IS NULL', [searchJson, network, batchSeq]);
+    },
+
+    // Drops the saved record of an open archive intent and keeps the row.
+    async clearAnchorPublishedArchiveRecord(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET resume_json = NULL, send_json = NULL, search_json = NULL, ' +
+            'record_at = NULL, backfilled_at = NULL, finalized_at = NULL, rewarded_at = NULL ' +
+            'WHERE network = ? AND batch_seq = ? AND settled_at IS NULL', [network, batchSeq]);
+    },
+
+    // Closes open archive intents below a batch number that name no transaction and no content.
+    async closeOlderUnnamedAnchorPublishedArchives(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET settled_at = NOW() ' +
+            'WHERE network = ? AND batch_seq < ? AND settled_at IS NULL AND txid IS NULL AND sent_at IS NULL ' +
+            'AND resume_json IS NULL AND send_json IS NULL', [network, batchSeq]);
+    },
+
+    // Closes an archive intent whose head is accounted for, whatever stages it reached.
+    async closeAnchorPublishedArchive(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET settled_at = NOW() ' +
+            'WHERE network = ? AND batch_seq = ? AND settled_at IS NULL', [network, batchSeq]);
+    },
+
+    // Settles a folded archive, which keeps no completion stages.
+    async settleSentAnchorPublishedArchive(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET settled_at = NOW() ' +
+            'WHERE network = ? AND batch_seq = ? AND sent_at IS NOT NULL', [network, batchSeq]);
     },
 
     // Inserts or updates a row in anchor_published_checkpoints.
@@ -179,7 +273,30 @@ module.exports = {
     // Updates anchor_published_archives.
     // Moved here from src/anchor/publisher.js:5673.
     async updateAnchorPublishedArchiveByNetworkAndBatchSeq(network, batch_seq) {
-        return this.doQuery('UPDATE anchor_published_archives SET settled_at = NOW() WHERE network = ? AND batch_seq = ? AND sent_at IS NOT NULL', [network, batch_seq]);
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET settled_at = NOW() WHERE network = ? AND batch_seq = ? ' +
+            'AND sent_at IS NOT NULL AND backfilled_at IS NOT NULL AND finalized_at IS NOT NULL ' +
+            'AND rewarded_at IS NOT NULL', [network, batch_seq]);
+    },
+
+    async updateAnchorPublishedArchiveBackfilled(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET backfilled_at = NOW() ' +
+            'WHERE network = ? AND batch_seq = ? AND sent_at IS NOT NULL', [network, batchSeq]);
+    },
+
+    async updateAnchorPublishedArchiveFinalized(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET finalized_at = NOW() ' +
+            'WHERE network = ? AND batch_seq = ? AND sent_at IS NOT NULL AND backfilled_at IS NOT NULL',
+            [network, batchSeq]);
+    },
+
+    async updateAnchorPublishedArchiveRewarded(network, batchSeq) {
+        return this.doQuery(
+            'UPDATE anchor_published_archives SET rewarded_at = NOW() ' +
+            'WHERE network = ? AND batch_seq = ? AND sent_at IS NOT NULL ' +
+            'AND backfilled_at IS NOT NULL AND finalized_at IS NOT NULL', [network, batchSeq]);
     },
 
     // Updates anchor_published_checkpoints.
@@ -213,7 +330,7 @@ module.exports = {
     // Moved here from src/anchor/publisher.js:5670.
     async deleteAnchorPublishedArchivesSentBefore(windowSec) {
         return this.doQuery(
-            'DELETE FROM anchor_published_archives WHERE sent_at IS NOT NULL ' +
+            'DELETE FROM anchor_published_archives WHERE settled_at IS NOT NULL ' +
             'AND intent_at < DATE_SUB(NOW(), INTERVAL ? SECOND)',
             [windowSec]);
     }

@@ -37,6 +37,13 @@ function isProducerRoundRow(row) {
     return Boolean(row) && row.status === 'finalized' && hasProducerShape(row);
 }
 
+function isPushedRoundRow(row) {
+    return Boolean(row) && row.status === 'finalized' &&
+        row.reference_chain === row.source_chain && row.source_action_index != null &&
+        Number(row.push_generation) > 0 && typeof row.consensus_proof === 'string' &&
+        row.consensus_proof.startsWith('[');
+}
+
 // A dispute is local state and does not erase the signed provenance of a producer row.
 // Skipped placeholders remain outside this predicate so a later signed round can upgrade them.
 function hasProducerProvenance(row) {
@@ -101,7 +108,8 @@ function admissionBlocks(row) {
 function priceSnapshotAlreadyHeld(rows, row) {
     const held = Array.isArray(rows) && rows.find(candidate =>
         candidate && samePriceKey(candidate, row));
-    return Boolean(held) && !(held.status === 'skipped' && row.status === 'finalized');
+    if (!held || (held.status === 'skipped' && row.status === 'finalized')) return false;
+    return !(isPushedRoundRow(held) && isProducerRoundRow(row));
 }
 
 function storePriceSnapshot(db, row) {
@@ -129,5 +137,6 @@ function storePriceRound(db, rows) {
 module.exports = {
     ROUND_AGREEMENT_KEYS, sameValue, groupAgrees,
     advanceCursor, storePriceSnapshot, storePriceRound, priceSnapshotAlreadyHeld,
-    isProducerRoundRow, hasProducerProvenance, groupKey, indexGroups, holdTrailingGroup
+    isProducerRoundRow, isPushedRoundRow, hasProducerProvenance,
+    groupKey, indexGroups, holdTrailingGroup
 };

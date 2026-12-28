@@ -186,6 +186,7 @@ describe('folded archive pending-price budget', function () {
             pub.priceRoundsAboveCommonFloor = async rows => rows;
             pub.pendingArchiveRewards = empty;
             pub.db = {
+                getAnchorPublishedArchiveMaxSeq: empty,
                 findCrossChainMatchesByBatchSeq: empty,
                 findCrossChainCallsByBatchSeq: empty,
                 findBridgeTransfersByBatchSeq: empty,
@@ -204,7 +205,6 @@ describe('folded archive pending-price budget', function () {
             };
             pub.buildFoldArchiveSection = async () => pub.gatherArchiveRows();
             pub.finalizeFoldArchiveSection = async draft => draft;
-
             let settled = false;
             const folded = pub.collectFoldArchive([], 'regtest').then(result => {
                 settled = true;

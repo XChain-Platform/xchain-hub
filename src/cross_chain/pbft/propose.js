@@ -119,6 +119,7 @@ module.exports = {
             quorum:       quorum,
             weighted:     weighted,
             view:         0,
+            canonicalView: 0,            // view the canonical (and every collected signature) was built at
             myPubkey:     myPubkey,
             prepares:     new Set(),
             commits:      new Set(),

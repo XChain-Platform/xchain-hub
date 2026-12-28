@@ -205,7 +205,7 @@ module.exports = {
     async readLiveSchemaModel(conn){
         const columns = await conn.query(
             'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS dt, COLUMN_TYPE AS ct, ' +
-            'CHARACTER_SET_NAME AS cs, CHARACTER_MAXIMUM_LENGTH AS len ' +
+            'CHARACTER_SET_NAME AS cs, CHARACTER_MAXIMUM_LENGTH AS len, GENERATION_EXPRESSION AS ge ' +
             'FROM information_schema.columns WHERE table_schema = ?', [this.dbName]);
         const indexes = await conn.query(
             'SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c, NON_UNIQUE AS nu ' +

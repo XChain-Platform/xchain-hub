@@ -101,6 +101,39 @@ function registerRoutingCases() {
         expect(since, 'measured from the wider age').to.equal(300 - LOOSE_OLDEST);
         expect(db.calls.eligible, 'followers never read the narrower age').to.deep.equal([]);
     });
+
+    it('passes a chain-seen deferred bundle floor only on the gated spend path', async function () {
+        const db = ageDb();
+        const subject = Object.assign(ladder(db, 0), {
+            _deferredBundleDone: new Map([['first', {
+                seenOnChain: true,
+                at: Date.now(),
+                d: { network: 'regtest', sections: [{ chain: 'BTC', checkpoint_seq: 18 }] }
+            }]]),
+            announceRetryTtlMs: 60000
+        });
+        await subject.bundleContentBlock('regtest', [SECTION], true, true);
+        expect(db.calls.eligible[0]).to.deep.equal([1, 1, 'regtest', 0, { BTC: 18 }]);
+
+        db.calls.eligible.length = 0;
+        await subject.bundleContentBlock('regtest', [SECTION], true, false);
+        expect(db.calls.eligible[0]).to.deep.equal([1, 1, 'regtest', 0]);
+    });
+
+    it('does not floor absent-only or expired deferred announcements', async function () {
+        const db = ageDb();
+        const subject = Object.assign(ladder(db, 0), {
+            _deferredBundleDone: new Map([
+                ['absent', { seenOnChain: false, at: Date.now(),
+                    d: { network: 'regtest', sections: [{ chain: 'BTC', checkpoint_seq: 18 }] } }],
+                ['expired', { seenOnChain: true, at: Date.now() - 1000,
+                    d: { network: 'regtest', sections: [{ chain: 'BTC', checkpoint_seq: 19 }] } }]
+            ]),
+            announceRetryTtlMs: 100
+        });
+        await subject.bundleContentBlock('regtest', [SECTION], true, true);
+        expect(db.calls.eligible[0]).to.deep.equal([1, 1, 'regtest', 0]);
+    });
 }
 
 function registerFallbackCases() {
@@ -177,5 +210,14 @@ function registerStatementCases() {
         expect(q.sql).to.not.include('NOT EXISTS');
         expect(q.sql).to.include('GROUP BY chain, checkpoint_seq) m ON').and.include('AND m.chain IS NULL');
         expect(q.params).to.deep.equal(['testnet', 'testnet', 'testnet', 3, 2, 146000]);
+    });
+
+    it('applies provisional floors per chain without changing the ungated statement', async function () {
+        const floors = { BTC: 18, DOGE: 42 };
+        const q = await capture(stateCheckpointMethods.findOldestUnanchoredCheckpointBlocksByNetwork,
+            [3, 2, 'regtest', floors]);
+        expect(q.sql).to.include("sc.chain <> 'BTC' OR sc.checkpoint_seq > ?")
+            .and.include("sc.chain <> 'DOGE' OR sc.checkpoint_seq > ?");
+        expect(q.params).to.deep.equal(['regtest', 'regtest', 18, -1, 42, 3, 2]);
     });
 }

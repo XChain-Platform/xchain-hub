@@ -154,10 +154,13 @@ describe('archive list snapshot build', function () {
         pub.sendArchiveHead = async () => ({ txid });
         pub.markArchiveSent = async () => {};
         pub.notePendingConfirmation = () => {};
-        pub.adoptedChunkSeq = () => round.batchSeq;
         pub.broadcastArchiveChunks = async () => 0;
         pub.archiveOnChainValid = () => true;
         pub.settleArchiveIntent = async () => {};
+        pub.markArchiveBackfilled = async () => {};
+        pub.markArchiveFinalized = async () => {};
+        pub.markArchiveRewarded = async () => {};
+        pub.settleResumedArchiveIntent = async () => {};
         pub.recordArchivePublish = () => {};
 
         await pub.publishArchive(round);

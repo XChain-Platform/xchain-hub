@@ -91,7 +91,8 @@ function awaitLeaderOrFallback(seat, leader, leaderSubAddr, myAddr) {
                 return;
             }
             this.noteRoundSeat(round, 'fallback_proposer', { leader: leaderSubAddr });
-            this.proposeRound(round, subs, true, btcBlockHeight, btcBlockTime, snapshot, quorum, weighted, memberPubkeys)
+            this.proposeRound(round, subs, true, btcBlockHeight, btcBlockTime, snapshot, quorum,
+                weighted, memberPubkeys, leaderSubAddr)
                 .catch(err => logger.error(nodeUtil.format('Oracle: fallback proposal for round ' + round + ' failed:', err && err.message)));
         }, this.leaderTimeout + FALLBACK_GRACE_MS);
         // Don't let an armed grace timer keep the process alive on its own;
@@ -128,7 +129,8 @@ function fallbackWithoutLeader(seat, myAddr) {
             return;
         }
         this.noteRoundSeat(round, 'fallback_proposer', { leader: null });
-        this.proposeRound(round, subs, true, btcBlockHeight, btcBlockTime, snapshot, quorum, weighted, memberPubkeys)
+        this.proposeRound(round, subs, true, btcBlockHeight, btcBlockTime, snapshot, quorum,
+            weighted, memberPubkeys, null)
             .catch(err => logger.error(nodeUtil.format('Oracle: fallback proposal for round ' + round + ' failed:', err && err.message)));
     }, FALLBACK_GRACE_MS);
     // Don't let this grace timer keep the process alive on its own; register

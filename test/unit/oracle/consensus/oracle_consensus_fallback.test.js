@@ -103,6 +103,7 @@ function registerFallbackProposerElection2Tests1() {
 
             let [type, data] = pm.broadcast.getCall(0).args;
             expect(type).to.equal('ORACLE_PROPOSE');
+            expect(oc.pendingRounds.get(7)).to.include({ fallback: true, fallbackLeader: null });
             expect(data.submissionKeys).to.deep.equal(
                 [VALIDATORS_4[1].addr, VALIDATORS_4[3].addr].sort()
             );
@@ -159,6 +160,10 @@ function registerFallbackProposerElection2Tests3() {
             });
 
             expect(oc.pendingRounds.has(4)).to.be.true;
+            expect(oc.pendingRounds.get(4)).to.include({
+                fallback: true,
+                fallbackLeader: VALIDATORS_4[0].addr
+            });
             expect(pm.broadcast.called).to.be.true;
             let [type] = pm.broadcast.getCall(0).args;
             expect(type).to.equal('ORACLE_PREPARE');
