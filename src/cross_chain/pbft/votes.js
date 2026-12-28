@@ -183,6 +183,7 @@ module.exports = {
     countLeaderAndOwnPrepare(proposal){
         let { d, rid, pending, senderPubkey, view, canonical } = proposal;
         if(view > pending.view) pending.view = view;
+        pending.canonicalView = view;
         pending.signatures.set(senderPubkey, String(d.sig));             // leader's sig
         pending.prepares.add(senderPubkey);
 
@@ -311,15 +312,15 @@ module.exports = {
         let sigs = [];
         for(let [pk, sg] of pending.signatures) sigs.push({ pubkey: pk, sig: sg });
 
-        this.markFinalized(rid, pending.row, sigs, pending.view);
+        this.markFinalized(rid, pending.row, sigs, pending.canonicalView);
         if(pending.timer){ clearTimeout(pending.timer); pending.timer = null; }
 
         logger.info('CrossChainDexConsensus: finalized ' + rid.substring(0,16) + '... (' +
                     pending.prepares.size + ' prepares, ' + pending.commits.size + ' commits, ' + sigs.length + ' sigs)');
-        // `view` = the PBFT view this round finalized at (incremented per view-change).
+        // `view` = the view the signatures were made at; pending.view can already be higher.
         // Persisted as finalizing_view so the indexer rebuilds the exact EQUIV canonical
         // (WI-2 bump 2); below the EQUIV flag-day it is stored but unused.
-        this.emit('match:finalized', { matchId: rid, row: pending.row, signatures: sigs, view: pending.view });
+        this.emit('match:finalized', { matchId: rid, row: pending.row, signatures: sigs, view: pending.canonicalView });
 
         // A retraction can reopen this id during the grace window. The old round's
         // callback may only evict the exact pending object that scheduled it.

@@ -145,6 +145,7 @@ module.exports = {
         // preserves collected votes.
         let rid = pending.matchId;
         let canonical = this.engine.canonicalMatch(pending.row, pending.view);
+        pending.canonicalView = pending.view;
         if(canonical !== pending.canonical){
             pending.canonical = canonical;
             pending.signatures.clear();
@@ -211,14 +212,11 @@ module.exports = {
             pending.weighted   = rebound.weighted;
         }
         // Finalize under the view the proof VERIFIED at, never our local one. finalize
-        // emits pending.view and markFinalized caches it for the next straggler, so a
+        // emits canonicalView and markFinalized caches it for the next straggler, so a
         // node that had already rotated would otherwise publish these signatures under a
         // view whose EQUIV canonical none of them cover (persisted as finalizing_view,
-        // mirrored, and folded into the anchor archive). Lowering the view is safe and
-        // deliberate: finalize sets pending.finalized, and handleViewChange /
-        // handleNewView both short-circuit on a finalized round, so the monotonic-view
-        // guard is never consulted for this round again. Taking the higher view is the bug.
-        pending.view       = syncView;
+        // mirrored, and folded into the anchor archive).
+        pending.canonicalView = syncView;
         logger.info('CrossChainDexConsensus: FINAL_SYNC caught up ' + rid.substring(0,16) + '... (' + verified.size + ' sigs)');
         this.finalize(rid);
     },
